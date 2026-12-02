@@ -37,7 +37,6 @@ src\cn\wxr\decompiler\   core / engine / ui 源码
 tools\                   exe 打包、图标生成、IDEA 主题解析辅助脚本
 build.bat / build-exe.bat
 使用说明.md              完整使用文档
-任务-反编译工具.md        开发进度记录
 ```
 
 第三方内核与打包产物不在此仓库：见 `.gitignore`。重新分发第三方 jar / exe 前请自行确认其许可证。
