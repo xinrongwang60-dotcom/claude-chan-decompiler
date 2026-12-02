@@ -84,6 +84,52 @@ public class Project {
     }
 
     private static final String ENGINE_TAG = "engine.txt";
+    private static final String EDITED_TAG = "edited-files.txt";
+
+    /** 记录手工编辑过的反编译源码，全量重编译后写回，避免覆盖保存内容 */
+    public synchronized void markEdited(String javaRel) {
+        if (javaRel == null || javaRel.isEmpty()) return;
+        try {
+            java.util.LinkedHashSet<String> set = readEditedSet();
+            if (set.add(javaRel))
+                java.nio.file.Files.write(new File(workDir, EDITED_TAG).toPath(), set,
+                        StandardCharsets.UTF_8);
+        } catch (IOException ignored) {
+        }
+    }
+
+    private java.util.LinkedHashSet<String> readEditedSet() throws IOException {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<String>();
+        File tag = new File(workDir, EDITED_TAG);
+        if (tag.isFile())
+            set.addAll(java.nio.file.Files.readAllLines(tag.toPath(), StandardCharsets.UTF_8));
+        return set;
+    }
+
+    private Map<String, byte[]> snapshotEdited() {
+        Map<String, byte[]> keep = new HashMap<String, byte[]>();
+        try {
+            for (String rel : readEditedSet()) {
+                File f = javaFile(rel);
+                if (f.isFile() && f.length() <= 64L * 1024 * 1024)
+                    keep.put(rel, java.nio.file.Files.readAllBytes(f.toPath()));
+            }
+        } catch (Exception ignored) {
+        }
+        return keep;
+    }
+
+    private void restoreEdited(Map<String, byte[]> keep) {
+        for (Map.Entry<String, byte[]> en : keep.entrySet()) {
+            try {
+                File f = javaFile(en.getKey());
+                File parent = f.getParentFile();
+                if (parent != null) parent.mkdirs();
+                java.nio.file.Files.write(f.toPath(), en.getValue());
+            } catch (IOException ignored) {
+            }
+        }
+    }
 
     /** 同一输入的缓存若来自其他引擎，丢弃旧反编译产物，避免串引擎 */
     private void checkEngineCache() {
@@ -153,6 +199,13 @@ public class Project {
 
     public List<String> relFiles() {
         return relFiles;
+    }
+
+    /** 新建文件后把相对路径并入列表（不解包/不重扫，保持原顺序规则） */
+    public void addRel(String rel) {
+        if (rel == null || rel.isEmpty() || relFiles.contains(rel)) return;
+        relFiles.add(rel);
+        Collections.sort(relFiles, String.CASE_INSENSITIVE_ORDER);
     }
 
     public int classCount() {
@@ -283,8 +336,10 @@ public class Project {
         try {
             if (!decompiledDir.isDirectory() && !decompiledDir.mkdirs())
                 throw new IOException("无法创建目录 " + decompiledDir);
+            Map<String, byte[]> edited = snapshotEdited();
             e.decompileDir(unpackedDir, decompiledDir, log);
             reconcile();
+            restoreEdited(edited); // 手工编辑保存的源码不被全量反编译覆盖
             fullDone = true;
         } finally {
             fullRunning = false;

@@ -10,6 +10,9 @@
 
 - 支持格式：class / jar / war / ear / zip / apk / dex / 文件夹 / 任意普通文件
 - 文本格式：java / xml / json / yml / properties / sql / js / css / html / md / bat / sh / log 等自动识别与语法高亮
+- 源码/文本可直接编辑：Ctrl+S 保存、另存为、撤销/重做、未保存标记与关闭提示
+- 新建文件（Ctrl+N）：多种类型模板，Java 自动推断 package；jar/apk 写入解包缓存
+- 当前文件查找替换条（Ctrl+F / Ctrl+H），F3 跳转、Ctrl+G 跳行；全局替换 Ctrl+Shift+H
 - 二进制文件十六进制预览；中文文件名 / GBK / UTF-16 编码兼容
 - Fernflower / CFR / jadx 三引擎反编译（jadx 可选），JDK8 可运行
 - 全文搜索：正则、忽略大小写、模糊关键字、模糊文件名、按类型过滤

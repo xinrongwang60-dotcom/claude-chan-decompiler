@@ -1,31 +1,46 @@
 package cn.wxr.decompiler.ui;
 
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JTextField;
 import javax.swing.JTextPane;
+import javax.swing.KeyStroke;
 import javax.swing.TransferHandler;
-import javax.swing.event.CaretListener;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.text.DefaultCaret;
+import javax.swing.text.Document;
 import javax.swing.text.Element;
 import javax.swing.text.MutableAttributeSet;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
+import javax.swing.undo.UndoManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Insets;
 import java.awt.Rectangle;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.event.MouseWheelListener;
+import java.util.ArrayList;
+import java.util.List;
 
 /** 代码显示区：行号 + 多语言着色 + 夜间 + Ctrl 滚轮缩放 + 自动换行 + 行列回调 */
 final class CodeView extends JPanel {
@@ -66,6 +81,22 @@ final class CodeView extends JPanel {
     private WordAction mappingAction;
     private FileAction fileAction;
 
+    // 编辑状态：可编辑标签支持撤销/重做，document 变动通知外部（标题加 *）
+    private final UndoManager undo = new UndoManager();
+    private boolean editable;
+    private boolean dirty;
+    private boolean suppressDirty;
+    private Runnable dirtyListener;
+
+    // 当前文件查找/替换条
+    private final JPanel findBar = new JPanel(new BorderLayout(0, 2));
+    private final JPanel replaceRow = new JPanel(new BorderLayout(6, 0));
+    private final JTextField findField = new JTextField();
+    private final JTextField replaceField = new JTextField();
+    private final JCheckBox caseBox = new JCheckBox("Aa");
+    private final JLabel findInfo = new JLabel(" ");
+    private boolean replaceMode;
+
     CodeView() {
         super(new BorderLayout());
         setBorder(BorderFactory.createEmptyBorder());
@@ -77,6 +108,28 @@ final class CodeView extends JPanel {
         scroll.getHorizontalScrollBar().setUnitIncrement(36);
         scroll.setRowHeaderView(gutter);
         add(scroll, BorderLayout.CENTER);
+        pane.getDocument().addUndoableEditListener(undo);
+        pane.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) {
+                onDocumentEdit();
+            }
+
+            public void removeUpdate(DocumentEvent e) {
+                onDocumentEdit();
+            }
+
+            public void changedUpdate(DocumentEvent e) {
+            }
+        });
+        pane.getInputMap(JComponent.WHEN_FOCUSED)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "hideFind");
+        pane.getActionMap().put("hideFind", new javax.swing.AbstractAction() {
+            public void actionPerformed(ActionEvent e) {
+                hideFind();
+            }
+        });
+        buildFindBar();
+        add(findBar, BorderLayout.NORTH);
         pane.addCaretListener(new javax.swing.event.CaretListener() {
             public void caretUpdate(javax.swing.event.CaretEvent e) {
                 firePos();
@@ -260,6 +313,7 @@ final class CodeView extends JPanel {
         pane.setSelectionColor(p.editorSelect);
         pane.setSelectedTextColor(ThemeManager.luminance(p.editorSelect) > 0.45 ? Color.BLACK : Color.WHITE);
         pane.setCaretColor(ModernUI.ACCENT);
+        findBar.setBackground(ModernUI.SURFACE);
         render();
         gutter.repaint();
     }
@@ -274,10 +328,353 @@ final class CodeView extends JPanel {
         return wrap;
     }
 
+    // ---------- 编辑 / 撤销 / 脏标记 ----------
+
+    void setEditable(boolean e) {
+        editable = e;
+        pane.setEditable(e);
+        pane.setCursor(Cursor.getPredefinedCursor(e ? Cursor.TEXT_CURSOR : Cursor.DEFAULT_CURSOR));
+        if (!e) hideFind();
+    }
+
+    boolean isEditable() {
+        return editable;
+    }
+
+    boolean isDirty() {
+        return dirty;
+    }
+
+    void setDirtyListener(Runnable l) {
+        dirtyListener = l;
+    }
+
+    void markClean() {
+        dirty = false;
+        fireDirty();
+    }
+
+    private void onDocumentEdit() {
+        if (suppressDirty || !editable) return;
+        if (!dirty) {
+            dirty = true;
+            fireDirty();
+        }
+    }
+
+    private void fireDirty() {
+        if (dirtyListener != null) dirtyListener.run();
+    }
+
+    void undoEdit() {
+        if (undo.canUndo()) {
+            try {
+                undo.undo();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    void redoEdit() {
+        if (undo.canRedo()) {
+            try {
+                undo.redo();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    boolean canUndo() {
+        return undo.canUndo();
+    }
+
+    boolean canRedo() {
+        return undo.canRedo();
+    }
+
+    // ---------- 当前文件查找 / 替换 ----------
+
+    private void buildFindBar() {
+        findBar.setOpaque(true);
+        findBar.setVisible(false);
+        findBar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, ModernUI.BORDER),
+                BorderFactory.createEmptyBorder(3, 6, 3, 6)));
+
+        JPanel row1 = new JPanel(new BorderLayout(6, 0));
+        row1.setOpaque(false);
+        JPanel findLeft = new JPanel(new BorderLayout(4, 0));
+        findLeft.setOpaque(false);
+        findLeft.add(new JLabel("查找:"), BorderLayout.WEST);
+        findField.setPreferredSize(new Dimension(220, 24));
+        findField.setToolTipText("回车查找下一个，Shift+回车查找上一个");
+        findLeft.add(findField, BorderLayout.CENTER);
+        row1.add(findLeft, BorderLayout.CENTER);
+        JPanel row1Btns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        row1Btns.setOpaque(false);
+        JButton prev = smallButton("上一个");
+        JButton next = smallButton("下一个");
+        JButton close = smallButton("×");
+        close.setToolTipText("关闭查找条（Esc）");
+        caseBox.setOpaque(false);
+        caseBox.setToolTipText("区分大小写");
+        row1Btns.add(prev);
+        row1Btns.add(next);
+        row1Btns.add(caseBox);
+        row1Btns.add(close);
+        row1Btns.add(findInfo);
+        row1.add(row1Btns, BorderLayout.EAST);
+
+        replaceRow.setOpaque(false);
+        JPanel repLeft = new JPanel(new BorderLayout(4, 0));
+        repLeft.setOpaque(false);
+        repLeft.add(new JLabel("替换:"), BorderLayout.WEST);
+        replaceField.setPreferredSize(new Dimension(220, 24));
+        repLeft.add(replaceField, BorderLayout.CENTER);
+        replaceRow.add(repLeft, BorderLayout.CENTER);
+        JPanel repBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        repBtns.setOpaque(false);
+        JButton rep = smallButton("替换");
+        JButton repAll = smallButton("全部替换");
+        repBtns.add(rep);
+        repBtns.add(repAll);
+        replaceRow.add(repBtns, BorderLayout.EAST);
+        replaceRow.setVisible(false);
+
+        JPanel rows = new JPanel(new BorderLayout(0, 2));
+        rows.setOpaque(false);
+        rows.add(row1, BorderLayout.NORTH);
+        rows.add(replaceRow, BorderLayout.CENTER);
+        findBar.add(rows, BorderLayout.CENTER);
+
+        findField.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if ((e.getModifiers() & ActionEvent.SHIFT_MASK) != 0) findPrev();
+                else findNext();
+            }
+        });
+        replaceField.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                replaceCurrent();
+            }
+        });
+        next.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                findNext();
+            }
+        });
+        prev.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                findPrev();
+            }
+        });
+        close.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                hideFind();
+            }
+        });
+        rep.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                replaceCurrent();
+            }
+        });
+        repAll.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                replaceAll();
+            }
+        });
+        findField.getInputMap(JComponent.WHEN_FOCUSED)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "hideFind");
+        findField.getActionMap().put("hideFind", new javax.swing.AbstractAction() {
+            public void actionPerformed(ActionEvent e) {
+                hideFind();
+            }
+        });
+    }
+
+    private static JButton smallButton(String text) {
+        JButton b = new JButton(text);
+        b.setMargin(new Insets(2, 8, 2, 8));
+        b.setFocusable(false);
+        return b;
+    }
+
+    void showFind(boolean withReplace) {
+        if (!editable) return;
+        replaceMode = withReplace;
+        replaceRow.setVisible(withReplace);
+        String sel = pane.getSelectedText();
+        if (sel != null && sel.length() > 0 && sel.length() < 200 && sel.indexOf('\n') < 0)
+            findField.setText(sel);
+        findInfo.setText(" ");
+        findBar.setVisible(true);
+        revalidate();
+        repaint();
+        findField.requestFocusInWindow();
+        findField.selectAll();
+    }
+
+    /** 预填查找关键字（截图/测试用） */
+    void prefillFind(String text) {
+        findField.setText(text == null ? "" : text);
+        findField.selectAll();
+    }
+
+    /** 预填替换内容（截图/测试用） */
+    void prefillReplace(String text) {
+        replaceField.setText(text == null ? "" : text);
+    }
+
+    void hideFind() {
+        if (!findBar.isVisible()) return;
+        findBar.setVisible(false);
+        revalidate();
+        repaint();
+        pane.requestFocusInWindow();
+    }
+
+    /** Ctrl+F / F3：已有查找内容则直接找下一个，否则打开查找条 */
+    void findNextOrShow() {
+        if (findBar.isVisible() && !findField.getText().isEmpty()) findNext();
+        else showFind(replaceMode);
+    }
+
+    void findNext() {
+        findFrom(true);
+    }
+
+    void findPrev() {
+        findFrom(false);
+    }
+
+    private void findFrom(boolean forward) {
+        if (!editable) return;
+        if (!findBar.isVisible()) {
+            showFind(replaceMode);
+            return;
+        }
+        String needle = findField.getText();
+        if (needle.isEmpty()) {
+            findInfo.setText("请输入关键字");
+            findField.requestFocusInWindow();
+            return;
+        }
+        boolean cs = caseBox.isSelected();
+        String hay = getPlainText();
+        int from;
+        int ss = pane.getSelectionStart(), se = pane.getSelectionEnd();
+        if (forward) from = se > ss ? se : pane.getCaretPosition();
+        else from = ss < se ? ss - 1 : pane.getCaretPosition() - 1;
+        if (forward && from > hay.length()) from = 0;
+        if (!forward && from > hay.length()) from = hay.length();
+        int idx = indexOf(hay, needle, from, forward, cs);
+        if (idx < 0) idx = indexOf(hay, needle, forward ? 0 : hay.length(), forward, cs); // 回绕
+        if (idx < 0) {
+            findInfo.setText("未找到");
+            return;
+        }
+        findInfo.setText(" ");
+        selectRange(idx, idx + needle.length());
+    }
+
+    private static int indexOf(String hay, String needle, int from, boolean forward, boolean caseSensitive) {
+        int max = hay.length() - needle.length();
+        if (max < 0) return -1;
+        if (forward) {
+            for (int i = Math.max(0, from); i <= max; i++)
+                if (matchAt(hay, needle, i, caseSensitive)) return i;
+        } else {
+            for (int i = Math.min(Math.max(0, from), max); i >= 0; i--)
+                if (matchAt(hay, needle, i, caseSensitive)) return i;
+        }
+        return -1;
+    }
+
+    private static boolean matchAt(String hay, String needle, int at, boolean cs) {
+        return cs ? hay.startsWith(needle, at) : hay.regionMatches(true, at, needle, 0, needle.length());
+    }
+
+    private void selectRange(int a, int b) {
+        try {
+            pane.setCaretPosition(Math.max(0, a));
+            pane.moveCaretPosition(Math.min(b, pane.getDocument().getLength()));
+            Rectangle r = pane.modelToView(a);
+            if (r != null) {
+                int lineH = pane.getFontMetrics(font).getHeight();
+                scroll.getVerticalScrollBar().setValue(Math.max(0, r.y - lineH * 3));
+            }
+            pane.requestFocusInWindow();
+        } catch (Exception ignored) {
+        }
+    }
+
+    void replaceCurrent() {
+        if (!editable) return;
+        String needle = findField.getText();
+        if (needle.isEmpty()) {
+            findInfo.setText("请输入关键字");
+            return;
+        }
+        String sel = pane.getSelectedText();
+        boolean hit = sel != null && (caseBox.isSelected() ? sel.equals(needle) : sel.equalsIgnoreCase(needle));
+        if (hit) {
+            try {
+                Document d = pane.getDocument();
+                int s = pane.getSelectionStart();
+                d.remove(s, sel.length());
+                d.insertString(s, replaceField.getText(), null);
+            } catch (Exception ignored) {
+            }
+        }
+        findNext();
+    }
+
+    void replaceAll() {
+        if (!editable) return;
+        String needle = findField.getText();
+        if (needle.isEmpty()) {
+            findInfo.setText("请输入关键字");
+            return;
+        }
+        boolean cs = caseBox.isSelected();
+        String repl = replaceField.getText();
+        String hay = getPlainText();
+        List<Integer> hits = new ArrayList<Integer>();
+        int i = 0;
+        while (true) {
+            int idx = indexOf(hay, needle, i, true, cs);
+            if (idx < 0) break;
+            hits.add(idx);
+            i = idx + needle.length();
+        }
+        if (hits.isEmpty()) {
+            findInfo.setText("未找到");
+            return;
+        }
+        try {
+            Document d = pane.getDocument();
+            for (int k = hits.size() - 1; k >= 0; k--) {
+                int s = hits.get(k);
+                d.remove(s, needle.length());
+                d.insertString(s, repl, null);
+            }
+        } catch (Exception ignored) {
+        }
+        findInfo.setText("替换 " + hits.size() + " 处");
+    }
+
     void showText(String text, Syntax.Mode mode) {
         currentText = text == null ? "" : text;
         currentMode = mode == null ? Syntax.Mode.PLAIN : mode;
-        render();
+        suppressDirty = true;
+        try {
+            render();
+        } finally {
+            suppressDirty = false;
+        }
+        undo.discardAllEdits();
+        dirty = false;
+        fireDirty();
         scroll.getHorizontalScrollBar().setValue(0);
         scroll.getVerticalScrollBar().setValue(0);
         pane.setCaretPosition(0);
@@ -330,6 +727,15 @@ final class CodeView extends JPanel {
         try {
             Element root = pane.getStyledDocument().getDefaultRootElement();
             return root.getElementIndex(pane.getCaretPosition()) + 1;
+        } catch (Exception e) {
+            return 1;
+        }
+    }
+
+    /** 总行数 */
+    int lineCount() {
+        try {
+            return pane.getStyledDocument().getDefaultRootElement().getElementCount();
         } catch (Exception e) {
             return 1;
         }

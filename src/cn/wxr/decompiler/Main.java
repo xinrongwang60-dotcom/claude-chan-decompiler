@@ -20,6 +20,8 @@ public class Main {
         String theme;
         String switchTheme;
         String mapping;
+        String findText;
+        boolean newDlg;
         String mappingTestFile;
         String mappingTestTrace;
         String mappingLookupClass;
@@ -75,6 +77,8 @@ public class Main {
             else if ("--theme".equals(a) && i + 1 < args.length) o.theme = args[++i];
             else if ("--switch-theme".equals(a) && i + 1 < args.length) o.switchTheme = args[++i];
             else if ("--mapping".equals(a) && i + 1 < args.length) o.mapping = args[++i];
+            else if ("--find".equals(a) && i + 1 < args.length) o.findText = args[++i];
+            else if ("--newdlg".equals(a)) o.newDlg = true;
             else if ("--mapping-test".equals(a) && i + 2 < args.length) {
                 o.mappingTestFile = args[++i];
                 o.mappingTestTrace = args[++i];
@@ -119,7 +123,7 @@ public class Main {
                 || opts.mappingLookupWord != null || opts.shot != null
                 || opts.axml != null || opts.apkInfo != null || opts.apkDialog != null
                 || opts.probe != null || opts.diffA != null || opts.depsDlg
-                || opts.gradleDir != null || opts.themeClick >= 0;
+                || opts.gradleDir != null || opts.themeClick >= 0 || opts.findText != null || opts.newDlg;
         if (!isolated && !cn.wxr.decompiler.core.SingleInstance.acquire()) {
             boolean sent = false;
             if (opts.open != null) {
@@ -280,7 +284,10 @@ public class Main {
                 if (opts.refs != null) frame.refsAfterOpen(opts.refs);
                 if (opts.replaceDlg) frame.openReplaceAfterOpen();
                 if (opts.histDlg) frame.openHistoryAfterOpen();
-                if (opts.shot != null && opts.switchTheme == null && !opts.menuShot) frame.captureScreenshot(opts.shot, opts.exitAfterShot);
+                if (opts.shot != null && opts.switchTheme == null && !opts.menuShot
+                        && opts.findText == null && !opts.newDlg) frame.captureScreenshot(opts.shot, opts.exitAfterShot);
+                if (opts.findText != null) frame.findBarForShot(opts.findText, opts.shot, opts.exitAfterShot);
+                if (opts.newDlg) frame.newFileDialogForShot(opts.shot, opts.exitAfterShot);
                 if (opts.menuShot) frame.openViewMenuForShot(opts.menuIndex, opts.shot, opts.exitAfterShot);
                 if (opts.comboShot) frame.openComboForShot(opts.shot, opts.exitAfterShot);
                 if (opts.themeClick >= 0) frame.clickThemeMenuForShot(opts.themeClick, opts.shot, opts.exitAfterShot);

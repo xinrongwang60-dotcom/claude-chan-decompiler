@@ -82,6 +82,8 @@ import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -90,7 +92,9 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -148,12 +152,14 @@ public class MainFrame extends JFrame {
     }
 
     private static final class TabRec {
-        final String rel;
-        final File file;
+        String rel;
+        File file;
         final boolean isJava;
         final boolean binary;
-        final Syntax.Mode mode;
-        final String title;
+        Syntax.Mode mode;
+        String title;
+        boolean dirty;
+        TabTitle titleComp;
 
         TabRec(String rel, File file, boolean isJava, boolean binary, Syntax.Mode mode, String title) {
             this.rel = rel;
@@ -236,7 +242,12 @@ public class MainFrame extends JFrame {
         super(Config.APP_NAME + " v" + Config.VERSION);
         current = this;
         setWindowIcons();
-        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            public void windowClosing(WindowEvent e) {
+                if (confirmExit()) System.exit(0);
+            }
+        });
         setSize(1366, 850);
         setMinimumSize(new Dimension(1024, 660));
         setLocationRelativeTo(null);
@@ -521,25 +532,32 @@ public class MainFrame extends JFrame {
     private void openWelcomeTab() {
         String s = "欢迎使用 Claude 大小姐反编译工坊\n\n"
                 + "支持打开：class / jar / war / ear / zip / apk / dex / 文件夹，以及任意普通文件\n"
-                + "  ·  class 自动反编译（Fernflower / CFR 双引擎，引擎菜单切换）\n"
+                + "  ·  class 自动反编译（Fernflower / CFR / jadx 三引擎，引擎菜单切换）\n"
                 + "  ·  apk / dex 先用 dex2jar 转成 class 再反编译（APK 资源同时可浏览）\n"
-                + "  ·  文本类全部可看：java xml json yml properties sql js css md bat log…（多语言着色）\n"
+                + "  ·  文本类全部可看可改：java xml json yml properties sql js css md bat log…（多语言着色）\n"
                 + "  ·  二进制文件给十六进制预览\n"
                 + "  ·  中文文件名 / GBK 编码自动兼容\n\n"
+                + "编辑与快捷键\n"
+                + "  ·  Ctrl+N 新建文件：可选 Java/XML/JSON/YAML/SQL/Markdown 等类型，自动套模板\n"
+                + "  ·  Ctrl+S 保存当前文件；Ctrl+Shift+S 另存为；标题 * 表示未保存\n"
+                + "  ·  Ctrl+Z / Ctrl+Y 撤销、重做；Ctrl+F 当前文件查找；Ctrl+H 当前文件查找替换\n"
+                + "  ·  F3 / Shift+F3 查找下一个/上一个；Ctrl+G 跳转到行\n"
+                + "  ·  Ctrl+Shift+F 跨全部源码全文搜索；Ctrl+Shift+H 全局查找替换（反编译产物）\n"
+                + "  ·  Ctrl+D 添加书签（当前 Java 行）；Ctrl+W 关闭当前标签\n"
+                + "  ·  jar/apk 里新建或修改的文件写入解包缓存，不会回写原包；保存时可导出\n\n"
                 + "操作\n"
-                + "  ·  左侧「文件」树单击打开；顶部多标签，标签可关闭\n"
+                + "  ·  左侧「文件」树单击打开；顶部多标签，标签可关闭；关闭/退出前会提示保存未保存修改\n"
                 + "  ·  左侧「大纲」显示当前 Java 类的结构（类/字段/方法），点击跳行\n"
                 + "  ·  左侧「搜索」跨全部反编译源码全文检索：支持正则、模糊关键字、模糊文件名、按类型过滤\n"
-                + "  ·  搜索 → 查找替换（Ctrl+H）：预览差异后全局/单文件替换，自动快照，可到改动历史还原\n"
+                + "  ·  搜索 → 全局查找替换：预览差异后全局/单文件替换，自动快照，可到改动历史还原\n"
                 + "  ·  右键类名或代码选中词：查找引用；右键包/类：导出此包/此类\n"
                 + "  ·  Ctrl+滚轮 缩放代码字号；视图菜单切主题/自动换行\n"
-                + "  ·  状态栏可切换当前文件编码（UTF-8 / GBK / UTF-16…）\n"
+                + "  ·  状态栏可切换当前文件编码（UTF-8 / GBK / UTF-16…），保存按所选编码写回\n"
                 + "  ·  文件 → 导出全部源码 / 导出 Gradle 工程（Java 或 Android 骨架，自动推断依赖）\n"
                 + "  ·  工具 → 版本对比（两个 jar/apk 的类、方法签名、字符串差异）\n"
                 + "  ·  工具 → 依赖与调用图（包依赖 / 类引用 / 入口方法调用链，可导出 DOT）\n"
                 + "  ·  工具 → 导入 mapping.txt 后：还原混淆堆栈、代码区右键查询混淆原名\n"
-                + "  ·  左侧「书签」跨会话保存类/行与备注；搜索面板支持历史与保存结果\n"
-                + "  ·  引擎：Fernflower / CFR / jadx 三选一\n\n"
+                + "  ·  左侧「书签」跨会话保存类/行与备注；搜索面板支持历史与保存结果\n\n"
                 + "将文件拖进窗口即可开始。";
         openTab("welcome", null, false, false, Syntax.Mode.PLAIN, "欢迎使用", s);
     }
@@ -549,6 +567,13 @@ public class MainFrame extends JFrame {
 
         JMenu mFile = new JMenu("文件(F)");
         mFile.setMnemonic(KeyEvent.VK_F);
+        JMenuItem miNew = new JMenuItem("新建文件…");
+        miNew.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_N, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        miNew.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                newFile();
+            }
+        });
         JMenuItem miOpen = new JMenuItem("打开文件…");
         miOpen.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_O, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miOpen.addActionListener(new ActionListener() {
@@ -562,6 +587,21 @@ public class MainFrame extends JFrame {
                 openDir();
             }
         });
+        JMenuItem miSave = new JMenuItem("保存");
+        miSave.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        miSave.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                saveActive(false);
+            }
+        });
+        JMenuItem miSaveAs = new JMenuItem("另存为…");
+        miSaveAs.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
+        miSaveAs.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                saveActive(true);
+            }
+        });
         JMenuItem miClose = new JMenuItem("关闭当前标签");
         miClose.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_W, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miClose.addActionListener(new ActionListener() {
@@ -572,9 +612,7 @@ public class MainFrame extends JFrame {
         JMenuItem miCloseAll = new JMenuItem("关闭全部标签");
         miCloseAll.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
-                tabs.removeAll();
-                recs.clear();
-                activeTabChanged();
+                closeAllTabs();
             }
         });
         JMenuItem miExportAll = new JMenuItem("导出全部源码…");
@@ -599,11 +637,15 @@ public class MainFrame extends JFrame {
         JMenuItem miExit = new JMenuItem("退出");
         miExit.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
-                System.exit(0);
+                if (confirmExit()) System.exit(0);
             }
         });
+        mFile.add(miNew);
         mFile.add(miOpen);
         mFile.add(miOpenDir);
+        mFile.addSeparator();
+        mFile.add(miSave);
+        mFile.add(miSaveAs);
         mFile.addSeparator();
         mFile.add(miClose);
         mFile.add(miCloseAll);
@@ -616,6 +658,22 @@ public class MainFrame extends JFrame {
 
         JMenu mEdit = new JMenu("编辑(E)");
         mEdit.setMnemonic(KeyEvent.VK_E);
+        JMenuItem miUndo = new JMenuItem("撤销");
+        miUndo.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_Z, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        miUndo.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                CodeView cv = activeCode();
+                if (cv != null) cv.undoEdit();
+            }
+        });
+        JMenuItem miRedo = new JMenuItem("重做");
+        miRedo.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_Y, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        miRedo.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                CodeView cv = activeCode();
+                if (cv != null) cv.redoEdit();
+            }
+        });
         JMenuItem miCopy = new JMenuItem("复制");
         miCopy.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_C, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miCopy.addActionListener(new ActionListener() {
@@ -632,6 +690,9 @@ public class MainFrame extends JFrame {
                 if (cv != null) cv.selectAllText();
             }
         });
+        mEdit.add(miUndo);
+        mEdit.add(miRedo);
+        mEdit.addSeparator();
         mEdit.add(miCopy);
         mEdit.add(miSelAll);
 
@@ -682,15 +743,65 @@ public class MainFrame extends JFrame {
                 searchPanel.focusInput();
             }
         });
+        JMenuItem miFindCur = new JMenuItem("当前文件查找…");
+        miFindCur.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        miFindCur.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                CodeView cv = activeCode();
+                if (cv == null) return;
+                if (!cv.isEditable()) {
+                    statusLabel.setText("当前标签为只读内容，不能查找编辑");
+                    return;
+                }
+                cv.showFind(false);
+            }
+        });
+        JMenuItem miFindNext = new JMenuItem("查找下一个");
+        miFindNext.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F3, 0));
+        miFindNext.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                CodeView cv = activeCode();
+                if (cv != null) cv.findNextOrShow();
+            }
+        });
+        JMenuItem miFindPrev = new JMenuItem("查找上一个");
+        miFindPrev.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F3, java.awt.event.InputEvent.SHIFT_DOWN_MASK));
+        miFindPrev.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                CodeView cv = activeCode();
+                if (cv != null) cv.findPrev();
+            }
+        });
+        JMenuItem miGoto = new JMenuItem("跳转到行…");
+        miGoto.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_G, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        miGoto.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                gotoLine();
+            }
+        });
         JMenuItem miClearFilter = new JMenuItem("清除文件过滤");
         miClearFilter.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 filterField.setText("");
             }
         });
-        JMenuItem miReplace = new JMenuItem("查找替换…");
+        JMenuItem miReplace = new JMenuItem("当前文件查找替换…");
         miReplace.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_H, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miReplace.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                CodeView cv = activeCode();
+                if (cv == null) return;
+                if (!cv.isEditable()) {
+                    statusLabel.setText("当前标签为只读内容，不能查找替换");
+                    return;
+                }
+                cv.showFind(true);
+            }
+        });
+        JMenuItem miReplaceAllFiles = new JMenuItem("全局查找替换…（反编译源码）");
+        miReplaceAllFiles.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_H,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
+        miReplaceAllFiles.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 new ReplaceDialog(MainFrame.this).setVisible(true);
             }
@@ -708,8 +819,14 @@ public class MainFrame extends JFrame {
                 addBookmark();
             }
         });
+        mSearch.add(miFindCur);
+        mSearch.add(miFindNext);
+        mSearch.add(miFindPrev);
+        mSearch.add(miGoto);
+        mSearch.addSeparator();
         mSearch.add(miSearch);
         mSearch.add(miReplace);
+        mSearch.add(miReplaceAllFiles);
         mSearch.add(miHistory);
         mSearch.add(miBookmark);
         mSearch.add(miClearFilter);
@@ -1365,21 +1482,29 @@ public class MainFrame extends JFrame {
             if (cv != null) {
                 TabRec r = recs.get(cv);
                 if (r != null && r.rel.equals(rel)) {
-                    cv.showText(text, mode);
+                    if (!r.dirty) cv.showText(text, mode); // 有未保存修改时不覆盖
                     tabs.setSelectedIndex(i);
                     return cv;
                 }
             }
         }
         if (tabs.getTabCount() >= 12) {
-            Component c0 = tabs.getComponentAt(0);
-            recs.remove(c0);
-            tabs.remove(0);
+            // 先淘汰最早的干净标签；全是脏标签则暂不淘汰，避免丢失修改
+            for (int i = 0; i < tabs.getTabCount(); i++) {
+                CodeView c = tabAt(i);
+                TabRec r = c == null ? null : recs.get(c);
+                if (r != null && !r.dirty) {
+                    recs.remove(c);
+                    tabs.remove(i);
+                    break;
+                }
+            }
         }
         final CodeView cv = new CodeView();
         cv.setDark(Config.get().codeDark);
         cv.setWrap(miWrap.isSelected());
         cv.setFileDrop(getTransferHandler());
+        cv.setEditable(!binary && file != null && !rel.startsWith("axml:"));
         cv.setWordAction(new CodeView.WordAction() {
             public void onWord(String word) {
                 findReferences(word, 0);
@@ -1409,18 +1534,28 @@ public class MainFrame extends JFrame {
             }
         });
         cv.showText(text, mode);
-        recs.put(cv, new TabRec(rel, file, isJava, binary, mode, title));
+        final TabRec rec = new TabRec(rel, file, isJava, binary, mode, title);
+        recs.put(cv, rec);
         tabs.addTab(title, cv);
         int i = tabs.indexOfComponent(cv);
-        tabs.setTabComponentAt(i, new TabTitle(title, new Runnable() {
+        final TabTitle tt = new TabTitle(title, new Runnable() {
             public void run() {
+                if (!confirmCloseTab(cv)) return;
                 int j = tabs.indexOfComponent(cv);
                 if (j >= 0) {
                     recs.remove(cv);
                     tabs.remove(j);
                 }
             }
-        }));
+        });
+        rec.titleComp = tt;
+        tabs.setTabComponentAt(i, tt);
+        cv.setDirtyListener(new Runnable() {
+            public void run() {
+                rec.dirty = cv.isDirty();
+                tt.setTitle(rec.title, rec.dirty);
+            }
+        });
         tabs.setSelectedIndex(i);
         if (isJava) firstSourceShown = true;
         ModernUI.applyTo(cv);
@@ -1429,12 +1564,14 @@ public class MainFrame extends JFrame {
 
     /** 标签标题（含关闭按钮） */
     private final class TabTitle extends JPanel {
+        private final JLabel label;
+
         TabTitle(String title, final Runnable onClose) {
             super(new FlowLayout(FlowLayout.LEFT, 0, 0));
             setOpaque(false);
-            JLabel l = new JLabel(title);
-            l.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6));
-            add(l);
+            label = new JLabel(title);
+            label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6));
+            add(label);
             JButton x = new JButton("×");
             x.setPreferredSize(new Dimension(20, 20));
             x.setMargin(new Insets(0, 0, 0, 0));
@@ -1452,6 +1589,10 @@ public class MainFrame extends JFrame {
                 }
             });
             add(x);
+        }
+
+        void setTitle(String t, boolean dirty) {
+            label.setText(dirty ? t + " *" : t);
         }
     }
 
@@ -1472,9 +1613,240 @@ public class MainFrame extends JFrame {
     private void closeActiveTab() {
         CodeView cv = activeCode();
         if (cv == null) return;
+        if (!confirmCloseTab(cv)) return;
         int i = tabs.indexOfComponent(cv);
         recs.remove(cv);
         if (i >= 0) tabs.remove(i);
+    }
+
+    private void closeAllTabs() {
+        if (!confirmExit()) return;
+        tabs.removeAll();
+        recs.clear();
+        activeTabChanged();
+    }
+
+    /** 脏标签关闭前确认；返回 true 表示可以关闭 */
+    private boolean confirmCloseTab(CodeView cv) {
+        TabRec r = recs.get(cv);
+        if (r == null || !r.dirty) return true;
+        int o = JOptionPane.showConfirmDialog(this,
+                "「" + r.title + "」有未保存的修改。\n是否保存？", "关闭标签",
+                JOptionPane.YES_NO_CANCEL_OPTION);
+        if (o == JOptionPane.YES_OPTION) return saveTab(cv, false);
+        if (o == JOptionPane.NO_OPTION) return true;
+        return false;
+    }
+
+    /** 退出前逐个确认脏标签；返回 true 表示可以退出 */
+    private boolean confirmExit() {
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            CodeView cv = tabAt(i);
+            if (cv == null) continue;
+            TabRec r = recs.get(cv);
+            if (r == null || !r.dirty) continue;
+            tabs.setSelectedIndex(i);
+            int o = JOptionPane.showConfirmDialog(this,
+                    "「" + r.title + "」有未保存的修改，退出前是否保存？", "退出",
+                    JOptionPane.YES_NO_CANCEL_OPTION);
+            if (o == JOptionPane.YES_OPTION) {
+                if (!saveTab(cv, false)) return false;
+            } else if (o != JOptionPane.NO_OPTION) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ---------- 保存 / 新建 ----------
+
+    private boolean saveActive(boolean saveAs) {
+        CodeView cv = activeCode();
+        if (cv == null) {
+            statusLabel.setText("没有可保存的标签");
+            return false;
+        }
+        return saveTab(cv, saveAs);
+    }
+
+    private boolean saveTab(CodeView cv, boolean saveAs) {
+        final TabRec r = recs.get(cv);
+        if (r == null) return false;
+        if (!cv.isEditable() || r.file == null || r.binary
+                || r.rel.startsWith("axml:") || r.rel.startsWith("hex:")
+                || r.rel.startsWith("fail:") || r.rel.equals("welcome")) {
+            statusLabel.setText("此标签为只读内容，不能保存");
+            return false;
+        }
+        File target = r.file;
+        if (saveAs) {
+            JFileChooser fc = new JFileChooser(target.getParentFile());
+            fc.setSelectedFile(target);
+            fc.setDialogTitle("另存为");
+            if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return false;
+            target = fc.getSelectedFile();
+            if (target.exists() && !target.equals(r.file)
+                    && JOptionPane.showConfirmDialog(this, "文件已存在，覆盖？", "另存为",
+                    JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return false;
+        }
+        Charset cs = saveCharset();
+        String text = cv.getPlainText();
+        try {
+            if (target.isFile()) snapshotForSave(target);
+            File parent = target.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs())
+                throw new IOException("无法创建目录: " + parent);
+            Writer w = new OutputStreamWriter(new FileOutputStream(target), cs);
+            try {
+                w.write(text);
+            } finally {
+                w.close();
+            }
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, "保存失败：\n" + ex.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+        boolean newTarget = !target.equals(r.file);
+        r.file = target;
+        r.title = target.getName();
+        r.mode = Syntax.of(r.title);
+        if (newTarget) {
+            r.rel = relForFile(target);
+            if (r.titleComp != null) r.titleComp.setTitle(r.title, cv.isDirty());
+        }
+        cv.markClean();
+        if (project != null) {
+            String decRel = relUnderStrict(project.decompiledDir, target);
+            if (decRel != null) project.markEdited(decRel);
+        }
+        if (newTarget && project != null && r.rel != null && !new File(r.rel).isAbsolute()) {
+            project.addRel(r.rel);
+            rebuildTree();
+        }
+        statusLabel.setText("已保存（" + cs.name() + "）: " + target.getAbsolutePath());
+        return true;
+    }
+
+    private Charset saveCharset() {
+        int sel = encCombo.getSelectedIndex();
+        if (sel <= 0) return StandardCharsets.UTF_8;
+        try {
+            return Charset.forName(ENCODINGS[sel]);
+        } catch (Exception e) {
+            return StandardCharsets.UTF_8;
+        }
+    }
+
+    /** 另存为后重新定位标签对应的项目相对路径；项目外返回绝对路径 */
+    private String relForFile(File f) {
+        if (project != null) {
+            String rel = relUnderStrict(project.decompiledDir, f);
+            if (rel != null) return rel;
+            rel = relUnderStrict(project.unpackedDir, f);
+            if (rel != null) return rel;
+        }
+        return f.getAbsolutePath();
+    }
+
+    private static String relUnderStrict(File root, File f) {
+        if (root == null || f == null) return null;
+        try {
+            String a = root.getCanonicalPath();
+            String b = f.getCanonicalPath();
+            if (b.startsWith(a + File.separator) && b.length() > a.length() + 1)
+                return b.substring(a.length() + 1).replace('\\', '/');
+        } catch (IOException ignored) {
+        }
+        return null;
+    }
+
+    /** 保存反编译源码前留快照，可在「改动历史」里还原 */
+    private void snapshotForSave(File f) {
+        if (project == null) return;
+        final String rel = relUnderStrict(project.decompiledDir, f);
+        if (rel == null) return;
+        try {
+            Date now = new Date();
+            String id = new SimpleDateFormat("yyyyMMdd-HHmmss-SSS").format(now);
+            File opDir = new File(project.workDir, "history/" + id);
+            File snap = new File(opDir, "files/" + rel);
+            File parent = snap.getParentFile();
+            if (parent != null) parent.mkdirs();
+            IoUtil.copyFile(f, snap);
+            StringBuilder mf = new StringBuilder();
+            mf.append("time=").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(now)).append('\n');
+            mf.append("find=（手动编辑保存）\n");
+            mf.append("replace=\n");
+            mf.append("scope=").append(rel).append('\n');
+            mf.append(rel).append("\t1\n");
+            mf.append("summary=1 files / 1 hits\n");
+            Writer w = new OutputStreamWriter(new FileOutputStream(new File(opDir, "manifest.txt")),
+                    StandardCharsets.UTF_8);
+            try {
+                w.write(mf.toString());
+            } finally {
+                w.close();
+            }
+            Writer d = new OutputStreamWriter(new FileOutputStream(new File(opDir, "changes.diff")),
+                    StandardCharsets.UTF_8);
+            try {
+                d.write("--- " + rel + "\n+++ " + rel + "\n（手动编辑保存，旧内容见快照文件）\n");
+            } finally {
+                d.close();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void gotoLine() {
+        CodeView cv = activeCode();
+        if (cv == null) return;
+        String s = JOptionPane.showInputDialog(this,
+                "跳转到行（1 - " + cv.lineCount() + "）：", String.valueOf(cv.caretLine()));
+        if (s == null) return;
+        try {
+            cv.showLine(Integer.parseInt(s.trim()));
+        } catch (Exception e) {
+            statusLabel.setText("行号无效: " + s);
+        }
+    }
+
+    /** 文件 → 新建文件：选目录、类型、模板后写入并打开 */
+    private void newFile() {
+        File root = project == null ? null : project.unpackedDir;
+        String dirRel = "";
+        TreePath tp = tree.getSelectionPath();
+        if (tp != null) {
+            Object o = ((DefaultMutableTreeNode) tp.getLastPathComponent()).getUserObject();
+            if (o instanceof FileNode) {
+                FileNode fn = (FileNode) o;
+                dirRel = fn.type == 0 ? fn.rel : parentRel(fn.rel);
+            }
+        }
+        File defaultDir = root == null ? new File(System.getProperty("user.home"))
+                : (dirRel.isEmpty() ? root : new File(root, dirRel));
+        boolean archive = project != null && !project.singleFile && !project.input.isDirectory();
+        new NewFileDialog(this, project, defaultDir, archive, new NewFileDialog.Created() {
+            public void created(File f, String rel) {
+                onFileCreated(f, rel);
+            }
+        }).setVisible(true);
+    }
+
+    private static String parentRel(String rel) {
+        int i = rel.lastIndexOf('/');
+        return i <= 0 ? "" : rel.substring(0, i);
+    }
+
+    private void onFileCreated(File f, String rel) {
+        if (project != null && rel != null && !rel.isEmpty() && !new File(rel).isAbsolute()) {
+            project.addRel(rel);
+            rebuildTree();
+        }
+        String txt = TextLoader.readText(f, TEXT_PREVIEW_MAX);
+        String tabRel = rel == null || rel.isEmpty() ? f.getAbsolutePath() : rel;
+        openTab(tabRel, f, false, false, Syntax.of(f.getName()), f.getName(), txt == null ? "" : txt);
+        statusLabel.setText("已新建: " + f.getAbsolutePath());
     }
 
     private void activeTabChanged() {
@@ -1548,6 +1920,10 @@ public class MainFrame extends JFrame {
         }
         if (r.binary) {
             statusLabel.setText("二进制文件不支持切换编码");
+            return;
+        }
+        if (r.dirty) {
+            statusLabel.setText("当前标签有未保存修改，切换编码前请先保存（Ctrl+S）");
             return;
         }
         if (r.file == null || !r.file.isFile()) return;
@@ -2166,13 +2542,17 @@ public class MainFrame extends JFrame {
     /** 替换/还原后刷新已打开的 Java 标签；rel 为 null 时刷新全部 */
     public void refreshAfterEdit(String rel) {
         if (project == null) return;
-        int n = 0;
+        int n = 0, skipped = 0;
         for (int i = 0; i < tabs.getTabCount(); i++) {
             CodeView cv = tabAt(i);
             if (cv == null) continue;
             TabRec r = recs.get(cv);
             if (r == null || !r.isJava) continue;
             if (rel != null && !r.rel.equals(rel)) continue;
+            if (r.dirty) { // 手工修改未保存，不能被磁盘内容覆盖
+                skipped++;
+                continue;
+            }
             File f = project.javaFile(r.rel);
             String t = TextLoader.readText(f, 16 * 1024 * 1024);
             if (t != null) {
@@ -2180,7 +2560,8 @@ public class MainFrame extends JFrame {
                 n++;
             }
         }
-        if (n > 0) statusLabel.setText("已刷新编辑结果（" + n + " 个标签）");
+        if (skipped > 0) statusLabel.setText("已刷新编辑结果（" + n + " 个标签，跳过 " + skipped + " 个未保存修改）");
+        else if (n > 0) statusLabel.setText("已刷新编辑结果（" + n + " 个标签）");
     }
 
     public void showHistoryDialog() {
@@ -2562,6 +2943,97 @@ public class MainFrame extends JFrame {
         t.start();
     }
 
+    /** 把窗口（可选叠加居中对话框）画到 PNG，不抓屏幕，避免遮挡/隐私问题 */
+    private void saveWindowPaint(String path, java.awt.Window overlay) {
+        try {
+            BufferedImage img = new BufferedImage(Math.max(1, getWidth()), Math.max(1, getHeight()),
+                    BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = img.createGraphics();
+            getRootPane().paintAll(g);
+            if (overlay != null && overlay.isShowing()) {
+                java.awt.Point f = getLocationOnScreen();
+                java.awt.Point d = overlay.getLocationOnScreen();
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                g2.translate(d.x - f.x, d.y - f.y);
+                ((javax.swing.RootPaneContainer) overlay).getRootPane().paintAll(g2);
+                g2.dispose();
+            }
+            g.dispose();
+            ImageIO.write(img, "png", new File(path));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 测试用：打开当前文件查找替换条并预填关键字，然后截图 */
+    public void findBarForShot(final String text, final String shot, final boolean exitAfter) {
+        javax.swing.Timer t = new javax.swing.Timer(2500, new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                ((javax.swing.Timer) e.getSource()).stop();
+                CodeView cv = activeCode();
+                if (cv == null) return;
+                setState(java.awt.Frame.NORMAL);
+                setAlwaysOnTop(true);
+                toFront();
+                cv.showFind(true);
+                cv.prefillFind(text);
+                javax.swing.Timer t2 = new javax.swing.Timer(800, new ActionListener() {
+                    public void actionPerformed(ActionEvent e2) {
+                        ((javax.swing.Timer) e2.getSource()).stop();
+                        if (shot != null) saveWindowPaint(shot, null);
+                        setAlwaysOnTop(false);
+                        if (exitAfter) System.exit(0);
+                    }
+                });
+                t2.setRepeats(false);
+                t2.start();
+            }
+        });
+        t.setRepeats(false);
+        t.start();
+    }
+
+    /** 测试用：打开「新建文件」对话框并截图（对话框居中在窗口内，按窗口范围截图） */
+    public void newFileDialogForShot(final String shot, final boolean exitAfter) {
+        javax.swing.Timer t = new javax.swing.Timer(2000, new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                ((javax.swing.Timer) e.getSource()).stop();
+                setState(java.awt.Frame.NORMAL);
+                setAlwaysOnTop(true);
+                toFront();
+                File dir = project == null ? new File(System.getProperty("user.home")) : project.unpackedDir;
+                final NewFileDialog dlg = new NewFileDialog(MainFrame.this, project, dir,
+                        project != null && !project.singleFile && !project.input.isDirectory(),
+                        new NewFileDialog.Created() {
+                            public void created(File f, String rel) {
+                                onFileCreated(f, rel);
+                            }
+                        });
+                javax.swing.Timer t2 = new javax.swing.Timer(1000, new ActionListener() {
+                    public void actionPerformed(ActionEvent e2) {
+                        ((javax.swing.Timer) e2.getSource()).stop();
+                        dlg.toFront();
+                        javax.swing.Timer t3 = new javax.swing.Timer(500, new ActionListener() {
+                            public void actionPerformed(ActionEvent e3) {
+                                ((javax.swing.Timer) e3.getSource()).stop();
+                                if (shot != null) saveWindowPaint(shot, dlg);
+                                setAlwaysOnTop(false);
+                                dlg.dispose();
+                                if (exitAfter) System.exit(0);
+                            }
+                        });
+                        t3.setRepeats(false);
+                        t3.start();
+                    }
+                });
+                t2.setRepeats(false);
+                t2.start();
+                dlg.setVisible(true);
+            }
+        });
+        t.setRepeats(false);
+        t.start();
+    }
+
     public void openReplaceAfterOpen() {
         afterProject(new Runnable() {
             public void run() {
@@ -2755,17 +3227,20 @@ public class MainFrame extends JFrame {
             "Claude 大小姐反编译工坊 使用说明\n\n"
             + "1. 拖入或【文件-打开】：class/jar/war/ear/zip/apk/dex/文件夹，或任意普通文件\n"
             + "2. 左侧「文件」树单击打开，顶部多标签浏览；「大纲」看类结构可跳行；「搜索」全文检索\n"
-            + "3. 搜索支持正则、忽略大小写、模糊关键字、模糊文件名，可按类声明/方法/字段/字符串/注释过滤\n"
-            + "4. 搜索 → 查找替换（Ctrl+H）：预览差异后替换，自动快照到历史；改动历史可看 diff、一键还原\n"
-            + "5. 右键类名：查找引用 / 导出此类 / 复制类名；右键包：导出此包（含子包）\n"
-            + "6. 代码区右键：复制 / 全选 / 查找选中词（或光标词）的引用\n"
-            + "7. 文本全格式支持（java/xml/json/yml/properties/sql/js/css/md/bat/log…自动着色）\n"
-            + "8. 二进制文件十六进制预览；状态栏可切换编码；Ctrl+滚轮缩放；视图菜单换行/主题（可导入 IDEA 主题 JSON）\n"
-            + "9. 【文件-导出全部源码】按包结构导出 .java；【导出 Gradle 工程】生成 Java/Android 骨架（依赖按 import 推断）\n"
-            + "10. 引擎：Fernflower（需 JBR/Java 21+）、CFR（JDK8 可跑）或 jadx（需 Java 11+）；apk/dex 由 dex2jar 转换\n"
-            + "11. 工具 → 版本对比（jar/apk 类与方法签名、字符串差异）；工具 → 依赖与调用图（包/类依赖、调用链、DOT）\n"
-            + "12. 左侧「书签」保存当前 Java 行与备注（Ctrl+D），跨会话；搜索面板可看历史、保存搜索结果\n"
-            + "13. 命令行（无界面）：--decompile / --diff / --deps / --gradle，用法见 --help\n\n"
+            + "3. 【文件-新建文件 Ctrl+N】可选 Java/XML/JSON/YAML/SQL/Markdown 等类型并套模板；jar/apk 项目写入解包缓存\n"
+            + "4. 文本标签可直接编辑：Ctrl+S 保存、Ctrl+Shift+S 另存为、Ctrl+Z/Y 撤销重做；标题 * 表示未保存\n"
+            + "5. 当前文件查找：Ctrl+F；查找替换：Ctrl+H；F3 / Shift+F3 上下一个；Ctrl+G 跳行\n"
+            + "6. 搜索支持正则、忽略大小写、模糊关键字、模糊文件名，可按类声明/方法/字段/字符串/注释过滤\n"
+            + "7. 搜索 → 全局查找替换（Ctrl+Shift+H）：预览差异后替换，自动快照到历史；改动历史可看 diff、一键还原\n"
+            + "8. 右键类名：查找引用 / 导出此类 / 复制类名；右键包：导出此包（含子包）\n"
+            + "9. 代码区右键：复制 / 全选 / 查找选中词（或光标词）的引用\n"
+            + "10. 文本全格式支持（java/xml/json/yml/properties/sql/js/css/md/bat/log…自动着色）\n"
+            + "11. 二进制文件十六进制预览；状态栏可切换编码（切换前先保存）；Ctrl+滚轮缩放；视图菜单换行/主题\n"
+            + "12. 【文件-导出全部源码】按包结构导出 .java；【导出 Gradle 工程】生成 Java/Android 骨架（依赖按 import 推断）\n"
+            + "13. 引擎：Fernflower（需 JBR/Java 21+）、CFR（JDK8 可跑）或 jadx（需 Java 11+）；apk/dex 由 dex2jar 转换\n"
+            + "14. 工具 → 版本对比（jar/apk 类与方法签名、字符串差异）；工具 → 依赖与调用图（包/类依赖、调用链、DOT）\n"
+            + "15. 左侧「书签」保存当前 Java 行与备注（Ctrl+D），跨会话；搜索面板可看历史、保存搜索结果\n"
+            + "16. 命令行（无界面）：--decompile / --diff / --deps / --gradle，用法见 --help\n\n"
             + "完整说明见程序目录下 使用说明.md";
 
     private void showHelp() {
@@ -2790,6 +3265,7 @@ public class MainFrame extends JFrame {
                 + "  " + jadxEngine.name() + " — " + (jadxEngine.available() ? "可用" : jadxEngine.unavailableReason()) + "\n"
                 + "  apk/dex 转换：dex2jar" + (Config.get().dex2jarJar != null ? "（已就绪）" : "（未找到 lib\\dex2jar-bcv.jar）") + "\n\n"
                 + "能力：class 反编译 / jar war ear zip 解包（含嵌套）/ apk dex 转换 / 任意文本多语言着色\n"
+                + "      文本编辑与保存（撤销/重做、当前文件查找替换、跳行）/ 新建文件（多类型模板）\n"
                 + "      十六进制预览 / GBK 中文文件名与编码兼容 / 全文搜索（正则+类型）/ 查找引用\n"
                 + "      大纲导航 / 按包结构导出 / 导出单包单类 / 导出 Gradle 工程\n"
                 + "      mapping 反混淆与堆栈还原 / APK 信息视图 / 双版本对比 / 依赖与调用图\n"
