@@ -1,0 +1,38 @@
+name: publish-package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Build jar
+        run: |
+          mkdir -p build
+          find src -name '*.java' > sources.txt
+          javac -encoding UTF-8 -source 1.8 -target 1.8 -g -nowarn -d build @sources.txt
+          jar cfe claude-chan-decompiler-2.2.jar cn.wxr.decompiler.Main -C build .
+
+      - name: Publish to GitHub Packages
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+          BASE="https://maven.pkg.github.com/$OWNER/$REPO/cn/wxr/claude-chan-decompiler/2.2"
+          curl -sSf -u "$GITHUB_ACTOR:$GITHUB_TOKEN" -X PUT \
+            --upload-file claude-chan-decompiler-2.2.jar \
+            "$BASE/claude-chan-decompiler-2.2.jar"
+          curl -sSf -u "$GITHUB_ACTOR:$GITHUB_TOKEN" -X PUT \
+            --upload-file pom.xml \
+            "$BASE/claude-chan-decompiler-2.2.pom"

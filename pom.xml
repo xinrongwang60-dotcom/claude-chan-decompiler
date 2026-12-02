@@ -1,0 +1,11 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>cn.wxr</groupId>
+  <artifactId>claude-chan-decompiler</artifactId>
+  <version>2.2</version>
+  <packaging>jar</packaging>
+  <name>Claude Chan Decompiler</name>
+  <description>中文 Java / APK 反编译桌面工具</description>
+</project>
