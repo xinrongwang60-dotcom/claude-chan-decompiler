@@ -2,6 +2,10 @@
 
 面向 Java / Android 的中文反编译桌面工具，Swing 界面，开箱即用。
 
+![启动界面](docs/images/splash.png)
+
+![桌面图标](docs/images/desktop-icon.png)
+
 ## 功能
 
 - 支持格式：class / jar / war / ear / zip / apk / dex / 文件夹 / 任意普通文件
