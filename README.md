@@ -4,9 +4,10 @@
 
 ## 功能
 
-- 打开 class / jar / war / ear / zip / apk / dex，按包结构浏览
+- 支持格式：class / jar / war / ear / zip / apk / dex / 文件夹 / 任意普通文件
+- 文本格式：java / xml / json / yml / properties / sql / js / css / html / md / bat / sh / log 等自动识别与语法高亮
+- 二进制文件十六进制预览；中文文件名 / GBK / UTF-16 编码兼容
 - Fernflower 与 CFR 双引擎反编译，JDK8 可运行
-- 中文文件名 / GBK / UTF-16 编码兼容
 - 全文搜索：正则、忽略大小写、模糊关键字、模糊文件名、按类型过滤
 - 查找引用、大纲导航、按包/类导出源码
 - 查找替换：预览 diff、自动快照、改动历史一键还原
