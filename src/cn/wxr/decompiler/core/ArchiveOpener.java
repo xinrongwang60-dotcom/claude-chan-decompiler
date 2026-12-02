@@ -13,9 +13,8 @@ import java.util.zip.ZipFile;
 /** 解包 class/jar/war/ear/zip 到工作目录；带 zip 炸弹与路径穿越防护 */
 public final class ArchiveOpener {
     private static final List<String> WARN = new ArrayList<String>();
-    private static final long MAX_TOTAL = 800L * 1024 * 1024;
-    private static final int MAX_ENTRIES = 60000;
-    private static final int MAX_DEPTH = 3;
+    private static final long MAX_TOTAL = 4L * 1024 * 1024 * 1024;
+    private static final int MAX_ENTRIES = 200000;
 
     private ArchiveOpener() {
     }
@@ -41,7 +40,7 @@ public final class ArchiveOpener {
             throw new IOException("无法创建工作目录: " + unpackedDir);
         String n = input.getName().toLowerCase();
         if (isArchiveName(n)) {
-            extract(input, unpackedDir, 1, new Total());
+            extract(input, unpackedDir, new Total());
             return;
         }
         if (DexTool.isDexLike(n)) {
@@ -65,20 +64,20 @@ public final class ArchiveOpener {
             if (lower.endsWith(".apk")) {
                 // APK：先按 zip 解出资源与原始 dex，供树浏览；再把 dex 转成 class 合并进来
                 try {
-                    extract(input, unpackedDir, 1, new Total());
+                    extract(input, unpackedDir, new Total());
                 } catch (IOException e) {
                     WARN.add("APK 资源解包失败: " + firstLine(e.getMessage()));
                 }
                 try {
                     DexTool.dexToJar(input, tmpJar);
-                    extract(tmpJar, unpackedDir, 1, new Total());
+                    extract(tmpJar, unpackedDir, new Total());
                 } catch (IOException e) {
                     WARN.add("APK 内 dex 转换失败（类无法反编译，仍可浏览资源）: " + firstLine(e.getMessage()));
                 }
             } else {
                 // 单个 .dex：必须转换成功，否则没有可看的内容
                 DexTool.dexToJar(input, tmpJar);
-                extract(tmpJar, unpackedDir, 1, new Total());
+                extract(tmpJar, unpackedDir, new Total());
             }
         } finally {
             tmpJar.delete();
@@ -96,7 +95,7 @@ public final class ArchiveOpener {
         int entries;
     }
 
-    private static void extract(File archive, File outDir, int depth, Total t) throws IOException {
+    private static void extract(File archive, File outDir, Total t) throws IOException {
         try {
             ZipFile zip = new ZipFile(archive);
             try {
@@ -120,44 +119,22 @@ public final class ArchiveOpener {
                         throw new IOException("条目数超过上限 " + MAX_ENTRIES + "（疑似压缩炸弹）");
                     long size = e.getSize();
                     if (size > 0) {
-                        if (size > 200L * 1024 * 1024) throw new IOException("单条目解压后过大: " + name);
+                        if (size > 512L * 1024 * 1024) throw new IOException("单条目解压后过大: " + name);
                         t.bytes += size;
-                        if (t.bytes > MAX_TOTAL) throw new IOException("解压总量超过 800MB（疑似压缩炸弹）");
-                        long c = e.getCompressedSize();
-                        if (c > 0 && size > 1024 * 1024 && size / c > 100)
-                            throw new IOException("压缩比异常（疑似 zip 炸弹）: " + name);
+                        if (t.bytes > MAX_TOTAL) throw new IOException("解压总量超过 4GB（疑似压缩炸弹）");
                     }
-                    String lower = name.toLowerCase();
                     File dst = new File(outDir, safe);
-                    boolean nested = depth < MAX_DEPTH
-                            && (lower.endsWith(".jar") || lower.endsWith(".war")
-                                || lower.endsWith(".ear") || lower.endsWith(".zip"));
                     File parent = dst.getParentFile();
                     if (parent != null) parent.mkdirs();
-                    if (nested) {
-                        // 嵌套压缩包：解为同名目录，保持树内可见
-                        File tmp = new File(parent, dst.getName() + ".unpack.tmp");
-                        InputStream in = zip.getInputStream(e);
-                        try {
-                            IoUtil.copyStream(in, tmp);
-                        } finally {
-                            in.close();
-                        }
-                        try {
-                            extract(tmp, dst, depth + 1, t);
-                        } catch (IOException ex) {
-                            WARN.add("嵌套包解压失败（跳过）: " + safe + " — " + ex.getMessage());
-                            IoUtil.deleteDir(dst);
-                        }
-                        tmp.delete();
-                    } else {
-                        InputStream in = zip.getInputStream(e);
-                        try {
-                            IoUtil.copyStream(in, dst);
-                        } finally {
-                            in.close();
-                        }
+                    InputStream in = zip.getInputStream(e);
+                    try {
+                        IoUtil.copyStream(in, dst);
+                    } finally {
+                        in.close();
                     }
+                    // 嵌套 jar/war（如 Spring Boot 的 BOOT-INF/lib）不再递归解包：
+                    // 原样保留单文件，树里可见，需要时双击作为独立工程打开。
+                    // 递归解包会把数百个依赖 jar 展开成几十万条目，慢且无意义。
                 }
             } finally {
                 zip.close();

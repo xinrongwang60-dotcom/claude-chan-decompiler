@@ -12,11 +12,14 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.JTextPane;
 import javax.swing.KeyStroke;
+import javax.swing.Timer;
 import javax.swing.TransferHandler;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.DefaultCaret;
+import javax.swing.text.DefaultHighlighter;
 import javax.swing.text.Document;
+import javax.swing.text.Highlighter;
 import javax.swing.text.Element;
 import javax.swing.text.MutableAttributeSet;
 import javax.swing.text.SimpleAttributeSet;
@@ -96,6 +99,15 @@ final class CodeView extends JPanel {
     private final JCheckBox caseBox = new JCheckBox("Aa");
     private final JLabel findInfo = new JLabel(" ");
     private boolean replaceMode;
+
+    // 查找结果高亮：全部命中淡色标出，当前命中用选区显示
+    private static final int FIND_HL_MAX = 2000;
+    private final java.util.List<Object> findMarks = new ArrayList<Object>();
+    private final Timer findHlTimer = new Timer(220, new ActionListener() {
+        public void actionPerformed(ActionEvent e) {
+            refreshFindHighlights();
+        }
+    });
 
     CodeView() {
         super(new BorderLayout());
@@ -315,6 +327,7 @@ final class CodeView extends JPanel {
         pane.setCaretColor(ModernUI.ACCENT);
         findBar.setBackground(ModernUI.SURFACE);
         render();
+        if (findBar.isVisible()) refreshFindHighlights();
         gutter.repaint();
     }
 
@@ -356,6 +369,8 @@ final class CodeView extends JPanel {
 
     private void onDocumentEdit() {
         if (suppressDirty || !editable) return;
+        clearFindHighlights();
+        if (findBar.isVisible()) findHlTimer.restart();
         if (!dirty) {
             dirty = true;
             fireDirty();
@@ -490,6 +505,74 @@ final class CodeView extends JPanel {
                 hideFind();
             }
         });
+        findHlTimer.setRepeats(false);
+        findField.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) {
+                findHlTimer.restart();
+            }
+
+            public void removeUpdate(DocumentEvent e) {
+                findHlTimer.restart();
+            }
+
+            public void changedUpdate(DocumentEvent e) {
+            }
+        });
+        caseBox.addItemListener(new java.awt.event.ItemListener() {
+            public void itemStateChanged(java.awt.event.ItemEvent e) {
+                findHlTimer.restart();
+            }
+        });
+    }
+
+    /** 查找关键字/大小写变化后刷新全部命中高亮（防抖 220ms） */
+    private void refreshFindHighlights() {
+        clearFindHighlights();
+        if (!findBar.isVisible()) return;
+        String needle = findField.getText();
+        if (needle.isEmpty()) {
+            findInfo.setText(" ");
+            return;
+        }
+        int total = highlightAll(needle, caseBox.isSelected(), -1, -1);
+        findInfo.setText(total == 0 ? "未找到"
+                : "共 " + (total > FIND_HL_MAX ? FIND_HL_MAX + "+" : String.valueOf(total)) + " 处");
+    }
+
+    /** 标出全部命中；skipA/skipB 为不标出的区间（当前选区），无则传 -1 */
+    private int highlightAll(String needle, boolean cs, int skipA, int skipB) {
+        clearFindHighlights();
+        if (needle == null || needle.isEmpty()) return 0;
+        String hay = getPlainText();
+        int i = 0, hits = 0;
+        while (true) {
+            int idx = indexOf(hay, needle, i, true, cs);
+            if (idx < 0) break;
+            hits++;
+            boolean skip = skipA >= 0 && idx == skipA && idx + needle.length() == skipB;
+            if (!skip && hits <= FIND_HL_MAX) {
+                try {
+                    findMarks.add(pane.getHighlighter()
+                            .addHighlight(idx, idx + needle.length(), findPainter()));
+                } catch (Exception ignored) {
+                }
+            }
+            i = idx + Math.max(1, needle.length());
+        }
+        return hits;
+    }
+
+    private Highlighter.HighlightPainter findPainter() {
+        Color accent = ThemeManager.current().accent;
+        return new DefaultHighlighter.DefaultHighlightPainter(
+                new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), dark ? 110 : 70));
+    }
+
+    private void clearFindHighlights() {
+        if (findMarks.isEmpty()) return;
+        Highlighter h = pane.getHighlighter();
+        for (Object tag : findMarks) h.removeHighlight(tag);
+        findMarks.clear();
     }
 
     private static JButton smallButton(String text) {
@@ -510,6 +593,7 @@ final class CodeView extends JPanel {
         findBar.setVisible(true);
         revalidate();
         repaint();
+        refreshFindHighlights();
         findField.requestFocusInWindow();
         findField.selectAll();
     }
@@ -527,6 +611,8 @@ final class CodeView extends JPanel {
 
     void hideFind() {
         if (!findBar.isVisible()) return;
+        findHlTimer.stop();
+        clearFindHighlights();
         findBar.setVisible(false);
         revalidate();
         repaint();
@@ -570,11 +656,13 @@ final class CodeView extends JPanel {
         int idx = indexOf(hay, needle, from, forward, cs);
         if (idx < 0) idx = indexOf(hay, needle, forward ? 0 : hay.length(), forward, cs); // 回绕
         if (idx < 0) {
+            clearFindHighlights();
             findInfo.setText("未找到");
             return;
         }
-        findInfo.setText(" ");
         selectRange(idx, idx + needle.length());
+        int total = highlightAll(needle, cs, idx, idx + needle.length());
+        findInfo.setText(total > FIND_HL_MAX ? "共 " + FIND_HL_MAX + "+ 处" : "共 " + total + " 处");
     }
 
     private static int indexOf(String hay, String needle, int from, boolean forward, boolean caseSensitive) {
@@ -660,10 +748,13 @@ final class CodeView extends JPanel {
             }
         } catch (Exception ignored) {
         }
+        findHlTimer.stop();
+        highlightAll(needle, cs, -1, -1);
         findInfo.setText("替换 " + hits.size() + " 处");
     }
 
     void showText(String text, Syntax.Mode mode) {
+        clearFindHighlights();
         currentText = text == null ? "" : text;
         currentMode = mode == null ? Syntax.Mode.PLAIN : mode;
         suppressDirty = true;

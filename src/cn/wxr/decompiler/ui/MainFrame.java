@@ -539,8 +539,8 @@ public class MainFrame extends JFrame {
                 + "  ·  中文文件名 / GBK 编码自动兼容\n\n"
                 + "编辑与快捷键\n"
                 + "  ·  Ctrl+N 新建文件：可选 Java/XML/JSON/YAML/SQL/Markdown 等类型，自动套模板\n"
-                + "  ·  Ctrl+S 保存当前文件；Ctrl+Shift+S 另存为；标题 * 表示未保存\n"
-                + "  ·  Ctrl+Z / Ctrl+Y 撤销、重做；Ctrl+F 当前文件查找；Ctrl+H 当前文件查找替换\n"
+                + "  ·  Ctrl+S 保存当前文件；Ctrl+Alt+S 保存全部；Ctrl+Shift+S 另存为；标题 * 表示未保存\n"
+                + "  ·  Ctrl+Z / Ctrl+Y 撤销、重做；Ctrl+F 当前文件查找（全部命中淡色高亮）；Ctrl+H 当前文件查找替换\n"
                 + "  ·  F3 / Shift+F3 查找下一个/上一个；Ctrl+G 跳转到行\n"
                 + "  ·  Ctrl+Shift+F 跨全部源码全文搜索；Ctrl+Shift+H 全局查找替换（反编译产物）\n"
                 + "  ·  Ctrl+D 添加书签（当前 Java 行）；Ctrl+W 关闭当前标签\n"
@@ -602,6 +602,14 @@ public class MainFrame extends JFrame {
                 saveActive(true);
             }
         });
+        JMenuItem miSaveAll = new JMenuItem("保存全部");
+        miSaveAll.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.ALT_DOWN_MASK));
+        miSaveAll.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                saveAll();
+            }
+        });
         JMenuItem miClose = new JMenuItem("关闭当前标签");
         miClose.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_W, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miClose.addActionListener(new ActionListener() {
@@ -645,6 +653,7 @@ public class MainFrame extends JFrame {
         mFile.add(miOpenDir);
         mFile.addSeparator();
         mFile.add(miSave);
+        mFile.add(miSaveAll);
         mFile.add(miSaveAs);
         mFile.addSeparator();
         mFile.add(miClose);
@@ -1334,6 +1343,13 @@ public class MainFrame extends JFrame {
         if (rel.equals("AndroidManifest.xml") || rel.endsWith("/AndroidManifest.xml")) {
             if (openDecodedManifest(rel)) return;
         }
+        // 嵌套 jar/war/ear（如 Spring Boot BOOT-INF/lib 里的依赖）：作为独立工程打开
+        String lower = rel.toLowerCase();
+        if (lower.endsWith(".jar") || lower.endsWith(".war") || lower.endsWith(".ear")) {
+            File f = project.fileInUnpacked(rel);
+            if (f.isFile()) openInput(f);
+            return;
+        }
         if (type == 1) {
             loadClass(rel);
         } else if (type == 3) {
@@ -1667,6 +1683,22 @@ public class MainFrame extends JFrame {
             return false;
         }
         return saveTab(cv, saveAs);
+    }
+
+    /** Ctrl+Alt+S：保存所有带未保存修改的标签 */
+    private void saveAll() {
+        int saved = 0, failed = 0;
+        int active = tabs.getSelectedIndex();
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            CodeView cv = tabAt(i);
+            if (cv == null || !cv.isDirty()) continue;
+            if (saveTab(cv, false)) saved++;
+            else failed++;
+        }
+        if (active >= 0 && active < tabs.getTabCount()) tabs.setSelectedIndex(active);
+        if (failed > 0) statusLabel.setText("保存全部：成功 " + saved + " 个，失败 " + failed + " 个");
+        else if (saved == 0) statusLabel.setText("没有未保存的修改");
+        else statusLabel.setText("已保存 " + saved + " 个文件（" + saveCharset().name() + "）");
     }
 
     private boolean saveTab(CodeView cv, boolean saveAs) {
