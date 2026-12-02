@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "2.2";
+    public static final String VERSION = "2.6.0";
 
     private static final Config INSTANCE = new Config();
 
@@ -27,6 +27,7 @@ public final class Config {
     public File fernflowerJar;
     public File cfrJar;
     public File dex2jarJar;
+    public File jadxJar;
     public volatile boolean codeDark;
     public volatile String theme;
 
@@ -51,6 +52,7 @@ public final class Config {
         fernflowerJar = pick(p.getProperty("fernflowerJar"));
         cfrJar = pick(p.getProperty("cfrJar"));
         dex2jarJar = pick(p.getProperty("dex2jarJar"));
+        jadxJar = pick(p.getProperty("jadxJar"));
         if (fernflowerJar == null)
             fernflowerJar = globFirst("D:\\wxr-workspace\\IntelliJ IDEA*\\plugins\\java-decompiler\\lib\\java-decompiler.jar");
         if (engineJava == null) engineJava = detectEngineJava();
@@ -61,6 +63,16 @@ public final class Config {
         if (dex2jarJar == null) {
             File f = new File(appDir, "lib\\dex2jar-bcv.jar");
             if (f.isFile()) dex2jarJar = f;
+        }
+        if (jadxJar == null) {
+            File f = new File(appDir, "lib\\jadx-all.jar");
+            if (f.isFile()) jadxJar = f;
+            if (jadxJar == null) jadxJar = globFirst("D:\\wxr-tools\\jadx\\lib\\jadx-*-all.jar");
+            if (jadxJar == null) {
+                String home = System.getenv("JADX_HOME");
+                if (home != null && !home.trim().isEmpty())
+                    jadxJar = globFirst(home.trim() + "\\lib\\jadx-*-all.jar");
+            }
         }
         codeDark = p.getProperty("codeDark", "false").equalsIgnoreCase("true");
         theme = p.getProperty("theme");
@@ -78,6 +90,7 @@ public final class Config {
         if (fernflowerJar != null) p.setProperty("fernflowerJar", fernflowerJar.getAbsolutePath());
         if (cfrJar != null) p.setProperty("cfrJar", cfrJar.getAbsolutePath());
         if (dex2jarJar != null) p.setProperty("dex2jarJar", dex2jarJar.getAbsolutePath());
+        if (jadxJar != null) p.setProperty("jadxJar", jadxJar.getAbsolutePath());
         p.setProperty("codeDark", codeDark ? "true" : "false");
         p.setProperty("theme", theme == null ? "coral-light" : theme);
         engineMajorCache = null; // 路径可能已改，清掉版本缓存

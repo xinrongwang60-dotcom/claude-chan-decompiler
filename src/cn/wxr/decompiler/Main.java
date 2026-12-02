@@ -19,6 +19,21 @@ public class Main {
         String refs;
         String theme;
         String switchTheme;
+        String mapping;
+        String mappingTestFile;
+        String mappingTestTrace;
+        String mappingLookupClass;
+        String mappingLookupWord;
+        String lookup;
+        String axml;
+        String apkInfo;
+        String apkDialog;
+        String probe;
+        String diffA;
+        String diffB;
+        String gradleDir;
+        boolean depsDlg;
+        int themeClick = -1;
         int tab = -1;
         boolean demo;
         boolean dark;
@@ -26,6 +41,7 @@ public class Main {
         boolean nofx;
         boolean replaceDlg;
         boolean histDlg;
+        boolean retraceDlg;
         boolean menuShot;
         boolean comboShot;
         int menuIndex = 2;
@@ -42,8 +58,32 @@ public class Main {
             else if ("--export".equals(a) && i + 1 < args.length) o.export = args[++i];
             else if ("--diag".equals(a) && i + 1 < args.length) o.where = args[++i];
             else if ("--refs".equals(a) && i + 1 < args.length) o.refs = args[++i];
+            else if ("--lookup".equals(a) && i + 1 < args.length) o.lookup = args[++i];
+            else if ("--axml".equals(a) && i + 1 < args.length) o.axml = args[++i];
+            else if ("--apk-info".equals(a) && i + 1 < args.length) o.apkInfo = args[++i];
+            else if ("--apkinfo-dlg".equals(a) && i + 1 < args.length) o.apkDialog = args[++i];
+            else if ("--probe".equals(a) && i + 1 < args.length) o.probe = args[++i];
+            else if ("--diff-dlg".equals(a) && i + 2 < args.length) {
+                o.diffA = args[++i];
+                o.diffB = args[++i];
+            }
+            else if ("--deps-dlg".equals(a)) o.depsDlg = true;
+            else if ("--gradle-export".equals(a) && i + 1 < args.length) o.gradleDir = args[++i];
+            else if ("--click-theme".equals(a) && i + 1 < args.length) {
+                try { o.themeClick = Integer.parseInt(args[++i]); } catch (Exception ignored) { }
+            }
             else if ("--theme".equals(a) && i + 1 < args.length) o.theme = args[++i];
             else if ("--switch-theme".equals(a) && i + 1 < args.length) o.switchTheme = args[++i];
+            else if ("--mapping".equals(a) && i + 1 < args.length) o.mapping = args[++i];
+            else if ("--mapping-test".equals(a) && i + 2 < args.length) {
+                o.mappingTestFile = args[++i];
+                o.mappingTestTrace = args[++i];
+            }
+            else if ("--mapping-lookup".equals(a) && i + 3 < args.length) {
+                o.mappingTestFile = args[++i];
+                o.mappingLookupClass = args[++i];
+                o.mappingLookupWord = args[++i];
+            }
             else if ("--tab".equals(a) && i + 1 < args.length) {
                 try { o.tab = Integer.parseInt(args[++i]); } catch (Exception ignored) { }
             }
@@ -53,6 +93,7 @@ public class Main {
             else if ("--nofx".equals(a)) o.nofx = true;
             else if ("--replacedlg".equals(a)) o.replaceDlg = true;
             else if ("--histdlg".equals(a)) o.histDlg = true;
+            else if ("--retracedlg".equals(a)) o.retraceDlg = true;
             else if ("--menu-shot".equals(a)) o.menuShot = true;
             else if ("--combo-shot".equals(a)) o.comboShot = true;
             else if ("--menu-index".equals(a) && i + 1 < args.length) {
@@ -70,7 +111,32 @@ public class Main {
     }
 
     public static void main(String[] args) {
+        if (cn.wxr.decompiler.core.Cli.handles(args)) {
+            System.exit(cn.wxr.decompiler.core.Cli.run(args));
+        }
         final Opts opts = parse(args);
+        final boolean isolated = opts.where != null || opts.mappingTestFile != null
+                || opts.mappingLookupWord != null || opts.shot != null
+                || opts.axml != null || opts.apkInfo != null || opts.apkDialog != null
+                || opts.probe != null || opts.diffA != null || opts.depsDlg
+                || opts.gradleDir != null || opts.themeClick >= 0;
+        if (!isolated && !cn.wxr.decompiler.core.SingleInstance.acquire()) {
+            boolean sent = false;
+            if (opts.open != null) {
+                cn.wxr.decompiler.core.SingleInstance.sendToPrimary(new File(opts.open));
+                sent = true;
+            } else {
+                for (String a : args) {
+                    File f = new File(a);
+                    if (f.isFile()) {
+                        cn.wxr.decompiler.core.SingleInstance.sendToPrimary(f);
+                        sent = true;
+                    }
+                }
+            }
+            if (!sent) cn.wxr.decompiler.core.SingleInstance.sendToPrimary(null);
+            System.exit(0);
+        }
         if (opts.where != null) {
             try {
                 cn.wxr.decompiler.core.Config c = cn.wxr.decompiler.core.Config.get();
@@ -117,15 +183,99 @@ public class Main {
                 System.exit(0);
             }
         }
+        if (opts.probe != null) {
+            try {
+                File f = new File(opts.probe);
+                long t0 = System.currentTimeMillis();
+                cn.wxr.decompiler.core.Project p =
+                        cn.wxr.decompiler.core.Project.open(f, null);
+                long t1 = System.currentTimeMillis();
+                String txt = null;
+                String rel = p.relFiles().isEmpty() ? null : p.relFiles().get(0);
+                if (rel != null) txt = cn.wxr.decompiler.core.TextLoader.readText(
+                        p.fileInUnpacked(rel), 2L * 1024 * 1024);
+                long t2 = System.currentTimeMillis();
+                System.out.println("PROBE file=" + f.getName() + " openMs=" + (t1 - t0)
+                        + " textMs=" + (t2 - t1) + " text="
+                        + (txt == null ? "BINARY" : "len" + txt.length()));
+                System.exit(0);
+            } catch (Exception e) {
+                System.err.println("PROBE_FAIL " + e.getMessage());
+                System.exit(2);
+            }
+        }
+        if (opts.apkInfo != null) {
+            cn.wxr.decompiler.core.ApkInfo info =
+                    cn.wxr.decompiler.core.ApkInfo.parse(new File(opts.apkInfo));
+            System.out.print(info.brief());
+            System.exit(info.error.isEmpty() ? 0 : 2);
+        }
+        if (opts.axml != null) {
+            cn.wxr.decompiler.core.ApkInfo info =
+                    cn.wxr.decompiler.core.ApkInfo.parse(new File(opts.axml));
+            if (!info.error.isEmpty()) {
+                System.err.println("AXML_FAIL " + info.error);
+                System.exit(2);
+            }
+            System.out.println(info.manifestXml);
+            System.exit(0);
+        }
+        if (opts.mappingLookupWord != null) {
+            try {
+                cn.wxr.decompiler.core.MappingFile mf =
+                        cn.wxr.decompiler.core.MappingFile.parse(new File(opts.mappingTestFile));
+                String ctx = "-".equals(opts.mappingLookupClass) ? null : opts.mappingLookupClass;
+                System.out.println(mf.describeLookup(opts.mappingLookupWord, ctx));
+                System.exit(0);
+            } catch (Exception e) {
+                System.err.println("MAPPING_LOOKUP_FAIL " + e.getMessage());
+                System.exit(2);
+            }
+        }
+        if (opts.mappingTestFile != null) {
+            try {
+                cn.wxr.decompiler.core.MappingFile mf =
+                        cn.wxr.decompiler.core.MappingFile.parse(new File(opts.mappingTestFile));
+                byte[] raw = java.nio.file.Files.readAllBytes(new File(opts.mappingTestTrace).toPath());
+                String trace = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+                System.out.println(mf.retrace(trace));
+                System.out.println("MAPPING_TEST_OK classes=" + mf.classCount
+                        + " methods=" + mf.methodCount + " fields=" + mf.fieldCount);
+                System.exit(0);
+            } catch (Exception e) {
+                System.err.println("MAPPING_TEST_FAIL " + e.getMessage());
+                System.exit(2);
+            }
+        }
         setupUi();
         final Runnable showApp = new Runnable() {
             public void run() {
-                MainFrame frame = new MainFrame();
+                final MainFrame frame = new MainFrame();
                 frame.setVisible(true);
+                if (!isolated) {
+                    cn.wxr.decompiler.core.SingleInstance.startListener(
+                            new cn.wxr.decompiler.core.SingleInstance.RequestHandler() {
+                                public void onRequest(final File file) {
+                                    SwingUtilities.invokeLater(new Runnable() {
+                                        public void run() {
+                                            if (file != null) frame.openInput(file);
+                                            frame.activateWindow();
+                                        }
+                                    });
+                                }
+                            });
+                }
                 if (opts.tab >= 0) frame.selectLeftTab(opts.tab);
                 if (opts.open != null) frame.openInput(new File(opts.open));
+                if (opts.retraceDlg) frame.openRetraceAfterOpen(opts.mapping);
+                else if (opts.mapping != null) frame.loadMappingAfterOpen(new File(opts.mapping));
+                if (opts.apkDialog != null) frame.openApkInfoAfterOpen(new File(opts.apkDialog));
                 if (opts.select != null) frame.selectByName(opts.select);
                 else if (opts.demo) frame.selectFirstClass();
+                if (opts.lookup != null) frame.lookupAfterOpen(opts.lookup);
+                if (opts.diffA != null) frame.openDiffDialogAfterOpen(new File(opts.diffA), new File(opts.diffB));
+                if (opts.depsDlg) frame.openDepsDialogAfterOpen();
+                if (opts.gradleDir != null) frame.exportGradleAfterOpen(new File(opts.gradleDir), true);
                 if (opts.export != null) frame.exportToDirAfterOpen(new File(opts.export), true);
                 if (opts.refs != null) frame.refsAfterOpen(opts.refs);
                 if (opts.replaceDlg) frame.openReplaceAfterOpen();
@@ -133,6 +283,7 @@ public class Main {
                 if (opts.shot != null && opts.switchTheme == null && !opts.menuShot) frame.captureScreenshot(opts.shot, opts.exitAfterShot);
                 if (opts.menuShot) frame.openViewMenuForShot(opts.menuIndex, opts.shot, opts.exitAfterShot);
                 if (opts.comboShot) frame.openComboForShot(opts.shot, opts.exitAfterShot);
+                if (opts.themeClick >= 0) frame.clickThemeMenuForShot(opts.themeClick, opts.shot, opts.exitAfterShot);
                 if (opts.switchTheme != null) frame.switchThemeAfterOpen(opts.switchTheme, opts.shot, opts.exitAfterShot);
             }
         };

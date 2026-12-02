@@ -11,10 +11,12 @@ import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.KeyStroke;
 import javax.swing.border.EmptyBorder;
+import javax.swing.plaf.basic.BasicCheckBoxMenuItemUI;
 import javax.swing.plaf.basic.BasicMenuBarUI;
 import javax.swing.plaf.basic.BasicMenuItemUI;
 import javax.swing.plaf.basic.BasicMenuUI;
 import javax.swing.plaf.basic.BasicPopupMenuUI;
+import javax.swing.plaf.basic.BasicRadioButtonMenuItemUI;
 import javax.swing.plaf.basic.BasicSeparatorUI;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -84,6 +86,12 @@ public final class ModernMenuUI {
             } else if (c instanceof JPopupMenu.Separator) {
                 c.setPreferredSize(new Dimension(0, 9));
                 ((JPopupMenu.Separator) c).setUI(new SepUI());
+            } else if (c instanceof JRadioButtonMenuItem) {
+                ((JRadioButtonMenuItem) c).setUI(new RadioItemUI());
+                c.setForeground(ModernUI.TEXT);
+            } else if (c instanceof JCheckBoxMenuItem) {
+                ((JCheckBoxMenuItem) c).setUI(new CheckItemUI());
+                c.setForeground(ModernUI.TEXT);
             } else if (c instanceof JMenuItem) {
                 ((JMenuItem) c).setUI(new ItemUI());
                 c.setForeground(ModernUI.TEXT);
@@ -129,6 +137,44 @@ public final class ModernMenuUI {
     // ---------- 普通菜单项 ----------
 
     public static class ItemUI extends BasicMenuItemUI {
+        protected void installDefaults() {
+            super.installDefaults();
+            menuItem.setFont(new Font(FONT, Font.PLAIN, 13));
+            menuItem.setForeground(ModernUI.TEXT);
+            menuItem.setOpaque(false);
+            menuItem.setBorder(new EmptyBorder(6, 14, 6, 16));
+        }
+
+        public void paint(Graphics g, JComponent c) {
+            paintItem(g, (JMenuItem) c, false);
+        }
+
+        public void update(Graphics g, JComponent c) {
+            paint(g, c);
+        }
+    }
+
+    // ---------- 单选 / 复选菜单项（保留正确的点击选中行为） ----------
+
+    public static class RadioItemUI extends BasicRadioButtonMenuItemUI {
+        protected void installDefaults() {
+            super.installDefaults();
+            menuItem.setFont(new Font(FONT, Font.PLAIN, 13));
+            menuItem.setForeground(ModernUI.TEXT);
+            menuItem.setOpaque(false);
+            menuItem.setBorder(new EmptyBorder(6, 14, 6, 16));
+        }
+
+        public void paint(Graphics g, JComponent c) {
+            paintItem(g, (JMenuItem) c, false);
+        }
+
+        public void update(Graphics g, JComponent c) {
+            paint(g, c);
+        }
+    }
+
+    public static class CheckItemUI extends BasicCheckBoxMenuItemUI {
         protected void installDefaults() {
             super.installDefaults();
             menuItem.setFont(new Font(FONT, Font.PLAIN, 13));

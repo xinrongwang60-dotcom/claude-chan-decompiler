@@ -25,6 +25,7 @@ if errorlevel 1 goto :fail
 if not exist "%DIST%\lib" mkdir "%DIST%\lib"
 if exist "%BASE%lib\cfr-bcv.jar" copy /y "%BASE%lib\cfr-bcv.jar" "%DIST%\lib\" >nul
 if exist "%BASE%lib\dex2jar-bcv.jar" copy /y "%BASE%lib\dex2jar-bcv.jar" "%DIST%\lib\" >nul
+if exist "%BASE%ClaudeChanCLI.bat" copy /y "%BASE%ClaudeChanCLI.bat" "%DIST%\" >nul
 echo BUILD OK: %DIST%\ClaudeChan.jar
 goto :eof
 :fail

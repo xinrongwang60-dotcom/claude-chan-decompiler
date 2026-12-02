@@ -25,6 +25,7 @@ public class EngineDialog extends JDialog {
     private final JTextField tfFern = new JTextField(44);
     private final JTextField tfCfr = new JTextField(44);
     private final JTextField tfDex = new JTextField(44);
+    private final JTextField tfJadx = new JTextField(44);
 
     public EngineDialog(MainFrame main) {
         super(main, "引擎设置", true);
@@ -34,6 +35,7 @@ public class EngineDialog extends JDialog {
         tfFern.setText(c.fernflowerJar == null ? "" : c.fernflowerJar.getAbsolutePath());
         tfCfr.setText(c.cfrJar == null ? "" : c.cfrJar.getAbsolutePath());
         tfDex.setText(c.dex2jarJar == null ? "" : c.dex2jarJar.getAbsolutePath());
+        tfJadx.setText(c.jadxJar == null ? "" : c.jadxJar.getAbsolutePath());
         setLayout(new BorderLayout(8, 8));
         JPanel form = new JPanel(new BorderLayout(4, 8));
         JPanel rows = new JPanel(new BorderLayout(0, 8));
@@ -41,7 +43,10 @@ public class EngineDialog extends JDialog {
         JPanel mid = new JPanel(new BorderLayout(0, 8));
         mid.add(row("Fernflower 内核 java-decompiler.jar", tfFern), BorderLayout.NORTH);
         mid.add(row("CFR 内核 cfr-bcv.jar（可选备用）", tfCfr), BorderLayout.CENTER);
-        mid.add(row("dex2jar 内核 dex2jar-bcv.jar（apk/dex 支持）", tfDex), BorderLayout.SOUTH);
+        JPanel low = new JPanel(new BorderLayout(0, 8));
+        low.add(row("dex2jar 内核 dex2jar-bcv.jar（apk/dex 支持）", tfDex), BorderLayout.NORTH);
+        low.add(row("jadx 内核 jadx-*-all.jar（可选第三引擎，需 Java 11+）", tfJadx), BorderLayout.CENTER);
+        mid.add(low, BorderLayout.SOUTH);
         rows.add(mid, BorderLayout.CENTER);
         form.add(rows, BorderLayout.CENTER);
         form.setBorder(BorderFactory.createEmptyBorder(10, 12, 4, 12));
@@ -113,6 +118,11 @@ public class EngineDialog extends JDialog {
             sb.append("  → ").append(major >= 8 ? "可用" : "不可用：需 Java 8+").append('\n');
         File dex = new File(tfDex.getText().trim());
         sb.append("dex2jar 内核：").append(dex.isFile() ? "存在" : "【不存在，apk/dex 将无法打开】").append('\n');
+        File jadx = new File(tfJadx.getText().trim());
+        sb.append("jadx 内核：").append(jadx.isFile() ? "存在" : "【不存在，可选】").append('\n');
+        if (jadx.isFile())
+            sb.append("  → ").append(major >= 11 ? "可用（运行时满足 11+）"
+                    : "不可用：jadx 需 Java 11+，当前 " + major).append('\n');
         JTextArea ta = new JTextArea(sb.toString());
         ta.setEditable(false);
         JOptionPane.showMessageDialog(this, ta, "测试结果", JOptionPane.INFORMATION_MESSAGE);
@@ -124,6 +134,7 @@ public class EngineDialog extends JDialog {
         c.fernflowerJar = emptyToNull(tfFern.getText());
         c.cfrJar = emptyToNull(tfCfr.getText());
         c.dex2jarJar = emptyToNull(tfDex.getText());
+        c.jadxJar = emptyToNull(tfJadx.getText());
         try {
             c.save();
         } catch (IOException ex) {

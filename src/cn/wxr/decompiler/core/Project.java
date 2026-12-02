@@ -31,6 +31,8 @@ public class Project {
     public final File unpackedDir;
     public final File decompiledDir;
     public final File flatDir;
+    /** 普通文件（非归档/class/dex）直接引用原文件，不复制进缓存，避免大文件卡顿 */
+    public final boolean singleFile;
     public final List<String> warnings = new ArrayList<String>();
     public volatile Engine engine;
 
@@ -47,6 +49,17 @@ public class Project {
         this.engine = engine;
         String key = IoUtil.hashOf(absInput);
         workDir = new File(Config.get().workRoot, key);
+        decompiledDir = new File(workDir, "decompiled");
+        flatDir = new File(workDir, "flat");
+        if (engine != null) checkEngineCache();
+        if (!absInput.isDirectory() && isPlainFile(absInput)) {
+            // 普通文件（文本/图片/视频等）：直接引用原文件，不复制进缓存
+            singleFile = true;
+            unpackedDir = absInput.getParentFile();
+            relFiles.add(absInput.getName());
+            return;
+        }
+        singleFile = false;
         File u;
         if (absInput.isDirectory()) {
             u = absInput;
@@ -67,9 +80,56 @@ public class Project {
             }
         }
         unpackedDir = u;
-        decompiledDir = new File(workDir, "decompiled");
-        flatDir = new File(workDir, "flat");
         scan();
+    }
+
+    private static final String ENGINE_TAG = "engine.txt";
+
+    /** 同一输入的缓存若来自其他引擎，丢弃旧反编译产物，避免串引擎 */
+    private void checkEngineCache() {
+        File tag = new File(workDir, ENGINE_TAG);
+        String cur = engine == null ? "" : engine.name();
+        String old = null;
+        if (tag.isFile()) {
+            try {
+                old = new String(java.nio.file.Files.readAllBytes(tag.toPath()),
+                        StandardCharsets.UTF_8).trim();
+            } catch (IOException ignored) {
+            }
+        }
+        if (old != null && !old.isEmpty() && !old.equals(cur)) {
+            IoUtil.deleteDir(decompiledDir);
+            IoUtil.deleteDir(flatDir);
+        }
+        writeEngineTag(cur);
+    }
+
+    private void writeEngineTag(String tag) {
+        try {
+            if (!workDir.isDirectory()) workDir.mkdirs();
+            java.nio.file.Files.write(new File(workDir, ENGINE_TAG).toPath(),
+                    tag.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+        }
+    }
+
+    /** 切换引擎：清空当前引擎的反编译缓存（历史快照保留） */
+    public synchronized void useEngine(Engine e) {
+        if (e == engine) return;
+        engine = e;
+        IoUtil.deleteDir(decompiledDir);
+        IoUtil.deleteDir(flatDir);
+        fullDone = false;
+        writeEngineTag(e == null ? "" : e.name());
+    }
+
+    /** 非归档、非 dex、非 class：直接引用原文件即可 */
+    private static boolean isPlainFile(File f) {
+        String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+        if (n.endsWith(".class")) return false;
+        if (n.endsWith(".jar") || n.endsWith(".war") || n.endsWith(".ear") || n.endsWith(".zip"))
+            return false;
+        return !DexTool.isDexLike(n);
     }
 
     private void scan() {
@@ -202,6 +262,10 @@ public class Project {
 
     /** 全量反编译（幂等；引擎不可用/被取消抛异常） */
     public synchronized void ensureFullDecompiled(EngineLog log) throws Exception {
+        if (singleFile) {
+            fullDone = true;
+            return;
+        }
         while (fullRunning) {
             try {
                 wait();
@@ -230,6 +294,10 @@ public class Project {
 
     public boolean fullDone() {
         return fullDone;
+    }
+
+    public boolean isBusy() {
+        return fullRunning;
     }
 
     /** CFR 目录模式按字节码包名落盘，可能和解包路径不一致：把产物归位到期望路径 */

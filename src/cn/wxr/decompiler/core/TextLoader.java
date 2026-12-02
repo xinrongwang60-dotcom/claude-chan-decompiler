@@ -40,16 +40,12 @@ public final class TextLoader {
             return "读取失败: " + e.getMessage();
         }
         if (forced == null) {
-            int probe = Math.min(b.length, 4096);
-            for (int i = 0; i < probe; i++)
-                if (b[i] == 0) return null;
-        }
-        // UTF-16 BOM
-        if (forced == null) {
+            // UTF-16 BOM 必须先判断：UTF-16 文本本身含大量 0 字节
             if (b.length >= 2 && (b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF)
                 return new String(b, 2, b.length - 2, StandardCharsets.UTF_16BE).trim();
             if (b.length >= 2 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE)
                 return new String(b, 2, b.length - 2, StandardCharsets.UTF_16LE).trim();
+            if (looksBinary(b)) return null;
         }
         Charset cs = forced;
         String s;
@@ -60,6 +56,19 @@ public final class TextLoader {
         else s = new String(b, StandardCharsets.ISO_8859_1);
         if (!s.isEmpty() && s.charAt(0) == '﻿') s = s.substring(1);
         return s;
+    }
+
+    /** 头 8KB 判断是否二进制：出现 0 字节，或控制字符占比超过 5% */
+    private static boolean looksBinary(byte[] b) {
+        int n = Math.min(b.length, 8192);
+        if (n <= 0) return false;
+        int bad = 0;
+        for (int i = 0; i < n; i++) {
+            int c = b[i] & 0xFF;
+            if (c == 0) return true;
+            if (c < 0x09 || (c > 0x0D && c < 0x20) || c == 0x7F) bad++;
+        }
+        return bad * 100 > n * 5;
     }
 
     /** 二进制头部（十六进制预览用） */

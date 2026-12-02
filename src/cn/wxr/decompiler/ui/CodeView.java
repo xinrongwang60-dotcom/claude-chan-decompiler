@@ -63,6 +63,7 @@ final class CodeView extends JPanel {
     private Syntax.Mode currentMode = Syntax.Mode.PLAIN;
     private PosListener posListener;
     private WordAction wordAction;
+    private WordAction mappingAction;
     private FileAction fileAction;
 
     CodeView() {
@@ -114,6 +115,13 @@ final class CodeView extends JPanel {
                 if (w != null && wordAction != null) wordAction.onWord(w);
             }
         });
+        final JMenuItem miMap = new JMenuItem("查询混淆原名（选中词）");
+        miMap.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                String w = selectedWord();
+                if (w != null && mappingAction != null) mappingAction.onWord(w);
+            }
+        });
         final JMenuItem miLoc = new JMenuItem("打开文件所在位置");
         miLoc.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
@@ -130,6 +138,7 @@ final class CodeView extends JPanel {
         pop.add(miSelAll);
         pop.addSeparator();
         pop.add(miRef);
+        pop.add(miMap);
         pop.addSeparator();
         pop.add(miLoc);
         pop.add(miPath);
@@ -148,6 +157,8 @@ final class CodeView extends JPanel {
                 String w = selectedWord();
                 miRef.setEnabled(wordAction != null && w != null);
                 miRef.setText(w == null ? "查找引用（先选中标识符）" : "查找引用「" + w + "」");
+                miMap.setEnabled(mappingAction != null && w != null);
+                miMap.setText(w == null ? "查询混淆原名（先选中标识符）" : "查询混淆原名「" + w + "」");
                 miLoc.setEnabled(fileAction != null);
                 miPath.setEnabled(fileAction != null);
                 pop.show(pane, e.getX(), e.getY());
@@ -161,6 +172,10 @@ final class CodeView extends JPanel {
 
     void setWordAction(WordAction a) {
         wordAction = a;
+    }
+
+    void setMappingAction(WordAction a) {
+        mappingAction = a;
     }
 
     /** 取选中文本；没有选区则取光标附近的标识符（字母数字 _$） */
@@ -308,6 +323,16 @@ final class CodeView extends JPanel {
 
     void setFileDrop(TransferHandler h) {
         pane.setTransferHandler(h);
+    }
+
+    /** 当前光标所在行（1 起） */
+    int caretLine() {
+        try {
+            Element root = pane.getStyledDocument().getDefaultRootElement();
+            return root.getElementIndex(pane.getCaretPosition()) + 1;
+        } catch (Exception e) {
+            return 1;
+        }
     }
 
     /** 定位并选中指定行（1 起） */

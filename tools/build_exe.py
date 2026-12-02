@@ -18,7 +18,7 @@ import sys
 from PIL import Image
 
 ICONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'icons')
-VERSION = (2, 2, 0, 0)
+VERSION = (2, 6, 0, 0)
 
 
 def u16(b, o):
@@ -162,7 +162,7 @@ def patch_resources(exe, rsrc_rva, rsrc_size, rsrc_raw, rsrc_rawsize, sections):
     repl_utf16(sec, 'JD-GUI (C)', 'ClaudeChan')
     repl_utf16(sec, 'JD-GUI\x00', '大小姐反编译\x00')
     repl_utf16(sec, 'jd-gui.exe\x00', 'CChan.exe\x00')
-    repl_utf16(sec, '1.6.6\x00', '2.1.0\x00')
+    repl_utf16(sec, '1.6.6\x00', '2.6.0\x00')
 
     # 包装器名称（ASCII）
     old = b'JD-GUI Windows Wrapper\x00'
