@@ -1,0 +1,106 @@
+package cn.wxr.decompiler.core;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+
+/** 文本读取：UTF-8 优先，GBK 兜底，二进制返回 null */
+public final class TextLoader {
+    private static final Charset GBK = safeCharset("GBK");
+
+    private TextLoader() {
+    }
+
+    public static String readText(File f, long maxBytes) {
+        return readText(f, maxBytes, null);
+    }
+
+    /** forced 非 null 时跳过探测直接按该编码读 */
+    public static String readText(File f, long maxBytes, Charset forced) {
+        if (f == null || !f.isFile()) return null;
+        long len = f.length();
+        if (len == 0) return "";
+        if (len > maxBytes) return "【文件较大（" + (len / 1024) + " KB），不在此预览，请导出后查看】";
+        byte[] b;
+        try {
+            RandomAccessFile raf = new RandomAccessFile(f, "r");
+            try {
+                b = new byte[(int) len];
+                raf.readFully(b);
+            } finally {
+                raf.close();
+            }
+        } catch (IOException e) {
+            return "读取失败: " + e.getMessage();
+        }
+        if (forced == null) {
+            int probe = Math.min(b.length, 4096);
+            for (int i = 0; i < probe; i++)
+                if (b[i] == 0) return null;
+        }
+        // UTF-16 BOM
+        if (forced == null) {
+            if (b.length >= 2 && (b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF)
+                return new String(b, 2, b.length - 2, StandardCharsets.UTF_16BE).trim();
+            if (b.length >= 2 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE)
+                return new String(b, 2, b.length - 2, StandardCharsets.UTF_16LE).trim();
+        }
+        Charset cs = forced;
+        String s;
+        if (cs != null) {
+            s = new String(b, cs);
+        } else if (decodeOk(b, StandardCharsets.UTF_8)) s = new String(b, StandardCharsets.UTF_8);
+        else if (GBK != null && decodeOk(b, GBK)) s = new String(b, GBK);
+        else s = new String(b, StandardCharsets.ISO_8859_1);
+        if (!s.isEmpty() && s.charAt(0) == '﻿') s = s.substring(1);
+        return s;
+    }
+
+    /** 二进制头部（十六进制预览用） */
+    public static byte[] head(File f, long maxBytes) {
+        if (f == null || !f.isFile()) return new byte[0];
+        long len = Math.min(f.length(), maxBytes);
+        byte[] b = new byte[(int) len];
+        try {
+            RandomAccessFile raf = new RandomAccessFile(f, "r");
+            try {
+                raf.readFully(b);
+            } finally {
+                raf.close();
+            }
+        } catch (IOException e) {
+            return new byte[0];
+        }
+        return b;
+    }
+
+    static boolean strictUtf8Ok(byte[] b) {
+        return decodeOk(b, StandardCharsets.UTF_8);
+    }
+
+    private static boolean decodeOk(byte[] b, Charset cs) {
+        try {
+            CharsetDecoder d = cs.newDecoder();
+            d.onMalformedInput(CodingErrorAction.REPORT);
+            d.onUnmappableCharacter(CodingErrorAction.REPORT);
+            d.decode(ByteBuffer.wrap(b));
+            return true;
+        } catch (CharacterCodingException e) {
+            return false;
+        }
+    }
+
+    private static Charset safeCharset(String name) {
+        try {
+            return Charset.forName(name);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

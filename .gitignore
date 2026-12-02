@@ -1,0 +1,10 @@
+build/
+dist/
+lib/
+icons/
+_test/
+config.properties
+*.class
+*.log
+.history/
+themes/

@@ -1,0 +1,193 @@
+package cn.wxr.decompiler.core;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
+import java.util.concurrent.TimeUnit;
+
+/** 全局配置：路径探测 + config.properties 持久化 */
+public final class Config {
+    public static final String APP_NAME = "Claude 大小姐反编译工坊";
+    public static final String VERSION = "2.2";
+
+    private static final Config INSTANCE = new Config();
+
+    public File appDir;
+    public File workRoot;
+    public File engineJava;
+    public File fernflowerJar;
+    public File cfrJar;
+    public File dex2jarJar;
+    public volatile boolean codeDark;
+    public volatile String theme;
+
+    private File propFile;
+    private Integer engineMajorCache;
+
+    public static Config get() { return INSTANCE; }
+
+    private Config() {
+        appDir = detectAppDir();
+        workRoot = new File(System.getProperty("java.io.tmpdir"), "decompilercn");
+        propFile = new File(appDir, "config.properties");
+        Properties p = new Properties();
+        if (propFile.isFile()) {
+            try {
+                Reader r = new InputStreamReader(new FileInputStream(propFile), StandardCharsets.UTF_8);
+                try { p.load(r); } finally { r.close(); }
+            } catch (IOException ignored) {
+            }
+        }
+        engineJava = pick(p.getProperty("engineJava"));
+        fernflowerJar = pick(p.getProperty("fernflowerJar"));
+        cfrJar = pick(p.getProperty("cfrJar"));
+        dex2jarJar = pick(p.getProperty("dex2jarJar"));
+        if (fernflowerJar == null)
+            fernflowerJar = globFirst("D:\\wxr-workspace\\IntelliJ IDEA*\\plugins\\java-decompiler\\lib\\java-decompiler.jar");
+        if (engineJava == null) engineJava = detectEngineJava();
+        if (cfrJar == null) {
+            File f = new File(appDir, "lib\\cfr-bcv.jar");
+            if (f.isFile()) cfrJar = f;
+        }
+        if (dex2jarJar == null) {
+            File f = new File(appDir, "lib\\dex2jar-bcv.jar");
+            if (f.isFile()) dex2jarJar = f;
+        }
+        codeDark = p.getProperty("codeDark", "false").equalsIgnoreCase("true");
+        theme = p.getProperty("theme");
+        if (theme == null || theme.trim().isEmpty()) theme = codeDark ? "coral-dark" : "coral-light";
+    }
+
+    private static File pick(String s) {
+        if (s == null || s.trim().isEmpty()) return null;
+        return new File(s.trim());
+    }
+
+    public synchronized void save() throws IOException {
+        Properties p = new Properties();
+        if (engineJava != null) p.setProperty("engineJava", engineJava.getAbsolutePath());
+        if (fernflowerJar != null) p.setProperty("fernflowerJar", fernflowerJar.getAbsolutePath());
+        if (cfrJar != null) p.setProperty("cfrJar", cfrJar.getAbsolutePath());
+        if (dex2jarJar != null) p.setProperty("dex2jarJar", dex2jarJar.getAbsolutePath());
+        p.setProperty("codeDark", codeDark ? "true" : "false");
+        p.setProperty("theme", theme == null ? "coral-light" : theme);
+        engineMajorCache = null; // 路径可能已改，清掉版本缓存
+        Writer w = new OutputStreamWriter(new FileOutputStream(propFile), StandardCharsets.UTF_8);
+        try { p.store(w, "Claude 大小姐反编译工坊 配置（路径可手工修改）"); } finally { w.close(); }
+    }
+
+    /** 引擎运行时 java 的大版本；失败返回 -1 */
+    public synchronized int engineJavaMajor() {
+        if (engineMajorCache != null) return engineMajorCache.intValue();
+        int v = majorOf(engineJava);
+        engineMajorCache = Integer.valueOf(v);
+        return v;
+    }
+
+    /** 执行 java -version 解析大版本（1.8 → 8） */
+    public static int majorOf(File javaExe) {
+        if (javaExe == null || !javaExe.isFile()) return -1;
+        try {
+            ProcessBuilder pb = new ProcessBuilder(javaExe.getAbsolutePath(), "-version");
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            StringBuilder sb = new StringBuilder();
+            Reader r = new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8);
+            try {
+                char[] buf = new char[512];
+                int n;
+                while ((n = r.read(buf)) > 0) sb.append(buf, 0, n);
+            } finally { r.close(); }
+            p.waitFor(10, TimeUnit.SECONDS);
+            String out = sb.toString();
+            int i = out.indexOf("version \"");
+            if (i < 0) return -1;
+            i += 9;
+            int j = i;
+            while (j < out.length() && Character.isDigit(out.charAt(j))) j++;
+            if (j <= i) return -1;
+            int first = Integer.parseInt(out.substring(i, j));
+            if (first == 1) { // 1.8.0 风格
+                if (j + 1 < out.length() && out.charAt(j) == '.' && Character.isDigit(out.charAt(j + 1))) {
+                    int m = j + 1;
+                    while (m < out.length() && Character.isDigit(out.charAt(m))) m++;
+                    return Integer.parseInt(out.substring(j + 1, m));
+                }
+                return first;
+            }
+            return first;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static File detectEngineJava() {
+        File f = globFirst("D:\\wxr-workspace\\IntelliJ IDEA*\\jbr\\bin\\java.exe");
+        if (f == null) f = globFirst("D:\\jdk17\\*\\bin\\java.exe");
+        if (f == null) f = globFirst("D:\\jdk8\\*\\bin\\java.exe");
+        return f;
+    }
+
+    private static File detectAppDir() {
+        String home = System.getProperty("decompilercn.home");
+        if (home != null && !home.isEmpty()) return new File(home);
+        try {
+            File src = new File(Config.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            if (src.isFile()) return src.getParentFile();
+            return src;
+        } catch (Exception e) {
+            return new File(System.getProperty("user.dir"));
+        }
+    }
+
+    /** 简单通配符路径匹配：段内支持 *，返回第一个存在的文件 */
+    static File globFirst(String pattern) {
+        String[] seg = pattern.split("\\\\");
+        List<File> level = new ArrayList<File>();
+        File root0 = new File(seg[0]);
+        if (seg[0].matches("^[A-Za-z]:$")) root0 = new File(seg[0] + "\\"); // "D:" → 盘根
+        level.add(root0);
+        for (int i = 1; i < seg.length; i++) {
+            String s = seg[i];
+            boolean wild = s.indexOf('*') >= 0;
+            List<File> next = new ArrayList<File>();
+            for (File base : level) {
+                if (wild) {
+                    File[] ch = base.listFiles();
+                    if (ch != null)
+                        for (File c : ch)
+                            if (matches(c.getName(), s)) next.add(c);
+                } else {
+                    File c = new File(base, s);
+                    if (c.exists()) next.add(c);
+                }
+            }
+            if (next.isEmpty()) return null;
+            level = next;
+        }
+        for (File f : level)
+            if (f.isFile()) return f;
+        return null;
+    }
+
+    private static boolean matches(String name, String pat) {
+        // 保留尾部空段再拼正则，支持 前缀*/ *后缀 / 中*间
+        String[] parts = pat.split("\\*", -1);
+        StringBuilder b = new StringBuilder("^");
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) b.append(".*");
+            b.append(java.util.regex.Pattern.quote(parts[i]));
+        }
+        b.append('$');
+        return name.matches(b.toString());
+    }
+}

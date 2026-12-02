@@ -1,0 +1,65 @@
+package cn.wxr.decompiler.ui;
+
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+
+/** 模态进度框：进度条 + 说明 + 取消 */
+public class ProgressDialog extends JDialog {
+    private final JLabel note = new JLabel("准备中…");
+    private final JProgressBar bar = new JProgressBar();
+    private Runnable cancelAction;
+
+    public ProgressDialog(JFrame owner, String title) {
+        super(owner, title, true);
+        setLayout(new BorderLayout(8, 8));
+        JPanel c = new JPanel(new BorderLayout(0, 6));
+        bar.setIndeterminate(true);
+        bar.setPreferredSize(new Dimension(440, 16));
+        c.add(note, BorderLayout.NORTH);
+        c.add(bar, BorderLayout.CENTER);
+        c.setBorder(javax.swing.BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        add(c, BorderLayout.CENTER);
+        JButton cancel = new JButton("取消");
+        cancel.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if (cancelAction != null) cancelAction.run();
+                close();
+            }
+        });
+        JPanel bp = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        bp.add(cancel);
+        add(bp, BorderLayout.SOUTH);
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        ModernUI.applyTo(getContentPane());
+        pack();
+        setLocationRelativeTo(owner);
+    }
+
+    public void setNote(String s) {
+        if (s != null) note.setText(s);
+    }
+
+    public void setProgress(int done, int total) {
+        bar.setIndeterminate(false);
+        bar.setMaximum(Math.max(total, 1));
+        bar.setValue(Math.min(done, Math.max(total, 1)));
+    }
+
+    public void setCancelAction(Runnable r) {
+        cancelAction = r;
+    }
+
+    public void close() {
+        setVisible(false);
+        dispose();
+    }
+}
