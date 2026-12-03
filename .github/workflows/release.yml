@@ -153,8 +153,10 @@ jobs:
           $ver = $env:GITHUB_REF_NAME -replace '^v',''
           if ($ver -eq $env:GITHUB_REF_NAME) { $ver = "manual" }
           # jdeps 分析依赖模块；外加兜底模块 + 中英日韩 locale 数据
-          $mods = & "$env:JAVA_HOME_21_X64\bin\jdeps.exe" --print-module-deps --ignore-missing-deps dist/ClaudeChan.jar
-          $mods = $mods[-1].Trim()
+          $out = (& "$env:JAVA_HOME_21_X64\bin\jdeps.exe" --print-module-deps --ignore-missing-deps dist/ClaudeChan.jar) 2>$null
+          # 取最后一个非空行（单行输出时 $out 本身就是字符串，不能取 [-1]）
+          $mods = ($out | Where-Object { "$_" -match '\S' } | Select-Object -Last 1)
+          $mods = "$mods".Trim()
           $extra = "java.logging,java.management,java.naming,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec,jdk.localedata"
           $all = "$mods,$extra"
           Write-Host "modules: $all"
