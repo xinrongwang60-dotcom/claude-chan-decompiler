@@ -11,7 +11,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** CFR 0.152 备用引擎：老 class 更稳，JDK8 即可运行；不支持目录输入，按文件分批并行 */
+/**
+ * CFR 0.152 备用引擎 · v2.9.3 起多进程并行
+ * 功能：老 class 更稳，JDK8 即可运行；不支持目录输入，按文件分批并行，
+ *       多批时由 BatchParallel 调度多个 CFR 子进程同时反编译。
+ * 作者：wxr
+ * 日期：2026-12-03
+ */
 public class CfrEngine implements Engine {
     private final List<Process> running = new ArrayList<Process>();
 
@@ -58,6 +64,7 @@ public class CfrEngine implements Engine {
         return FernflowerEngine.listJava(outDir);
     }
 
+    /** 组装 CFR 命令行前缀，切批后交给 BatchParallel 并行执行（N = CPU 核数-1，上限 8） */
     private void runBatch(List<File> files, File outDir, EngineLog log) throws Exception {
         if (!outDir.isDirectory() && !outDir.mkdirs())
             throw new IOException("无法创建输出目录: " + outDir);
@@ -77,6 +84,7 @@ public class CfrEngine implements Engine {
         }, log);
     }
 
+    /** 启动一个 CFR 子进程反编译一批 class；进程登记进 running 便于统一取消 */
     private void exec(List<String> prefix, List<File> files, EngineLog log) throws Exception {
         List<String> cmd = new ArrayList<String>(prefix);
         for (File f : files) cmd.add(f.getAbsolutePath());
@@ -102,6 +110,7 @@ public class CfrEngine implements Engine {
         // CFR 单类失败退出码可能非 0，产物已写出即视为部分成功
     }
 
+    /** 取消正在运行的反编译：销毁全部工作进程（v2.9.3 并行后从单进程改为进程列表） */
     public void destroy() {
         synchronized (running) {
             for (Process p : running) {

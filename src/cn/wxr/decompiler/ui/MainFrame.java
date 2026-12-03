@@ -1647,6 +1647,7 @@ public class MainFrame extends JFrame {
                     copyFilePath(ff);
                 }
             });
+            // v2.9.4 外部编辑器联动：右键「用 Notepad++ 打开」带当前光标行启动
             cv.setExternalAction(new CodeView.ExternalAction() {
                 public void openExternal(int line) {
                     cn.wxr.decompiler.core.ExternalEditor.open(MainFrame.this, ff.getAbsolutePath(), line);

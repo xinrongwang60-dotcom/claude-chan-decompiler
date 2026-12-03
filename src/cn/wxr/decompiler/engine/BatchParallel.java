@@ -9,13 +9,24 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** 引擎批次并行执行器：把按命令行长度切好的批次交给多个引擎进程同时跑 */
+/**
+ * 引擎批次并行执行器（v2.9.3 新增）
+ * 功能：把按命令行长度切好的反编译批次交给多个引擎子进程同时跑，
+ *       超大 jar / 大包全量反编译接近核数倍提速；任一批失败自动收摊并抛首个异常。
+ * 作者：wxr
+ * 日期：2026-12-03
+ */
 final class BatchParallel {
+    /** 单批执行任务：由各引擎实现（Fernflower/CFR 各自的 exec 逻辑） */
     interface Job { void run(List<File> batch) throws Exception; }
 
     private BatchParallel() {}
 
-    /** 按命令行长度把文件切批（Windows 约 32K 上限，留余量） */
+    /**
+     * 按命令行长度把文件切批（Windows 约 32K 上限，留余量 28000）。
+     * @param sources 待反编译的 class 文件清单
+     * @return 批次列表，每批可直接作为一次进程调用的参数
+     */
     static List<List<File>> splitByArgLength(List<File> sources) {
         List<List<File>> batches = new ArrayList<List<File>>();
         long budget = 28000;
@@ -33,7 +44,13 @@ final class BatchParallel {
         return batches;
     }
 
-    /** 并行跑所有批次；单批直接顺序执行。任一批失败则抛首个异常 */
+    /**
+     * 并行跑所有批次；单批直接顺序执行（省一次线程池开销）。
+     * worker 数 = CPU 核数 - 1，上限 8；任一批失败后其余批次尽快收摊，最终抛首个异常。
+     * @param batches 已切好的批次
+     * @param job     单批执行动作（引擎自己的 exec）
+     * @param log     日志回调，可为 null
+     */
     static void run(List<List<File>> batches, Job job, EngineLog log) throws Exception {
         if (batches.isEmpty()) return;
         if (batches.size() == 1) {

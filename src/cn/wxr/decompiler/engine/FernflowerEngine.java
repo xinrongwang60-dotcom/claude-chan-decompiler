@@ -10,7 +10,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Fernflower（IDEA 内核）：需 Java 21+ 运行时（JBR），多进程并行反编译 */
+/**
+ * Fernflower 引擎（IDEA 内核）· v2.9.3 起多进程并行
+ * 功能：需 Java 21+ 运行时（推荐 JBR）；只接收 .class 清单按命令行长度切批，
+ *       多批时由 BatchParallel 调度多个 Fernflower 子进程并行反编译。
+ * 作者：wxr
+ * 日期：2026-12-03
+ */
 public class FernflowerEngine implements Engine {
     private final List<Process> running = new ArrayList<Process>();
 
@@ -39,10 +45,14 @@ public class FernflowerEngine implements Engine {
         return r == null ? "" : r;
     }
 
+    /**
+     * 整目录反编译入口。
+     * 不能把整个目录直接丢给 Fernflower：fat jar 的嵌套 jar（Spring Boot BOOT-INF/lib
+     * 等数百个依赖包）会被它一并全量反编译，跑几十分钟。v2.9.3 起永远只传 .class
+     * 文件清单，run() 按命令行长度分批 + 多进程并行；已删除"条目过多退回目录模式"
+     * 的回退路径（那正是大包性能悬崖）。
+     */
     public void decompileDir(File inDir, File outDir, EngineLog log) throws Exception {
-        // 不能把整个目录直接丢给 Fernflower：fat jar 的嵌套 jar（Spring Boot BOOT-INF/lib
-        // 等数百个依赖包）会被它一并全量反编译，跑几十分钟。永远只传 .class 文件清单，
-        // run() 按命令行长度分批并多进程并行；不再有"条目过多退回目录模式"的路径。
         List<File> classes = new ArrayList<File>();
         collectClassFiles(inDir, classes, 0);
         if (classes.isEmpty()) throw new IOException("目录中没有 class 文件: " + inDir);
@@ -64,6 +74,7 @@ public class FernflowerEngine implements Engine {
         return listJava(outDir);
     }
 
+    /** 组装 Fernflower 命令行前缀，切批后交给 BatchParallel 并行执行（N = CPU 核数-1，上限 8） */
     private void run(List<File> sources, File outDir, EngineLog log) throws Exception {
         if (!outDir.isDirectory() && !outDir.mkdirs())
             throw new IOException("无法创建输出目录: " + outDir);
@@ -84,6 +95,7 @@ public class FernflowerEngine implements Engine {
         }, log);
     }
 
+    /** 启动一个 Fernflower 子进程反编译一批 class；进程登记进 running 便于统一取消 */
     private void exec(List<String> prefix, List<File> sources, File outDir, EngineLog log) throws Exception {
         List<String> cmd = new ArrayList<String>(prefix);
         for (File f : sources) cmd.add(f.getAbsolutePath());
@@ -115,6 +127,7 @@ public class FernflowerEngine implements Engine {
         }
     }
 
+    /** 取消正在运行的反编译：销毁全部工作进程（v2.9.3 并行后从单进程改为进程列表） */
     public void destroy() {
         synchronized (running) {
             for (Process p : running) {

@@ -45,7 +45,14 @@ import java.awt.event.MouseWheelListener;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 代码显示区（v2.9.4 起 RSyntaxTextArea 内核）：多语言高亮 + 代码折叠 + 行号 + 极光主题 + Ctrl 滚轮缩放 + 自动换行 + 行列回调 */
+/**
+ * 代码显示区（v2.9.4 起 RSyntaxTextArea 内核）
+ * 功能：多语言语法高亮（40+ 语言）、代码折叠、括号匹配、行号、极光主题分词配色、
+ *       Ctrl 滚轮缩放、自动换行、行列回调、当前文件查找替换条、撤销/重做/脏标记、
+ *       外部编辑器右键联动。对外接口与旧版完全一致（MainFrame 无感知替换）。
+ * 作者：wxr
+ * 日期：2026-12-03
+ */
 final class CodeView extends JPanel {
     private static final int HL_LIMIT = 600000;
 
@@ -65,12 +72,14 @@ final class CodeView extends JPanel {
         void copyPath();
     }
 
-    /** 外部编辑器动作：传当前光标行（1 起），MainFrame 负责拼文件路径启动 */
+    /** 外部编辑器动作（v2.9.4）：传当前光标行（1 起），MainFrame 负责拼文件路径启动 */
     public interface ExternalAction {
         void openExternal(int line);
     }
 
+    /** 编辑器主体：RSyntaxTextArea（自带分词高亮/折叠），字段名保留 pane 供测试反射取用 */
     private final RSyntaxTextArea pane = new RSyntaxTextArea();
+    /** 滚动容器：RTextScrollPane 自带行号槽与折叠图标（替代旧版手绘 Gutter） */
     private final RTextScrollPane scroll = new RTextScrollPane(pane);
 
     private boolean dark;
@@ -258,6 +267,7 @@ final class CodeView extends JPanel {
         mappingAction = a;
     }
 
+    /** 注册外部编辑器动作（v2.9.4）：MainFrame 传入当前文件路径，右键菜单直接启动 */
     void setExternalAction(ExternalAction a) {
         externalAction = a;
     }
@@ -344,7 +354,11 @@ final class CodeView extends JPanel {
         if (findBar.isVisible()) refreshFindHighlights();
     }
 
-    /** 极光主题映射到 RSyntaxTextArea：编辑区底色 + 分词配色 + 行号槽 + 折叠图标 */
+    /**
+     * 极光主题映射到 RSyntaxTextArea（v2.9.4）。
+     * 昼/夜两套分词配色：关键字蓝、类型紫、字符串琥珀、数字粉、函数青、注释灰；
+     * 同时刷新行号槽底色/行号色、折叠图标背景、匹配括号色与当前行高亮。
+     */
     private void applyTheme() {
         ThemeManager.Palette p = ThemeManager.current();
         Color text = p.text, muted = p.muted, accent = p.accent, accentSoft = p.accentSoft;
@@ -375,6 +389,7 @@ final class CodeView extends JPanel {
             fn = new Color(0x0F6E56);
             ann = new Color(0x993C1D);
         }
+        // 逐 Token 类型上色：未知类型回落正文色，注释类统一灰色
         for (int i = 0; i < s.getStyleCount(); i++) {
             Style st = s.getStyle(i);
             if (st == null) continue;
@@ -422,12 +437,14 @@ final class CodeView extends JPanel {
         }
     }
 
+    /** 判定是否注释类 Token（分词配色用） */
     private static boolean isCommentToken(int i) {
         return i == Token.COMMENT_EOL || i == Token.COMMENT_MULTILINE
                 || i == Token.COMMENT_DOCUMENTATION || i == Token.COMMENT_KEYWORD
                 || i == Token.COMMENT_MARKUP || i == Token.COMMENT_EOL;
     }
 
+    /** 混色工具：base 向 tint 按 alpha(0~255) 过渡，用于从主色派生高亮底色 */
     private static Color mix(Color base, Color tint, int alpha) {
         return new Color(
                 base.getRed() + (tint.getRed() - base.getRed()) * alpha / 255,
@@ -886,7 +903,7 @@ final class CodeView extends JPanel {
         pane.setCaretPosition(0);
     }
 
-    /** Syntax.Mode → RSyntaxTextArea 分词器；超大文件退回纯文本，避免全量分词卡顿 */
+    /** Syntax.Mode → RSyntaxTextArea 分词器映射；超大文件退回纯文本，避免全量分词卡顿 */
     private static String styleOf(Syntax.Mode m, int len) {
         if (len > HL_LIMIT) return SyntaxConstants.SYNTAX_STYLE_NONE;
         switch (m) {

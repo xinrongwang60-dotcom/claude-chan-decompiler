@@ -18,7 +18,13 @@ import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-/** jadx 1.5.x 第三引擎：把 class 目录/组打包成临时 jar，交给 jadx CLI 反编译 */
+/**
+ * jadx 1.5.x 第三引擎 · v2.9.3 起线程数自适应
+ * 功能：把 class 目录/组打包成临时 jar，交给 jadx CLI 反编译；
+ *       --threads-count 按本机 CPU 核数自动给足（4~16），大包反编译提速。
+ * 作者：wxr
+ * 日期：2026-12-03
+ */
 public class JadxEngine implements Engine {
     private volatile Process process;
 
