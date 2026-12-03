@@ -41,21 +41,27 @@ jobs:
           VER="${GITHUB_REF_NAME#v}"
           if [ "$VER" = "$GITHUB_REF_NAME" ]; then VER="manual-$(date +%Y%m%d)"; fi
           python3 - <<'EOF'
-          import zipfile, os
-          os.chdir("dist")
-          ver = os.environ.get("GITHUB_REF_NAME", "").lstrip("v") or "manual"
-          out = "../ClaudeChan-%s-cross.zip" % ver
-          names = ["ClaudeChan.jar", "ClaudeChan.sh", "ClaudeChanCLI.bat", "使用说明.md"]
-          for n in names:
-              assert os.path.isfile(n), "missing: " + n
-          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+          import zipfile, os, sys, traceback
+          try:
+              os.chdir("dist")
+              ver = os.environ.get("GITHUB_REF_NAME", "").lstrip("v") or "manual"
+              out = "../ClaudeChan-%s-cross.zip" % ver
+              names = ["ClaudeChan.jar", "ClaudeChan.sh", "ClaudeChanCLI.bat", "使用说明.md"]
               for n in names:
-                  z.write(n, n)
-              for root, dirs, files in os.walk("lib"):
-                  for f in files:
-                      full = os.path.join(root, f)
-                      z.write(full, full)
-          print("zip written:", out, os.path.getsize(out), "bytes")
+                  assert os.path.isfile(n), "missing: " + n
+              with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+                  for n in names:
+                      z.write(n, n)
+                  for root, dirs, files in os.walk("lib"):
+                      for f in files:
+                          full = os.path.join(root, f)
+                          z.write(full, full)
+              print("zip written:", out, os.path.getsize(out), "bytes")
+          except Exception:
+              print("::error::" + repr(sys.exc_info()[1]).replace("\n", " "))
+              print("::error::trace: " + traceback.format_exc().replace("\n", " | "))
+              print("::error::dist: " + repr(sorted(os.listdir("."))))
+              sys.exit(1)
           EOF
           ls -la ../ClaudeChan-*.zip
 
