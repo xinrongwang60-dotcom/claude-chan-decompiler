@@ -1,17 +1,12 @@
-<img width="480" height="300" alt="image" src="https://github.com/user-attachments/assets/9aaa9569-9b41-4a16-91d5-69940d3a31d4" /># Claude 大小姐反编译工坊 | ClaudeChan Decompiler
+<img width="480" height="300" alt="image" src="https://github.com/user-attachments/assets/9aaa9569-9b41-4a16-91d5-69940d3a31d4" />
+
+# Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
 ![Version](https://img.shields.io/badge/version-3.3.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Swing 界面，开箱即用。
 
 **Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, Gradle export, hot-patch recompile, MCP tools for AI agents, i18n (zh/en/ja/ko), 中文反编译工具, AI assistant, deobfuscation
-<img width="480" height="300" alt="71fe2a0d-b311-462f-a0f8-418020755f1d" src="https://github.com/user-attachments/assets/cf4c4a19-c3db-491b-8980-356e58b69f61" />
-
-<img width="130" height="129" alt="3a0cb7af-41bf-4962-82d9-fb6fb8e73b56" src="https://github.com/user-attachments/assets/04b1541e-aa06-4020-90c5-a6094c837cd0" />
-
-
-
-*拖入 jar → 浏览与源码 → 查找高亮 → 夜主题 → 历史备份页*
 
 ## English
 
