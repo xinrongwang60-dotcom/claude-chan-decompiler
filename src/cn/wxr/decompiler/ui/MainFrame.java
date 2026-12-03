@@ -343,6 +343,13 @@ public class MainFrame extends JFrame {
         leftTabs.addTab("大纲", buildOutlinePane());
         leftTabs.addTab("搜索", searchPanel);
         leftTabs.addTab("书签", buildBookmarkPane());
+        leftTabs.addTab("历史", buildHistoryPane());
+        // 切到「历史」页时自动刷新（index 4）
+        leftTabs.addChangeListener(new javax.swing.event.ChangeListener() {
+            public void stateChanged(javax.swing.event.ChangeEvent e) {
+                if (leftTabs.getSelectedIndex() == 4) reloadHistory();
+            }
+        });
         reloadBookmarks();
         outlineList.setToolTipText(null);
         outlineModel.addElement(new OutEntry(0, "（打开 Java 源码后显示结构）"));
@@ -396,6 +403,220 @@ public class MainFrame extends JFrame {
         JPanel p = new JPanel(new BorderLayout());
         p.add(new JScrollPane(outlineList), BorderLayout.CENTER);
         return p;
+    }
+
+    // ---------- v2.9.5 左侧「历史」页：文件版本备份树（HistoryStore） ----------
+
+    private final javax.swing.tree.DefaultMutableTreeNode historyRoot =
+            new javax.swing.tree.DefaultMutableTreeNode("历史备份");
+    private final javax.swing.tree.DefaultTreeModel historyModel =
+            new javax.swing.tree.DefaultTreeModel(historyRoot);
+    private final JTree historyTree = new JTree(historyModel);
+
+    /**
+     * 历史页：组节点（源文件）→ 版本叶子（原版/保存前/还原前/记录）。
+     * 双击版本叶子弹操作框（还原/删除/打开位置）；切到此页自动刷新。
+     */
+    private Container buildHistoryPane() {
+        JPanel p = new JPanel(new BorderLayout(4, 4));
+        JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        JButton refresh = new JButton("刷新");
+        JButton openDir = new JButton("打开目录");
+        JButton clean = new JButton("立即清理");
+        tools.add(refresh);
+        tools.add(openDir);
+        tools.add(clean);
+        refresh.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                reloadHistory();
+            }
+        });
+        openDir.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                File dir = cn.wxr.decompiler.core.HistoryStore.root();
+                dir.mkdirs();
+                openFileLocation(dir);
+            }
+        });
+        clean.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                cn.wxr.decompiler.core.HistoryStore.cleanupAsync();
+                Timer t = new Timer(800, new ActionListener() {
+                    public void actionPerformed(ActionEvent ev) {
+                        reloadHistory();
+                        statusLabel.setText("历史备份清理已执行");
+                    }
+                });
+                t.setRepeats(false);
+                t.start();
+            }
+        });
+        historyTree.setRootVisible(false);
+        historyTree.setShowsRootHandles(true);
+        historyTree.addMouseListener(new MouseAdapter() {
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() < 2 || e.getButton() != MouseEvent.BUTTON1) return;
+                TreePath path = historyTree.getPathForLocation(e.getX(), e.getY());
+                if (path == null) return;
+                Object u = ((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject();
+                if (u instanceof HistoryVersion) {
+                    openHistoryVersion((HistoryVersion) u);
+                } else if (u instanceof HistoryGroup) {
+                    HistoryGroup g = (HistoryGroup) u;
+                    statusLabel.setText("源文件: " + g.group.source);
+                }
+            }
+
+            public void mousePressed(MouseEvent e) {
+                maybeHistoryPopup(e);
+            }
+
+            public void mouseReleased(MouseEvent e) {
+                maybeHistoryPopup(e);
+            }
+        });
+        p.add(tools, BorderLayout.NORTH);
+        p.add(new JScrollPane(historyTree), BorderLayout.CENTER);
+        return p;
+    }
+
+    /** 历史树节点包裹类：文件组 */
+    private static final class HistoryGroup {
+        final cn.wxr.decompiler.core.HistoryStore.Group group;
+
+        HistoryGroup(cn.wxr.decompiler.core.HistoryStore.Group g) {
+            group = g;
+        }
+
+        public String toString() {
+            String name = new File(group.source).getName();
+            return name + "（" + group.versions.size() + " 版 · " + group.lastTs() + "）";
+        }
+    }
+
+    /** 历史树节点包裹类：某个版本 */
+    private static final class HistoryVersion {
+        final cn.wxr.decompiler.core.HistoryStore.Group group;
+        final cn.wxr.decompiler.core.HistoryStore.Version version;
+
+        HistoryVersion(cn.wxr.decompiler.core.HistoryStore.Group g,
+                       cn.wxr.decompiler.core.HistoryStore.Version v) {
+            group = g;
+            version = v;
+        }
+
+        public String toString() {
+            return version.display();
+        }
+    }
+
+    /** 重建历史树（EDT 调用） */
+    private void reloadHistory() {
+        historyRoot.removeAllChildren();
+        java.util.List<cn.wxr.decompiler.core.HistoryStore.Group> gs =
+                cn.wxr.decompiler.core.HistoryStore.groups();
+        for (cn.wxr.decompiler.core.HistoryStore.Group g : gs) {
+            HistoryGroup gn = new HistoryGroup(g);
+            DefaultMutableTreeNode dn = new DefaultMutableTreeNode(gn);
+            for (cn.wxr.decompiler.core.HistoryStore.Version v : g.versions)
+                dn.add(new DefaultMutableTreeNode(new HistoryVersion(g, v)));
+            historyRoot.add(dn);
+        }
+        historyModel.reload();
+        if (gs.isEmpty())
+            statusLabel.setText("暂无历史备份（拖入文件/保存修改后自动生成）");
+    }
+
+    /** 双击版本：还原 / 删除 / 打开所在位置 / 取消 */
+    private void openHistoryVersion(HistoryVersion hv) {
+        final cn.wxr.decompiler.core.HistoryStore.Version v = hv.version;
+        if ("record".equals(v.type)) {
+            statusLabel.setText("记录: " + v.note);
+            return;
+        }
+        String[] opts = {"还原此版本", "删除此版本", "打开所在位置", "取消"};
+        int r = JOptionPane.showOptionDialog(this,
+                "版本: " + v.ts + "\n大小: " + v.display() + "\n源文件: " + hv.group.source
+                        + "\n\n还原会把当前内容先备份一版，再覆盖源文件。",
+                "历史版本", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
+                null, opts, opts[3]);
+        if (r == 0) {
+            try {
+                String source = cn.wxr.decompiler.core.HistoryStore.restore(hv.group.dir, v);
+                reloadHistory();
+                statusLabel.setText("已还原: " + source);
+                // 还原的是当前打开的输入文件 → 提示重开
+                if (lastInput != null && source.equals(lastInput.getAbsolutePath()))
+                    JOptionPane.showMessageDialog(this, "源文件已还原，建议重新拖入打开。\n" + source,
+                            "还原完成", JOptionPane.INFORMATION_MESSAGE);
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, "还原失败：\n" + ex.getMessage(),
+                        "错误", JOptionPane.ERROR_MESSAGE);
+            }
+        } else if (r == 1) {
+            File f = new File(hv.group.dir, v.file);
+            if (f.delete()) {
+                cn.wxr.decompiler.core.HistoryStore.cleanupAsync();
+                reloadHistory();
+                statusLabel.setText("已删除版本: " + v.file);
+            } else {
+                statusLabel.setText("删除失败: " + v.file);
+            }
+        } else if (r == 2) {
+            openFileLocation(hv.group.dir);
+        }
+    }
+
+    /** 历史树右键菜单：与双击操作一致 */
+    private void maybeHistoryPopup(MouseEvent e) {
+        if (!e.isPopupTrigger()) return;
+        TreePath path = historyTree.getPathForLocation(e.getX(), e.getY());
+        if (path == null) return;
+        historyTree.setSelectionPath(path);
+        Object u = ((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject();
+        JPopupMenu pop = new JPopupMenu();
+        if (u instanceof HistoryVersion) {
+            final HistoryVersion hv = (HistoryVersion) u;
+            JMenuItem miRestore = new JMenuItem("还原此版本");
+            miRestore.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent ev) {
+                    openHistoryVersion(hv);
+                }
+            });
+            JMenuItem miDel = new JMenuItem("删除此版本");
+            miDel.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent ev) {
+                    File f = new File(hv.group.dir, hv.version.file);
+                    if (f.delete()) {
+                        reloadHistory();
+                        statusLabel.setText("已删除版本: " + hv.version.file);
+                    }
+                }
+            });
+            JMenuItem miLoc = new JMenuItem("打开所在位置");
+            miLoc.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent ev) {
+                    openFileLocation(hv.group.dir);
+                }
+            });
+            pop.add(miRestore);
+            pop.add(miDel);
+            pop.addSeparator();
+            pop.add(miLoc);
+        } else if (u instanceof HistoryGroup) {
+            final HistoryGroup hg = (HistoryGroup) u;
+            JMenuItem miLoc = new JMenuItem("打开源文件所在位置");
+            miLoc.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent ev) {
+                    openFileLocation(new File(hg.group.source));
+                }
+            });
+            pop.add(miLoc);
+        }
+        if (pop.getComponentCount() > 0) {
+            ModernMenuUI.applyPopup(pop);
+            pop.show(historyTree, e.getX(), e.getY());
+        }
     }
 
     private Container buildBookmarkPane() {
@@ -1253,6 +1474,8 @@ public class MainFrame extends JFrame {
         }
         lastInput = f.getAbsoluteFile();
         UserData.addRecent(f.getAbsolutePath());
+        // v2.9.5 文件历史备份：首次打开留原版（后台），防改坏无底可回
+        try { cn.wxr.decompiler.core.HistoryStore.onOpen(f); } catch (Exception ignored) {}
         final int seq = openSeq.incrementAndGet();
         statusLabel.setText("正在解析: " + f.getName() + " …");
         progressBar.setIndeterminate(true);
@@ -1836,6 +2059,11 @@ public class MainFrame extends JFrame {
         String text = cv.getPlainText();
         try {
             if (target.isFile()) snapshotForSave(target);
+            // v2.9.5 文件历史备份：写回前留一版旧内容；项目缓存内文件已有 EditTool 快照，跳过防重复
+            boolean inProjectCache = project != null && relUnderStrict(project.workDir, target) != null;
+            if (target.isFile() && !inProjectCache) {
+                try { cn.wxr.decompiler.core.HistoryStore.beforeWrite(target); } catch (Exception ignored) {}
+            }
             File parent = target.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs())
                 throw new IOException("无法创建目录: " + parent);
@@ -2333,6 +2561,9 @@ public class MainFrame extends JFrame {
                     JOptionPane.showMessageDialog(MainFrame.this, sb.toString(),
                             "热修补完成", JOptionPane.INFORMATION_MESSAGE);
                     statusLabel.setText("补丁已生成: " + r.outJar.getAbsolutePath());
+                    // v2.9.5 历史记录：补丁产物位置写进源文件的历史 manifest，方便回溯
+                    try { cn.wxr.decompiler.core.HistoryStore.record(p.input,
+                            "record", "热修补 → " + r.outJar.getName()); } catch (Exception ignored) {}
                 } catch (java.util.concurrent.CancellationException ce) {
                     statusLabel.setText("已取消热修补");
                 } catch (Exception ex) {

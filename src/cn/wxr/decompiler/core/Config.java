@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "2.9.4";
+    public static final String VERSION = "2.9.5";
 
     private static final Config INSTANCE = new Config();
 
@@ -34,6 +34,14 @@ public final class Config {
     public volatile boolean uiPreset29;
     /** v2.9.4 外部编辑器（Notepad++ 等）路径，自动探测失败后用户手选保存 */
     public File externalEditor;
+    /** v2.9.5 文件历史备份开关（默认开） */
+    public volatile boolean historyEnabled = true;
+    /** v2.9.5 每文件保留的"保存前"版本数（原版额外永久保留） */
+    public volatile int historyKeep = 10;
+    /** v2.9.5 历史目录全局总预算 MB，超了按最久未动整组淘汰 */
+    public volatile int historyBudgetMB = 500;
+    /** v2.9.5 历史组过期天数（距最近活动） */
+    public volatile int historyExpireDays = 30;
 
     private File propFile;
     private Integer engineMajorCache;
@@ -81,6 +89,10 @@ public final class Config {
         codeDark = p.getProperty("codeDark", "false").equalsIgnoreCase("true");
         uiPreset29 = "true".equals(p.getProperty("uiPreset29"));
         externalEditor = pick(p.getProperty("externalEditor"));
+        historyEnabled = !"false".equalsIgnoreCase(p.getProperty("historyEnabled"));
+        historyKeep = intProp(p, "historyKeep", 10);
+        historyBudgetMB = intProp(p, "historyBudgetMB", 500);
+        historyExpireDays = intProp(p, "historyExpireDays", 30);
         theme = p.getProperty("theme");
         if (theme == null || theme.trim().isEmpty()) {
             theme = "aurora";
@@ -97,6 +109,15 @@ public final class Config {
         return new File(s.trim());
     }
 
+    /** 整数属性读取：缺省/非法回落默认值（历史备份设置用） */
+    private static int intProp(Properties p, String key, int def) {
+        try {
+            return Integer.parseInt(p.getProperty(key, String.valueOf(def)).trim());
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
     public synchronized void save() throws IOException {
         Properties p = new Properties();
         if (engineJava != null) p.setProperty("engineJava", engineJava.getAbsolutePath());
@@ -105,6 +126,10 @@ public final class Config {
         if (dex2jarJar != null) p.setProperty("dex2jarJar", dex2jarJar.getAbsolutePath());
         if (jadxJar != null) p.setProperty("jadxJar", jadxJar.getAbsolutePath());
         if (externalEditor != null) p.setProperty("externalEditor", externalEditor.getAbsolutePath());
+        p.setProperty("historyEnabled", String.valueOf(historyEnabled));
+        p.setProperty("historyKeep", String.valueOf(historyKeep));
+        p.setProperty("historyBudgetMB", String.valueOf(historyBudgetMB));
+        p.setProperty("historyExpireDays", String.valueOf(historyExpireDays));
         p.setProperty("codeDark", codeDark ? "true" : "false");
         p.setProperty("theme", theme == null ? "aurora" : theme);
         p.setProperty("uiPreset29", uiPreset29 ? "true" : "false");
