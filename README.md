@@ -1,6 +1,8 @@
-# Claude 大小姐反编译工坊
+# Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
 面向 Java / Android 的中文反编译桌面工具，Swing 界面，开箱即用。
+
+**Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, Gradle export, hot-patch recompile, MCP tools for AI agents, i18n (zh/en/ja/ko), 中文反编译工具
 
 ![启动界面](docs/images/splash.png)
 
