@@ -83,6 +83,9 @@ jobs:
               sys.exit(1)
           EOF
           ls -la ClaudeChan-*.zip
+          # wxr 2026-12-04: 固定文件名副本——releases/latest/download/ClaudeChan-latest-cross.zip 永远指向最新版
+          cp ClaudeChan-*-cross.zip ClaudeChan-latest-cross.zip
+          ls -la ClaudeChan-latest-cross.zip
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -186,6 +189,9 @@ jobs:
             --add-modules $all `
             --dest installer
           # 不用 --strip-native-commands：要保留 runtime/bin/javac.exe 供热修补回编译
+          Get-ChildItem installer
+          # wxr 2026-12-04: 固定文件名副本——releases/latest/download/ClaudeChan-latest.msi 永远指向最新版
+          Copy-Item installer/ClaudeChan-*.msi installer/ClaudeChan-latest.msi
           Get-ChildItem installer
 
       - name: Upload artifact
