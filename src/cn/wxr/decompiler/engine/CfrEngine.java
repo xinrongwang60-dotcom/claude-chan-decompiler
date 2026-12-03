@@ -1,6 +1,7 @@
 package cn.wxr.decompiler.engine;
 
 import cn.wxr.decompiler.core.Config;
+import cn.wxr.decompiler.core.EngineOptions;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -69,12 +70,14 @@ public class CfrEngine implements Engine {
         if (!outDir.isDirectory() && !outDir.mkdirs())
             throw new IOException("无法创建输出目录: " + outDir);
         Config c = Config.get();
-        final List<String> prefix = Arrays.asList(
+        final List<String> prefix = new ArrayList<String>(Arrays.asList(
                 c.engineJava.getAbsolutePath(),
                 "-Dfile.encoding=UTF-8",
                 "-cp", c.cfrJar.getAbsolutePath(),
                 "org.benf.cfr.reader.Main",
-                "--outputdir", outDir.getAbsolutePath());
+                "--outputdir", outDir.getAbsolutePath()));
+        // v3.5.0：CFR 附加参数（默认空串；可填 --comments false 等）
+        prefix.addAll(EngineOptions.cfr(c));
         // 多批时多进程并行（N = CPU 核数-1，上限 8）
         List<List<File>> batches = BatchParallel.splitByArgLength(files);
         BatchParallel.run(batches, new BatchParallel.Job() {

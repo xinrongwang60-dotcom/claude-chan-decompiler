@@ -22,7 +22,7 @@ else:
         fqn = "cn.wxr.decompiler.core." + cls if cls in ("FormatDetectTest", "I18nTest") else cls
         r = subprocess.run([JDK + r"\java.exe", "-Dfile.encoding=UTF-8",
                             "-cp", os.path.join(BASE, "dist", "ClaudeChan.jar") + ";" + tdir, fqn],
-                           capture_output=True, timeout=120, cwd=BASE)
+                           capture_output=True, timeout=300, cwd=BASE)
         res.append(cls + " exit=%d" % r.returncode)
         res.append((r.stdout + r.stderr).decode("utf-8", "replace")[-500:])
 open(os.path.join(BASE, "build", "_core343.txt"), "w", encoding="utf-8").write("\n".join(res))

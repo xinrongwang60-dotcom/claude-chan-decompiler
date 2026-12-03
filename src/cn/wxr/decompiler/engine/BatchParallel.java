@@ -57,7 +57,7 @@ final class BatchParallel {
             job.run(batches.get(0));
             return;
         }
-        int workers = Math.max(2, Math.min(Runtime.getRuntime().availableProcessors() - 1, 8));
+        int workers = cn.wxr.decompiler.core.EngineOptions.threads(cn.wxr.decompiler.core.Config.get()); // v3.5.0 可调
         if (workers > batches.size()) workers = batches.size();
         if (log != null) log.info("并行反编译: " + batches.size() + " 批 / " + workers + " 进程");
         ExecutorService pool = Executors.newFixedThreadPool(workers);

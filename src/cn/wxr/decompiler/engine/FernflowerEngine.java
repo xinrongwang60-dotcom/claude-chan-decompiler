@@ -1,6 +1,7 @@
 package cn.wxr.decompiler.engine;
 
 import cn.wxr.decompiler.core.Config;
+import cn.wxr.decompiler.core.EngineOptions;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -85,7 +86,8 @@ public class FernflowerEngine implements Engine {
         cmd.add("-cp");
         cmd.add(c.fernflowerJar.getAbsolutePath());
         cmd.add("org.jetbrains.java.decompiler.main.decompiler.ConsoleDecompiler");
-        cmd.add("-dgs=1");
+        // v3.5.0：参数从配置读取（default 预设仍是 -dgs=1，与旧版一致）
+        cmd.addAll(EngineOptions.fernflower(c));
         // 按命令行长度切批，多批时多进程并行（N = CPU 核数-1，上限 8）
         List<List<File>> batches = BatchParallel.splitByArgLength(sources);
         BatchParallel.run(batches, new BatchParallel.Job() {

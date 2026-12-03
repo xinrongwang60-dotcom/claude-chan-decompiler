@@ -149,10 +149,13 @@ public class Project {
         }
     }
 
-    /** 同一输入的缓存若来自其他引擎，丢弃旧反编译产物，避免串引擎 */
+    /**
+     * 同一输入的缓存若来自其他引擎 / 引擎参数已变（v3.5.0），丢弃旧反编译产物，
+     * 避免串引擎、也避免改了参数还在用旧产物（用户反馈"拉参数没反应"的根因）。
+     */
     private void checkEngineCache() {
         File tag = new File(workDir, ENGINE_TAG);
-        String cur = engine == null ? "" : engine.name();
+        String cur = cacheTag();
         String old = null;
         if (tag.isFile()) {
             try {
@@ -164,8 +167,15 @@ public class Project {
         if (old != null && !old.isEmpty() && !old.equals(cur)) {
             IoUtil.deleteDir(decompiledDir);
             IoUtil.deleteDir(flatDir);
+            fullDone = false;
         }
         writeEngineTag(cur);
+    }
+
+    /** 缓存标签 = 引擎名 + 参数指纹（v3.5.0） */
+    private String cacheTag() {
+        String name = engine == null ? "" : engine.name();
+        return name + "|" + EngineOptions.fingerprint(Config.get());
     }
 
     private void writeEngineTag(String tag) {
@@ -184,7 +194,7 @@ public class Project {
         IoUtil.deleteDir(decompiledDir);
         IoUtil.deleteDir(flatDir);
         fullDone = false;
-        writeEngineTag(e == null ? "" : e.name());
+        writeEngineTag(cacheTag());
     }
 
     /** 归档/dex/class/gz/tar 需要解包处理；其余（文本/图片/Office 等）直接引用原文件 */
@@ -280,6 +290,10 @@ public class Project {
         synchronized (this) {
             if (out.isFile()) return out;
             List<File> group = collectGroup(rel);
+            // v3.5.0 批量预取：一次 JVM 起、同包多类产出，后续点同包类直接读缓存秒开
+            Config cfg = Config.get();
+            if (cfg.prefetchEnabled && cfg.prefetchSize > 0)
+                group = expandPrefetch(group, rel, cfg.prefetchSize);
             if (group.isEmpty()) {
                 msg.append("找不到 class 文件: ").append(rel);
                 return null;
@@ -311,6 +325,28 @@ public class Project {
                 return null;
             }
         }
+    }
+
+    /**
+     * v3.5.0 单类批量预取（wxr 2026-12-04）：点一个类时，把同包的一批 class 一起反编译。
+     * JVM 冷启动 1~3 秒是"点开慢"的根源——一次起 JVM 反编译一批，后续同包类点开直接读缓存。
+     * 上限 prefetchSize 个，且只取同包（不跨包），避免大包拖慢首次点击。
+     */
+    private List<File> expandPrefetch(List<File> group, String outerRel, int limit) {
+        if (group == null || group.isEmpty()) return group;
+        int slash = outerRel.lastIndexOf('/');
+        String dirRel = slash < 0 ? "" : outerRel.substring(0, slash + 1);
+        File dir = new File(unpackedDir, dirRel);
+        File[] fs = dir.listFiles();
+        if (fs == null) return group;
+        java.util.LinkedHashSet<File> out = new java.util.LinkedHashSet<File>(group);
+        // 先收内部类（已有），再按文件名顺序补同包其它类，保证主类稳定在首位
+        for (File f : fs) {
+            if (out.size() >= limit) break;
+            String n = f.getName();
+            if (f.isFile() && n.endsWith(".class") && n.indexOf('$') < 0) out.add(f);
+        }
+        return new ArrayList<File>(out);
     }
 
     private List<File> collectGroup(String outerRel) {

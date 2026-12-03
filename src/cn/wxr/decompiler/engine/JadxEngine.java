@@ -2,6 +2,7 @@ package cn.wxr.decompiler.engine;
 
 import cn.wxr.decompiler.core.ClassInfo;
 import cn.wxr.decompiler.core.Config;
+import cn.wxr.decompiler.core.EngineOptions;
 import cn.wxr.decompiler.core.IoUtil;
 
 import java.io.BufferedReader;
@@ -148,7 +149,7 @@ public class JadxEngine implements Engine {
             cmd.add("--no-res");
             cmd.add("--threads-count");
             // 按核数给足线程，大包反编译明显提速；上限 16 防止小核机器抖动
-            cmd.add(String.valueOf(Math.max(4, Math.min(Runtime.getRuntime().availableProcessors(), 16))));
+            cmd.add(String.valueOf(EngineOptions.jadxThreads(c))); // v3.5.0 线程数可调
             cmd.add(inputJar.getAbsolutePath());
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
