@@ -175,9 +175,9 @@ jobs:
             --win-menu `
             --win-shortcut `
             --win-dir-chooser `
-            # 不用 --strip-native-commands：要保留 runtime/bin/javac.exe 供热修补回编译
             --jlink-options "--no-header-files --no-man-pages --compress=2 --add-modules $all --include-locales=zh,en,ja,ko" `
             --dest installer
+          # 不用 --strip-native-commands：要保留 runtime/bin/javac.exe 供热修补回编译
           Get-ChildItem installer
 
       - name: Upload artifact
