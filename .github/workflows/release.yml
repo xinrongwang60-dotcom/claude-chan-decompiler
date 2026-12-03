@@ -32,6 +32,7 @@ jobs:
           cp icons/claude_chan_*.png build/res/ || true
           jar cfe dist/ClaudeChan.jar cn.wxr.decompiler.Main -C build .
           cp lib/cfr-bcv.jar lib/dex2jar-bcv.jar dist/lib/
+          cp ClaudeChanCLI.bat dist/
           chmod +x dist/ClaudeChan.sh
 
       - name: Assemble cross-platform zip
