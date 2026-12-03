@@ -42,6 +42,7 @@ public final class UserData {
 
     private static final List<Bookmark> BOOKMARKS = new ArrayList<Bookmark>();
     private static final List<SearchRec> SEARCHES = new ArrayList<SearchRec>();
+    private static final List<String> RECENTS = new ArrayList<String>();
     private static boolean loaded;
 
     private UserData() {
@@ -94,6 +95,13 @@ public final class UserData {
                     s.flags = str(m.get("flags"));
                     s.time = num(m.get("time"));
                     if (!s.query.isEmpty()) SEARCHES.add(s);
+                }
+            }
+            Object rs = root.get("recents");
+            if (rs instanceof List) {
+                for (Object o : (List<?>) rs) {
+                    String p = str(o);
+                    if (!p.isEmpty()) RECENTS.add(p);
                 }
             }
         } catch (Exception ignored) {
@@ -169,6 +177,32 @@ public final class UserData {
         return new ArrayList<SearchRec>(SEARCHES);
     }
 
+    /** 最近打开的输入路径（最新在前，≤10 条） */
+    public static synchronized List<String> recents() {
+        ensureLoaded();
+        return new ArrayList<String>(RECENTS);
+    }
+
+    public static synchronized void addRecent(String path) {
+        ensureLoaded();
+        if (path == null || path.isEmpty()) return;
+        for (int i = 0; i < RECENTS.size(); i++) {
+            if (RECENTS.get(i).equals(path)) {
+                RECENTS.remove(i);
+                break;
+            }
+        }
+        RECENTS.add(0, path);
+        if (RECENTS.size() > 10) RECENTS.subList(10, RECENTS.size()).clear();
+        save();
+    }
+
+    public static synchronized void clearRecents() {
+        ensureLoaded();
+        RECENTS.clear();
+        save();
+    }
+
     public static synchronized void save() {
         File f = file();
         File tmp = new File(f.getParentFile(), "userdata.json.tmp");
@@ -191,7 +225,13 @@ public final class UserData {
                 sb.append("\n    {\"query\":\"").append(esc(s.query)).append("\",\"flags\":\"")
                         .append(esc(s.flags)).append("\",\"time\":").append(s.time).append('}');
             }
-            sb.append(SEARCHES.isEmpty() ? "]\n" : "\n  ]\n");
+            sb.append(SEARCHES.isEmpty() ? "],\n" : "\n  ],\n");
+            sb.append("  \"recents\": [");
+            for (int i = 0; i < RECENTS.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append("\n    \"").append(esc(RECENTS.get(i))).append('"');
+            }
+            sb.append(RECENTS.isEmpty() ? "]\n" : "\n  ]\n");
             sb.append("}\n");
             Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8);
             try {

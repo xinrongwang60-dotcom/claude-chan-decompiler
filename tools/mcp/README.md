@@ -73,7 +73,12 @@ java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --decompile <jar> -o 输出�
 java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --gradle <jar> -o 输出目录
 java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --diff 旧.jar 新.jar
 java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --deps <jar> [--entry 类#方法 --depth 4]
+java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --patch <jar> [--src com/foo/Bar.java] [-o out.jar]
+java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --hardening <apk>
+java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --bench <jar>
 ```
+
+`--patch` = 热修补（改过的源码 javac 编译回 class 重打进 jar）；`--hardening` = 加固厂商识别；`--bench` = 三引擎质量对拍。
 
 配套 Skill：WorkBuddy `~/.workbuddy/skills/decompiler-chan/`、Claude Code `~/.claude/skills/decompiler-chan/`。
 

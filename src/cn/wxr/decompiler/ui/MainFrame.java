@@ -10,6 +10,8 @@ import cn.wxr.decompiler.core.GradleExporter;
 import cn.wxr.decompiler.core.IoUtil;
 import cn.wxr.decompiler.core.MappingFile;
 import cn.wxr.decompiler.core.Project;
+import cn.wxr.decompiler.core.QualityBench;
+import cn.wxr.decompiler.core.Recompiler;
 import cn.wxr.decompiler.core.TextLoader;
 import cn.wxr.decompiler.core.UserData;
 import cn.wxr.decompiler.engine.CfrEngine;
@@ -647,15 +649,34 @@ public class MainFrame extends JFrame {
                 exportGradle();
             }
         });
+        JMenuItem miPatch = new JMenuItem("编译修改并打补丁…（改过的源码 → javac → 新 jar）");
+        miPatch.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                patchEdited();
+            }
+        });
         JMenuItem miExit = new JMenuItem("退出");
         miExit.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 if (confirmExit()) System.exit(0);
             }
         });
+        final JMenu miRecent = new JMenu("最近打开");
+        miRecent.addMenuListener(new MenuListener() {
+            public void menuSelected(MenuEvent e) {
+                rebuildRecentMenu(miRecent);
+            }
+
+            public void menuDeselected(MenuEvent e) {
+            }
+
+            public void menuCanceled(MenuEvent e) {
+            }
+        });
         mFile.add(miNew);
         mFile.add(miOpen);
         mFile.add(miOpenDir);
+        mFile.add(miRecent);
         mFile.addSeparator();
         mFile.add(miSave);
         mFile.add(miSaveAll);
@@ -667,6 +688,7 @@ public class MainFrame extends JFrame {
         mFile.add(miExportAll);
         mFile.add(miExportCur);
         mFile.add(miGradle);
+        mFile.add(miPatch);
         mFile.addSeparator();
         mFile.add(miExit);
 
@@ -886,9 +908,16 @@ public class MainFrame extends JFrame {
                 openDepsDialog();
             }
         });
+        JMenuItem miBench = new JMenuItem("引擎质量对拍…（三引擎 反编译→回编译 统计）");
+        miBench.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                runBench();
+            }
+        });
         mTools.add(miApkInfo);
         mTools.add(miDiff);
         mTools.add(miDeps);
+        mTools.add(miBench);
         mTools.addSeparator();
         mTools.add(miImportMap);
         mTools.add(miRetrace);
@@ -1216,6 +1245,7 @@ public class MainFrame extends JFrame {
             return;
         }
         lastInput = f.getAbsoluteFile();
+        UserData.addRecent(f.getAbsolutePath());
         final int seq = openSeq.incrementAndGet();
         statusLabel.setText("正在解析: " + f.getName() + " …");
         progressBar.setIndeterminate(true);
@@ -2176,6 +2206,183 @@ public class MainFrame extends JFrame {
         int n = 2;
         while (d.exists() && n < 100) d = new File(parent, base + "_反编译工程_" + n++);
         return d;
+    }
+
+    /** 最近打开子菜单：每次展开时按 UserData 重建 */
+    private void rebuildRecentMenu(JMenu m) {
+        m.removeAll();
+        java.util.List<String> recents = UserData.recents();
+        if (recents.isEmpty()) {
+            JMenuItem none = new JMenuItem("（空）");
+            none.setEnabled(false);
+            m.add(none);
+            return;
+        }
+        for (final String path : recents) {
+            File f = new File(path);
+            JMenuItem it = new JMenuItem(f.getName() + (f.isFile() ? "" : "  （文件不存在）"));
+            it.setEnabled(f.exists());
+            it.setToolTipText(path);
+            it.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    openInput(new File(path));
+                }
+            });
+            m.add(it);
+        }
+        m.addSeparator();
+        JMenuItem clear = new JMenuItem("清空最近打开");
+        clear.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                UserData.clearRecents();
+                statusLabel.setText("已清空最近打开");
+            }
+        });
+        m.add(clear);
+    }
+
+    /** 热修补：把 GUI 里修改保存过的源码 javac 编译回 class，重打进 jar 生成补丁包 */
+    private void patchEdited() {
+        if (project == null) {
+            JOptionPane.showMessageDialog(this, "请先打开文件", "提示", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        final Project p = project;
+        if (p.singleFile || p.input.isDirectory()) {
+            JOptionPane.showMessageDialog(this, "热修补只支持归档输入（jar/war/zip 等），文件夹请直接用 javac。",
+                    "提示", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        final java.util.List<String> rels = p.editedRels();
+        if (rels.isEmpty()) {
+            JOptionPane.showMessageDialog(this,
+                    "还没有修改并保存过源码。\n在代码区编辑后 Ctrl+S 保存，即可在这里一键编译成补丁 jar。",
+                    "编译修改并打补丁", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        StringBuilder list = new StringBuilder("将编译以下 ").append(rels.size()).append(" 个修改过的源码文件：\n");
+        for (int i = 0; i < rels.size() && i < 12; i++) list.append("· ").append(rels.get(i)).append('\n');
+        if (rels.size() > 12) list.append("…共 ").append(rels.size()).append(" 个\n");
+        list.append("\n原文件不动，生成 <原名>_patched.jar（可在下一步选择输出位置）。继续？");
+        int ok = JOptionPane.showConfirmDialog(this, list.toString(), "编译修改并打补丁",
+                JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (ok != JOptionPane.YES_OPTION) return;
+        final ProgressDialog dlg = new ProgressDialog(this, "正在编译补丁");
+        final Object[] out = new Object[1]; // Recompiler.Result
+        final SwingWorker<Object, String> w = new SwingWorker<Object, String>() {
+            protected Object doInBackground() {
+                publish("定位 javac / 组 classpath …");
+                StringBuilder msg = new StringBuilder();
+                Recompiler.Result r = Recompiler.patchJar(p, rels,
+                        new File(p.input.getAbsolutePath()), msg);
+                publish(msg.toString().trim());
+                return r;
+            }
+
+            protected void process(java.util.List<String> chunks) {
+                if (!chunks.isEmpty()) dlg.setNote(chunks.get(chunks.size() - 1));
+            }
+
+            protected void done() {
+                dlg.close();
+                try {
+                    Recompiler.Result r = (Recompiler.Result) get();
+                    if (!r.errors.isEmpty()) {
+                        StringBuilder sb = new StringBuilder("javac 编译失败（未生成补丁）：\n");
+                        for (int i = 0; i < r.errors.size() && i < 15; i++)
+                            sb.append("· ").append(r.errors.get(i)).append('\n');
+                        if (r.errors.size() > 15) sb.append("…共 ").append(r.errors.size()).append(" 条");
+                        sb.append("\n提示：反编译产物不保证 100% 可直接编译，个别报错可手工修好后再补丁。");
+                        JOptionPane.showMessageDialog(MainFrame.this, sb.toString(),
+                                "编译失败", JOptionPane.ERROR_MESSAGE);
+                        statusLabel.setText("热修补编译失败");
+                        return;
+                    }
+                    StringBuilder sb = new StringBuilder("补丁 jar 已生成\n位置：")
+                            .append(r.outJar.getAbsolutePath())
+                            .append("\n耗时 ").append(r.ms).append(" ms\n替换/新增条目：\n");
+                    for (int i = 0; i < r.replaced.size() && i < 15; i++)
+                        sb.append("· ").append(r.replaced.get(i)).append('\n');
+                    if (r.replaced.size() > 15)
+                        sb.append("…共 ").append(r.replaced.size()).append(" 个\n");
+                    JOptionPane.showMessageDialog(MainFrame.this, sb.toString(),
+                            "热修补完成", JOptionPane.INFORMATION_MESSAGE);
+                    statusLabel.setText("补丁已生成: " + r.outJar.getAbsolutePath());
+                } catch (java.util.concurrent.CancellationException ce) {
+                    statusLabel.setText("已取消热修补");
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(MainFrame.this, "热修补失败：\n" + ex.getMessage(),
+                            "错误", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        };
+        dlg.setCancelAction(new Runnable() {
+            public void run() {
+                w.cancel(true);
+            }
+        });
+        w.execute();
+        dlg.setVisible(true);
+    }
+
+    /** 三引擎质量对拍：后台跑完出报告，以文本标签页打开 */
+    private void runBench() {
+        if (project == null) {
+            JOptionPane.showMessageDialog(this, "请先打开文件", "提示", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        final File input = project.input;
+        int ok = JOptionPane.showConfirmDialog(this,
+                "将用 Fernflower / CFR / jadx 依次反编译并 javac 编译回来，统计可编译率。\n"
+                        + "大包可能需要数分钟。继续？",
+                "引擎质量对拍", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (ok != JOptionPane.YES_OPTION) return;
+        final ProgressDialog dlg = new ProgressDialog(this, "正在对拍三引擎");
+        final SwingWorker<QualityBench.Report, String> w = new SwingWorker<QualityBench.Report, String>() {
+            protected QualityBench.Report doInBackground() throws Exception {
+                cn.wxr.decompiler.engine.EngineLog log = new cn.wxr.decompiler.engine.EngineLog() {
+                    public void info(String m) {
+                        if (m != null && !m.isEmpty())
+                            publish(m.length() > 130 ? m.substring(0, 130) : m);
+                    }
+                };
+                return QualityBench.run(input, log);
+            }
+
+            protected void process(java.util.List<String> chunks) {
+                if (!chunks.isEmpty()) dlg.setNote(chunks.get(chunks.size() - 1));
+            }
+
+            protected void done() {
+                dlg.close();
+                try {
+                    QualityBench.Report rep = get();
+                    File out = new File(input.getParentFile(),
+                            input.getName().replaceAll("\\.[^.]+$", "") + "_对拍报告.txt");
+                    Writer wr = new OutputStreamWriter(new FileOutputStream(out),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                    try {
+                        wr.write(rep.report());
+                    } finally {
+                        wr.close();
+                    }
+                    openInput(out);
+                    statusLabel.setText("对拍完成: " + out.getAbsolutePath());
+                } catch (java.util.concurrent.CancellationException ce) {
+                    statusLabel.setText("已取消对拍");
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(MainFrame.this, "对拍失败：\n" + ex.getMessage(),
+                            "错误", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        };
+        dlg.setCancelAction(new Runnable() {
+            public void run() {
+                w.cancel(true);
+            }
+        });
+        w.execute();
+        dlg.setVisible(true);
     }
 
     private void exportGradle() {

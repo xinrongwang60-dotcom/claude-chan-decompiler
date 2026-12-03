@@ -27,13 +27,30 @@ public class ApkInfoDialog extends JDialog {
     private final JTextArea signature = area();
     private final JTextArea arsc = area();
 
+    /** APK 概览头部加固识别摘要（v2.9.2） */
+    private static String hardeningSummary(File apk) {
+        if (apk == null || !apk.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".apk"))
+            return "";
+        cn.wxr.decompiler.core.HardeningDetect.Report hd = cn.wxr.decompiler.core.HardeningDetect.detectZip(apk);
+        if (hd.vendor.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        sb.append("=== 加固识别 ===\n");
+        sb.append("厂商: ").append(hd.name).append('\n');
+        for (int i = 0; i < hd.indicators.size() && i < 8; i++)
+            sb.append("  特征: ").append(hd.indicators.get(i)).append('\n');
+        if (hd.indicators.size() > 8)
+            sb.append("  …共 ").append(hd.indicators.size()).append(" 个特征\n");
+        sb.append("建议: ").append(hd.advice).append("\n\n");
+        return sb.toString();
+    }
+
     public ApkInfoDialog(MainFrame main, File apk) {
         super(main, "APK 信息 — " + apk.getName(), true);
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         ApkInfo info = ApkInfo.parse(apk);
         setCursor(Cursor.getDefaultCursor());
 
-        overview.setText(info.summary());
+        overview.setText(hardeningSummary(apk) + info.summary());
         manifest.setText(info.manifestXml.isEmpty() ? info.error : info.manifestXml);
         signature.setText(info.signatureText());
         arsc.setText(info.arscSummary);

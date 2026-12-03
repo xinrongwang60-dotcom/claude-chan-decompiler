@@ -25,7 +25,8 @@ public final class Cli {
         for (String a : args) {
             if ("--decompile".equals(a) || "--diff".equals(a) || "--deps".equals(a)
                     || "--gradle".equals(a) || "--list".equals(a) || "--search".equals(a)
-                    || "--source".equals(a)
+                    || "--source".equals(a) || "--patch".equals(a) || "--hardening".equals(a)
+                    || "--bench".equals(a)
                     || "--help".equals(a) || "-h".equals(a)
                     || "--version".equals(a)) return true;
         }
@@ -38,6 +39,7 @@ public final class Cli {
         String engineName = null;
         String entry = "";
         String filter = null;
+        String srcSpec = null;
         int depth = 4;
         int limit = 200;
         int typeFilter = 0;
@@ -49,7 +51,8 @@ public final class Cli {
                 String a = args[i];
                 if ("--decompile".equals(a) || "--diff".equals(a) || "--deps".equals(a)
                         || "--gradle".equals(a) || "--list".equals(a) || "--search".equals(a)
-                        || "--source".equals(a)) {
+                        || "--source".equals(a) || "--patch".equals(a) || "--hardening".equals(a)
+                        || "--bench".equals(a)) {
                     cmd = a;
                 } else if ("-o".equals(a) || "--out".equals(a)) {
                     out = need(args, ++i, a);
@@ -61,6 +64,8 @@ public final class Cli {
                     depth = Integer.parseInt(need(args, ++i, a));
                 } else if ("--filter".equals(a)) {
                     filter = need(args, ++i, a);
+                } else if ("--src".equals(a)) {
+                    srcSpec = need(args, ++i, a);
                 } else if ("--limit".equals(a)) {
                     limit = Integer.parseInt(need(args, ++i, a));
                 } else if ("--type".equals(a)) {
@@ -116,6 +121,20 @@ public final class Cli {
             if ("--source".equals(cmd)) {
                 if (pos.size() < 2) return fail("--source 需要 <输入文件> <类名/路径>");
                 return source(new File(pos.get(0)), pos.get(1), engineName, limit, out);
+            }
+            if ("--patch".equals(cmd)) {
+                if (pos.size() < 1) return fail("缺少输入文件");
+                File outJar = out == null ? null : new File(out);
+                return patch(new File(pos.get(0)), srcSpec, engineName, outJar);
+            }
+            if ("--hardening".equals(cmd)) {
+                if (pos.size() < 1) return fail("缺少输入文件");
+                return hardening(new File(pos.get(0)), out);
+            }
+            if ("--bench".equals(cmd)) {
+                if (pos.size() < 1) return fail("缺少输入文件");
+                File input = new File(pos.get(0));
+                return bench(input, out);
             }
         } catch (NumberFormatException e) {
             return fail("--depth/--limit/--type 必须是数字");
@@ -376,6 +395,89 @@ public final class Cli {
         }
     }
 
+    /** 热修补：--patch <输入jar> [--src rel1.java,rel2.java] [-o out.jar]；不传 --src 用 GUI 编辑过的文件 */
+    public static int patch(File input, String srcSpec, String engineName, File outJar) {
+        if (!input.exists()) return fail("输入不存在: " + input.getAbsolutePath());
+        Engine engine = pick(engineName);
+        if (!engine.available()) return fail(engine.unavailableReason());
+        try {
+            Project p = Project.open(input, engine);
+            List<String> rels = new ArrayList<String>();
+            if (srcSpec != null && !srcSpec.trim().isEmpty()) {
+                for (String s : srcSpec.split(",")) {
+                    s = s.trim().replace('\\', '/');
+                    if (s.isEmpty()) continue;
+                    if (s.endsWith(".class")) s = s.substring(0, s.length() - 6) + ".java";
+                    rels.add(s);
+                }
+            } else {
+                rels = p.editedRels();
+            }
+            if (rels.isEmpty())
+                return fail("没有要编译的源码：用 --src 指定 rel 路径（如 com/foo/Bar.java），或先在 GUI 编辑保存");
+            // 先登记已编辑再反编译：全量反编译会快照这些文件、重编译后写回，手工改动不被覆盖
+            for (String rel : rels) p.markEdited(rel);
+            p.ensureFullDecompiled(log());
+            System.out.println("热修补: " + rels.size() + " 个源码文件");
+            StringBuilder msg = new StringBuilder();
+            File out = outJar != null ? outJar : new File(input.getAbsolutePath());
+            Recompiler.Result r = Recompiler.patchJar(p, rels, out, msg);
+            if (msg.length() > 0) System.out.println("  " + msg.toString().trim());
+            if (!r.ok()) {
+                for (String e : r.errors) System.err.println("  " + e);
+                System.err.println("PATCH_FAIL compiled=0");
+                return 2;
+            }
+            System.out.println("PATCH_OK replaced=" + r.replaced.size()
+                    + " ms=" + r.ms + " -> " + r.outJar.getAbsolutePath());
+            for (String s : r.replaced) System.out.println("  " + s);
+            return 0;
+        } catch (Exception e) {
+            System.err.println("PATCH_FAIL " + e.getMessage());
+            return 2;
+        }
+    }
+
+    /** 加固识别：--hardening <apk/jar> [-o 报告] */
+    public static int hardening(File input, String outPath) {
+        if (!input.exists()) return fail("输入不存在: " + input.getAbsolutePath());
+        try {
+            Project p = Project.open(input, null);
+            HardeningDetect.Report rep = HardeningDetect.detect(p);
+            StringBuilder sb = new StringBuilder();
+            sb.append("HARDENING_OK vendor=").append(rep.vendor.isEmpty() ? "未识别" : rep.vendor)
+              .append(" indicators=").append(rep.indicators.size()).append('\n');
+            for (String s : rep.indicators) sb.append("  特征: ").append(s).append('\n');
+            sb.append("  建议: ").append(rep.advice).append('\n');
+            emit(sb.toString(), outPath, "HARDENING_FAIL");
+            return 0;
+        } catch (Exception e) {
+            System.err.println("HARDENING_FAIL " + e.getMessage());
+            return 2;
+        }
+    }
+
+    /** 引擎质量对拍：--bench <输入> [-o 报告] */
+    public static int bench(File input, String outPath) {
+        if (!input.exists()) return fail("输入不存在: " + input.getAbsolutePath());
+        System.out.println("对拍开始（三引擎 反编译→回编译 统计可编译率）…");
+        try {
+            QualityBench.Report rep = QualityBench.run(input, log());
+            String text = rep.report();
+            if (outPath != null) {
+                write(new File(outPath), text);
+                System.out.println("BENCH_OK -> " + outPath);
+            } else {
+                System.out.print(text);
+                System.out.println("BENCH_OK");
+            }
+            return 0;
+        } catch (Exception e) {
+            System.err.println("BENCH_FAIL " + e.getMessage());
+            return 2;
+        }
+    }
+
     private static Engine pick(String name) {
         if ("cfr".equalsIgnoreCase(name)) return new CfrEngine();
         if ("jadx".equalsIgnoreCase(name)) return new JadxEngine();
@@ -425,6 +527,12 @@ public final class Cli {
         System.out.println("      反编译源码全文搜索（首次搜索会先全量反编译）");
         System.out.println("  --source <输入> <类名/路径> [--engine fernflower|cfr|jadx] [--limit 行数] [-o 文件]");
         System.out.println("      单类反编译直接输出源码（支持 com.foo.Bar / com/foo/Bar.class / 简单名）");
+        System.out.println("  --patch <输入jar> [--src rel1.java,rel2.java] [-o out.jar]");
+        System.out.println("      热修补：把修改过的 .java 编译回 .class 重打进 jar 生成补丁包（不传 --src 用 GUI 编辑过的）");
+        System.out.println("  --hardening <apk/jar> [-o 报告]");
+        System.out.println("      加固厂商识别（360/腾讯乐固/梆梆/爱加密/百度/阿里等）+ 处理建议");
+        System.out.println("  --bench <输入> [-o 报告]");
+        System.out.println("      三引擎质量对拍：反编译→回编译，统计可编译率与耗时");
         System.out.println("  --version / --help");
     }
 }

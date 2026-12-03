@@ -1,5 +1,25 @@
 # 更新日志
 
+## 2.9.2（2026-12-03）
+
+### 新增
+
+- **热修补闭环（Recompiler）**：菜单「文件 → 编译修改并打补丁…」把编辑保存过的源码用 javac 编译回 .class，重打进原 jar 生成 `<原名>_patched.jar`（原文件不动）。classpath 自动包含解包目录与嵌套依赖 jar；内部类（`Bar$1.class`）一并替换；编译错误逐条列出。CLI：`--patch <jar> [--src com/foo/Bar.java,…] [-o out.jar]`，不传 `--src` 时使用 GUI 编辑过的文件。
+- **加固厂商识别（HardeningDetect）**：APK 信息对话框概览顶部显示识别结果（360 加固保 / 腾讯乐固 / 梆梆 / 爱加密 / 百度 / 阿里聚安全 / 娜迦 / 通付盾 / 几维 / 顶象 / 网易易盾等，按 lib/*.so 与 assets 特征文件匹配），并给出处理建议。CLI：`--hardening <apk>`。
+- **三引擎质量对拍（QualityBench）**：菜单「工具 → 引擎质量对拍…」/ CLI `--bench <jar>`：同一输入分别用 Fernflower / CFR / jadx 反编译，再 javac 编译回来，统计错误数、文件数与耗时，报告以文本标签页打开。
+- **最近打开**：文件菜单新增「最近打开」子菜单（≤10 条，随 userdata.json 跨会话），一键重开。
+- **跨平台启动脚本**：`dist/ClaudeChan.sh`（mac/linux，支持 CLAUDECHAN_JAVA / JAVA_HOME）。
+- **GitHub Actions 自动发布**：`.github/workflows/release.yml`，推 tag（`v*`）自动构建 jar、组装跨平台 zip 并创建 GitHub Release。
+
+### 变更
+
+- **全文搜索 / 查找引用并行化**：改为多线程扫描（最多 8 worker，按 CPU 数），大包搜索明显提速；结果仍按原文件顺序返回，进度回调与取消行为保留。
+
+### 说明
+
+- 热修补使用本机 javac 的默认 source/target（可用 CLAUDECHAN_JAVAC 指定）。反编译产物不保证 100% 可直接编译（变量名/语法糖还原差异），个别报错手工微调后可再次打补丁。
+- 加固识别为静态特征匹配，自动脱壳需运行时 dump，超出本工具边界。
+
 ## 2.9.1（2026-12-03）
 
 ### 新增（AI 接入层）

@@ -115,6 +115,15 @@ public class Project {
         return set;
     }
 
+    /** 手工编辑过的源码 rel 列表（热修补用），无则空列表 */
+    public List<String> editedRels() {
+        try {
+            return new ArrayList<String>(readEditedSet());
+        } catch (IOException e) {
+            return new ArrayList<String>();
+        }
+    }
+
     private Map<String, byte[]> snapshotEdited() {
         Map<String, byte[]> keep = new HashMap<String, byte[]>();
         try {
@@ -403,6 +412,83 @@ public class Project {
         }
     }
 
+    /** 单文件扫描回调（并行扫描用） */
+    private interface FileScan {
+        List<SearchHit> scan(File f, String rel);
+    }
+
+    /** 带原始下标的命中（并行结果按文件顺序还原） */
+    private static final class IndexedHit implements Comparable<IndexedHit> {
+        final int idx;
+        final SearchHit hit;
+
+        IndexedHit(int idx, SearchHit hit) {
+            this.idx = idx;
+            this.hit = hit;
+        }
+
+        public int compareTo(IndexedHit o) {
+            return Integer.compare(idx, o.idx);
+        }
+    }
+
+    /**
+     * 并行全文扫描：多线程读文件匹配，结果按原文件顺序合并。
+     * prog 每 20 个文件回调一次，返回 false 时中止后续。
+     */
+    private List<SearchHit> parallelScan(List<File> javas, String taskName, Progress prog,
+                                         FileScan scan, int cap) throws Exception {
+        List<SearchHit> hits = new ArrayList<SearchHit>();
+        int total = javas.size();
+        if (total == 0) return hits;
+        int workers = Math.min(8, Math.max(2, Runtime.getRuntime().availableProcessors()));
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(workers);
+        try {
+            List<java.util.concurrent.Future<List<IndexedHit>>> futures =
+                    new ArrayList<java.util.concurrent.Future<List<IndexedHit>>>(total);
+            for (int i = 0; i < total; i++) {
+                final File f = javas.get(i);
+                final int idx = i;
+                futures.add(pool.submit(new java.util.concurrent.Callable<List<IndexedHit>>() {
+                    public List<IndexedHit> call() {
+                        List<IndexedHit> out = new ArrayList<IndexedHit>();
+                        try {
+                            List<SearchHit> r = scan.scan(f, relUnder(decompiledDir, f));
+                            for (SearchHit h : r) out.add(new IndexedHit(idx, h));
+                        } catch (Exception ignored) {
+                        }
+                        return out;
+                    }
+                }));
+            }
+            int done = 0;
+            for (java.util.concurrent.Future<List<IndexedHit>> fu : futures) {
+                List<IndexedHit> part;
+                try {
+                    part = fu.get();
+                } catch (java.util.concurrent.ExecutionException e) {
+                    part = new ArrayList<IndexedHit>();
+                }
+                done++;
+                for (IndexedHit h : part) {
+                    hits.add(h.hit);
+                    if (hits.size() >= cap) break;
+                }
+                if (hits.size() >= cap) break;
+                if (prog != null && done % 20 == 0) {
+                    if (!prog.on(taskName + " " + done + "/" + total, done, total)) {
+                        pool.shutdownNow();
+                        return hits;
+                    }
+                }
+            }
+            return hits;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     /** 全文搜索（先保证全量反编译完成） */
     public List<SearchHit> search(String keyword, boolean ignoreCase, EngineLog log, Progress prog) throws Exception {
         return search(keyword, ignoreCase, false, 0, log, prog);
@@ -434,38 +520,42 @@ public class Project {
         String needle = ignoreCase ? keyword.toLowerCase() : keyword;
         List<File> javas = new ArrayList<File>();
         collectJava(decompiledDir, javas);
-        int total = javas.size();
         String tag = typeLabel(typeFilter);
-        for (int i = 0; i < total; i++) {
-            if (prog != null && i % 20 == 0) {
-                if (!prog.on("扫描 " + javas.get(i).getName(), i, total)) break;
-            }
-            File f = javas.get(i);
-            String rel = relUnder(decompiledDir, f);
-            if (fuzzyName && !EditTool.fuzzyContains(rel.toLowerCase(), needle)) continue;
-            BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8));
-            try {
-                String l;
-                int ln = 0;
-                while ((l = r.readLine()) != null) {
-                    ln++;
-                    boolean match;
-                    if (pat != null) {
-                        match = pat.matcher(l).find();
-                    } else {
-                        String hay = ignoreCase ? l.toLowerCase() : l;
-                        match = fuzzy ? EditTool.fuzzyContains(hay, needle) : hay.contains(needle);
+        final boolean fRegex = regex;
+        final Pattern fPat = pat;
+        final String fNeedle = needle;
+        final String fTag = tag;
+        final boolean fFuzzy = fuzzy;
+        final boolean fFuzzyName = fuzzyName;
+        return parallelScan(javas, "扫描", prog, new FileScan() {
+            public List<SearchHit> scan(File f, String rel) {
+                List<SearchHit> out = new ArrayList<SearchHit>();
+                if (fFuzzyName && !EditTool.fuzzyContains(rel.toLowerCase(), fNeedle)) return out;
+                BufferedReader r = null;
+                try {
+                    r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8));
+                    String l;
+                    int ln = 0;
+                    while ((l = r.readLine()) != null) {
+                        ln++;
+                        boolean match;
+                        if (fPat != null) {
+                            match = fPat.matcher(l).find();
+                        } else {
+                            String hay = ignoreCase ? l.toLowerCase() : l;
+                            match = fFuzzy ? EditTool.fuzzyContains(hay, fNeedle) : hay.contains(fNeedle);
+                        }
+                        if (!match) continue;
+                        if (typeFilter != 0 && !typeMatches(l, typeFilter)) continue;
+                        out.add(new SearchHit(rel, ln, trim(l, 240), fTag));
                     }
-                    if (!match) continue;
-                    if (typeFilter != 0 && !typeMatches(l, typeFilter)) continue;
-                    hits.add(new SearchHit(rel, ln, trim(l, 240), tag));
-                    if (hits.size() >= 2000) return hits;
+                } catch (IOException ignored) {
+                } finally {
+                    if (r != null) try { r.close(); } catch (IOException ignored) {}
                 }
-            } finally {
-                r.close();
+                return out;
             }
-        }
-        return hits;
+        }, 2000);
     }
 
     /** 查找引用：kind 0 自动（类/方法/字段混排） 1 类名。结果带「声明/引用」标签 */
@@ -479,29 +569,29 @@ public class Project {
         Pattern pat = Pattern.compile("\\b" + Pattern.quote(word) + "\\b");
         List<File> javas = new ArrayList<File>();
         collectJava(decompiledDir, javas);
-        int total = javas.size();
-        for (int i = 0; i < total; i++) {
-            if (prog != null && i % 20 == 0) {
-                if (!prog.on("扫描 " + javas.get(i).getName(), i, total)) break;
-            }
-            File f = javas.get(i);
-            String rel = relUnder(decompiledDir, f);
-            BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8));
-            try {
-                String l;
-                int ln = 0;
-                while ((l = r.readLine()) != null) {
-                    ln++;
-                    if (!pat.matcher(l).find()) continue;
-                    String tag = occurrenceTag(l, word, kind);
-                    hits.add(new SearchHit(rel, ln, trim(l, 240), tag));
-                    if (hits.size() >= 3000) return hits;
+        final Pattern fPat = pat;
+        final String fWord = word;
+        final int fKind = kind;
+        return parallelScan(javas, "查找引用", prog, new FileScan() {
+            public List<SearchHit> scan(File f, String rel) {
+                List<SearchHit> out = new ArrayList<SearchHit>();
+                BufferedReader r = null;
+                try {
+                    r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8));
+                    String l;
+                    int ln = 0;
+                    while ((l = r.readLine()) != null) {
+                        ln++;
+                        if (!fPat.matcher(l).find()) continue;
+                        out.add(new SearchHit(rel, ln, trim(l, 240), occurrenceTag(l, fWord, fKind)));
+                    }
+                } catch (IOException ignored) {
+                } finally {
+                    if (r != null) try { r.close(); } catch (IOException ignored) {}
                 }
-            } finally {
-                r.close();
+                return out;
             }
-        }
-        return hits;
+        }, 3000);
     }
 
     private static String occurrenceTag(String line, String word, int kind) {
