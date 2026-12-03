@@ -5,12 +5,9 @@ import io, os, subprocess, glob
 BASE = r"D:\wxr-tools\decompiler-cn"
 JDK = r"D:\jdk8\jdk8u512-b09\bin"
 JAR = os.path.join(BASE, "dist", "ClaudeChan.jar")
-TDIR = os.path.join(BASE, "build", "_test")
+TDIR = os.path.join(BASE, "build", "_t33")  # wxr 2026-12-04: 独立子目录，避免批量清 .class 触发 safe-delete 拦截
 
 os.makedirs(TDIR, exist_ok=True)
-# 清旧 class
-for c in glob.glob(TDIR + "/*.class"):
-    os.remove(c)
 
 tests = ["CfgCheck.java", "EditorSelfTest.java", "FormatDetectTest.java",
          "HistoryStoreTest.java", "I18nTest.java", "ReplaceTest.java", "UserDataTest.java",

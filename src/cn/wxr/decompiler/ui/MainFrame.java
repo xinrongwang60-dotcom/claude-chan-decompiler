@@ -1228,6 +1228,16 @@ public class MainFrame extends JFrame {
             }
         });
         mTools.add(miAiChat);
+        // v3.3.0 设置中心（wxr）：聚合外观/备份/编辑器/AI 配置，第一页为关于与支持
+        JMenuItem miSettings = new JMenuItem(I18n.t("MainFrame.s660"));
+        miSettings.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_COMMA,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        miSettings.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                openSettings(0);
+            }
+        });
+        mTools.add(miSettings);
         mTools.add(miApkInfo);
         mTools.add(miDiff);
         mTools.add(miDeps);
@@ -1306,8 +1316,16 @@ public class MainFrame extends JFrame {
                 showAbout();
             }
         });
+        // v3.3.0 支持开发者（wxr）：直达设置中心「关于/支持」页
+        JMenuItem miSupport = new JMenuItem(I18n.t("MainFrame.s664"));
+        miSupport.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                openSettings(0);
+            }
+        });
         mHelp.add(miHelp);
         mHelp.add(miAbout);
+        mHelp.add(miSupport);
 
         mb.add(mFile);
         mb.add(mEdit);
@@ -1397,8 +1415,8 @@ public class MainFrame extends JFrame {
         return m;
     }
 
-    /** 切换界面语言：写配置 → 重载文案包 → 重建主窗口（与主题切换同款热重建，无需重启进程） */
-    private void restartWithLanguage(final String lang) {
+    /** 切换界面语言：写配置 → 重载文案包 → 重建主窗口（与主题切换同款热重建，无需重启进程）；v3.3.0 设置中心也走这里 */
+    public void restartWithLanguage(final String lang) {
         if (lang.equals(I18n.lang())) return;
         Config cfg = Config.get();
         cfg.uiLanguage = lang;
@@ -2130,6 +2148,13 @@ public class MainFrame extends JFrame {
     private void openAiChat() {
         if (aiDlg == null) aiDlg = new AiChatDialog(this);
         aiDlg.openWith(activeFile() != null ? activeFile() : lastInput);
+    }
+
+    // ---------- v3.3.0 设置中心 ----------
+
+    /** 工具菜单「设置...」（Ctrl+,）与帮助菜单「支持开发者...」共用 */
+    private void openSettings(int tabIndex) {
+        SettingsDialog.open(this, tabIndex);
     }
 
     /** ReplaceDialog 打开时读取并清空的预填词（一次性消费，防残留影响下次打开） */
@@ -3328,7 +3353,8 @@ public class MainFrame extends JFrame {
 
     // ---------- 主题 ----------
 
-    private void restartWithTheme(String id) {
+    /** v3.3.0 设置中心也直接调用（主题变更热重建） */
+    public void restartWithTheme(String id) {
         Config cfg = Config.get();
         ThemeManager.Palette p = ThemeManager.resolve(id);
         cfg.theme = id;
@@ -4158,7 +4184,10 @@ public class MainFrame extends JFrame {
                 + I18n.t("MainFrame.s366")
                 + I18n.t("MainFrame.s367")
                 + I18n.t("MainFrame.s368")
-                + I18n.t("MainFrame.s369");
+                + I18n.t("MainFrame.s369")
+                + I18n.t("MainFrame.s661") + SettingsDialog.DEVELOPER
+                + I18n.t("MainFrame.s662") + SettingsDialog.EMAIL
+                + I18n.t("MainFrame.s663");
         JOptionPane.showMessageDialog(this, s, I18n.t("MainFrame.s133"), JOptionPane.INFORMATION_MESSAGE);
     }
 }

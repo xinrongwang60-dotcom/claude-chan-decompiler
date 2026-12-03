@@ -43,6 +43,9 @@ for png in glob.glob(BASE + r"\icons\claude_chan_*.png"):
         shutil.copyfile(png, os.path.join(OUT, "res", n))
 for pr in glob.glob(BASE + r"\res\i18n\*.properties"):
     shutil.copyfile(pr, os.path.join(OUT, "res", "i18n", os.path.basename(pr)))
+# wxr 2026-12-04: v3.3.0 收款码打进 jar 根目录（SettingsDialog 以 /donate.png 读取）
+if os.path.isfile(BASE + r"\res\donate.png"):
+    shutil.copyfile(BASE + r"\res\donate.png", os.path.join(OUT, "donate.png"))
 
 # 5) 打 jar（先删旧 jar 避免被占用/残留）
 jar_path = os.path.join(DIST, "ClaudeChan.jar")

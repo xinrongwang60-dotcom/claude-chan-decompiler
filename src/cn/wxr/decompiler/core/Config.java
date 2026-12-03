@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "3.2.0";
+    public static final String VERSION = "3.3.0";
 
     private static final Config INSTANCE = new Config();
 

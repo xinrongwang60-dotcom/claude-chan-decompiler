@@ -12,7 +12,7 @@
 
 ## English
 
-**ClaudeChan Decompiler** is a Chinese-friendly desktop GUI that decompiles `jar / war / ear / zip / apk / dex / class` into readable Java source (Fernflower / CFR / jadx engines, multi-process parallel). Beyond viewing, it closes the whole workflow: **editable source with syntax highlighting, full-text & in-project search (Notepad++-style find/replace), one-click Gradle project export, hot-patch recompilation back into the jar, ProGuard/R8 mapping retrace, APK signature & manifest inspection, version diff, and automatic file history backups**. It ships an **embedded AI assistant dialog** (any OpenAI-compatible endpoint) plus an **MCP server (15 tools) and AI-friendly CLI**, so Claude Code / Cursor / WorkBuddy / Cline can operate the tool directly. Runs on Java 8+; single exe on Windows, cross-platform zip available. UI in Chinese / English / 日本語 / 한국어.
+**ClaudeChan Decompiler** is a Chinese-friendly desktop GUI that decompiles `jar / war / ear / zip / apk / dex / class` into readable Java source (Fernflower / CFR / jadx engines, multi-process parallel). Beyond viewing, it closes the whole workflow: **editable source with syntax highlighting, full-text & in-project search (Notepad++-style find/replace), one-click Gradle project export, hot-patch recompilation back into the jar, ProGuard/R8 mapping retrace, APK signature & manifest inspection, version diff, and automatic file history backups**. It ships an **embedded AI assistant dialog** (any OpenAI-compatible endpoint) plus an **MCP server (15 tools) and AI-friendly CLI**, so Claude Code / Cursor / WorkBuddy / Cline can operate the tool directly. Runs on Java 8+; **Windows MSI installer with bundled JRE (no Java needed)**, single exe on Windows, cross-platform zip available. UI in Chinese / English / 日本語 / 한국어.
 
 If you find it useful, please give it a ⭐ — it helps others discover the project.
 
@@ -54,7 +54,8 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 使用
 
-- 双击 `ClaudeChan.exe` 启动
+- **Windows 用户（推荐）**：到 [Releases](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases) 下载 `ClaudeChan-x.y.z.msi` 安装包，双击安装即用——自带精简 JRE，**无需自己安装 Java**，支持开始菜单 / 桌面快捷方式，按用户安装不需要管理员权限
+- **绿色版**：下载 `ClaudeChan-x.y.z-cross.zip` 解压后双击 `ClaudeChan.exe`（Windows 需自备 Java 8+）；Linux / macOS 用 `ClaudeChan.sh`
 - 文件或文件夹直接拖进窗口
 - 完整操作见 `dist/使用说明.md`
 
