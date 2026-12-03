@@ -63,7 +63,7 @@ jobs:
               print("::error::dist: " + repr(sorted(os.listdir("."))))
               sys.exit(1)
           EOF
-          ls -la ../ClaudeChan-*.zip
+          ls -la ClaudeChan-*.zip
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
