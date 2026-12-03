@@ -371,6 +371,10 @@ public class MainFrame extends JFrame {
         ModernUI.applyTabs(leftTabs);
         ModernUI.applyTo(getContentPane());
         if (lastInput != null) openInput(lastInput);
+        // v3.4.0（wxr）：恢复 AI 停靠面板显隐状态（记住上次的样子，不会"下次点开就没了"）
+        if (Config.get().aiDockVisible) {
+            toggleAiDock();
+        }
     }
 
     private void setWindowIcons() {
@@ -1224,20 +1228,10 @@ public class MainFrame extends JFrame {
                 java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
         miAiChat.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
-                openAiChat();
+                toggleAiDock();
             }
         });
         mTools.add(miAiChat);
-        // v3.3.0 设置中心（wxr）：聚合外观/备份/编辑器/AI 配置，第一页为关于与支持
-        JMenuItem miSettings = new JMenuItem(I18n.t("MainFrame.s660"));
-        miSettings.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_COMMA,
-                java.awt.event.InputEvent.CTRL_DOWN_MASK));
-        miSettings.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) {
-                openSettings(0);
-            }
-        });
-        mTools.add(miSettings);
         mTools.add(miApkInfo);
         mTools.add(miDiff);
         mTools.add(miDeps);
@@ -1247,7 +1241,6 @@ public class MainFrame extends JFrame {
         mTools.add(miRetrace);
         mTools.addSeparator();
         mTools.add(miClearMap);
-        mTools.add(buildLanguageMenu());
         mTools.addMenuListener(new MenuListener() {
             public void menuSelected(MenuEvent e) {
                 miClearMap.setEnabled(mapping != null);
@@ -1261,6 +1254,42 @@ public class MainFrame extends JFrame {
             public void menuCanceled(MenuEvent e) {
             }
         });
+
+        // wxr 2026-12-04: v3.4.0「设置」独立菜单头——配置类入口归拢（工具菜单只留操作类，界面更精简）
+        JMenu mSettings = new JMenu(I18n.t("MainFrame.s670"));
+        mSettings.setMnemonic(KeyEvent.VK_S);
+        JMenuItem stSettings = new JMenuItem(I18n.t("MainFrame.s660"));
+        stSettings.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_COMMA,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        stSettings.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                openSettings(0);
+            }
+        });
+        mSettings.add(stSettings);
+        JMenuItem stAi = new JMenuItem(I18n.t("MainFrame.s671")); // AI 配置…
+        stAi.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                openSettings(4);
+            }
+        });
+        mSettings.add(stAi);
+        JMenuItem stHist = new JMenuItem(I18n.t("MainFrame.s672")); // 备份设置…
+        stHist.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                openSettings(2);
+            }
+        });
+        mSettings.add(stHist);
+        JMenuItem stEditor = new JMenuItem(I18n.t("MainFrame.s673")); // 外部编辑器…
+        stEditor.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                openSettings(3);
+            }
+        });
+        mSettings.add(stEditor);
+        mSettings.addSeparator();
+        mSettings.add(buildLanguageMenu());
 
         JMenu mEngine = new JMenu(I18n.t("MainFrame.s129"));
         mEngine.setMnemonic(KeyEvent.VK_G);
@@ -1333,6 +1362,7 @@ public class MainFrame extends JFrame {
         mb.add(mSearch);
         mb.add(mTools);
         mb.add(mEngine);
+        mb.add(mSettings);
         mb.add(mHelp);
         mb.setBackground(ModernUI.SURFACE);
         mb.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, ModernUI.BORDER));
@@ -1398,10 +1428,16 @@ public class MainFrame extends JFrame {
         restartWithTheme(p.id);
     }
 
-    /** v3.0.0 语言切换子菜单（工具 → 语言）：菜单项固定显示各语言自称，当前语言打勾 */
+    /** v3.0.0 语言切换子菜单（v3.4.0 扩展多语言）：菜单项固定显示各语言自称，当前语言打勾 */
     private JMenu buildLanguageMenu() {
         JMenu m = new JMenu(I18n.t("MainFrame.lang.menu"));
-        String[][] langs = {{"zh", "简体中文"}, {"en", "English"}, {"ja", "日本語"}, {"ko", "한국어"}};
+        // wxr 2026-12-04: v3.4.0 主流语言扩展（新语言文案缺失的条目自动回落中文，不会出现 key 泄漏）
+        String[][] langs = {
+                {"zh", "简体中文"}, {"zh-TW", "繁體中文"},
+                {"en", "English"}, {"ja", "日本語"}, {"ko", "한국어"},
+                {"fr", "Français"}, {"de", "Deutsch"}, {"es", "Español"},
+                {"pt", "Português"}, {"it", "Italiano"},
+                {"ru", "Русский"}, {"vi", "Tiếng Việt"}};
         final String cur = I18n.lang();
         for (final String[] l : langs) {
             JMenuItem mi = new JMenuItem((l[0].equals(cur) ? "✓  " : "    ") + l[1]);
@@ -2143,11 +2179,31 @@ public class MainFrame extends JFrame {
     }
 
     /** v3.1.0 内嵌 AI 助手对话框（单例复用） */
-    private AiChatDialog aiDlg;
+    private AiChatPanel aiPanel;
+    /** v3.4.0 AI 助手停靠面板可见状态（wxr）：默认隐藏，Ctrl+Shift+I 切换 */
+    private boolean aiDockVisible;
 
-    private void openAiChat() {
-        if (aiDlg == null) aiDlg = new AiChatDialog(this);
-        aiDlg.openWith(activeFile() != null ? activeFile() : lastInput);
+    /** v3.4.0 AI 助手改为主窗口内嵌停靠面板（CodeBuddy 插件式）：Ctrl+Shift+I 显隐切换（wxr） */
+    public void toggleAiDock() {
+        if (aiPanel == null) {
+            aiPanel = new AiChatPanel(this);
+            aiPanel.setPreferredSize(new Dimension(440, 480));
+            getContentPane().add(aiPanel, BorderLayout.EAST);
+        }
+        // wxr 2026-12-04: 以自身字段为准切换——组件默认 isVisible()==true，
+        // 用 isVisible() 判断会导致首次打开反而隐藏、启动恢复失效（GUI 冒烟抓出）
+        aiDockVisible = !aiDockVisible;
+        aiPanel.setVisible(aiDockVisible);
+        getContentPane().revalidate();
+        Config.get().aiDockVisible = aiDockVisible;
+        try {
+            Config.get().save();
+        } catch (Exception ignored) {
+        }
+        if (aiDockVisible) {
+            aiPanel.openWith(activeFile() != null ? activeFile() : lastInput);
+            aiPanel.requestFocusInWindow();
+        }
     }
 
     // ---------- v3.3.0 设置中心 ----------
@@ -4172,19 +4228,10 @@ public class MainFrame extends JFrame {
     }
 
     private void showAbout() {
-        String s = Config.APP_NAME + " v" + Config.VERSION + "\n\n"
-                + I18n.t("MainFrame.s357") + fernflower.name() + " — " + (fernflower.available() ? I18n.t("MainFrame.s358") : fernflower.unavailableReason()) + "\n"
-                + "  " + cfrEngine.name() + " — " + (cfrEngine.available() ? I18n.t("MainFrame.s358") : cfrEngine.unavailableReason()) + "\n"
-                + "  " + jadxEngine.name() + " — " + (jadxEngine.available() ? I18n.t("MainFrame.s358") : jadxEngine.unavailableReason()) + "\n"
-                + I18n.t("MainFrame.s359") + (Config.get().dex2jarJar != null ? I18n.t("MainFrame.s360") : I18n.t("MainFrame.s361")) + "\n\n"
-                + I18n.t("MainFrame.s362")
-                + I18n.t("MainFrame.s363")
-                + I18n.t("MainFrame.s364")
-                + I18n.t("MainFrame.s365")
-                + I18n.t("MainFrame.s366")
-                + I18n.t("MainFrame.s367")
-                + I18n.t("MainFrame.s368")
-                + I18n.t("MainFrame.s369")
+        // wxr 2026-12-04: 关于弹窗只留最基本信息（引擎状态/功能清单在设置中心与官网，塞这里会超长）
+        String s = Config.APP_NAME + "  v" + Config.VERSION + "\n\n"
+                + I18n.t("SettingsDialog.s9") + "  " + SettingsDialog.GITHUB
+                + "\n\n"
                 + I18n.t("MainFrame.s661") + SettingsDialog.DEVELOPER
                 + I18n.t("MainFrame.s662") + SettingsDialog.EMAIL
                 + I18n.t("MainFrame.s663");

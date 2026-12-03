@@ -58,6 +58,31 @@ public class SettingsDialog extends JDialog {
     public static final String EMAIL = "17538590504@189.cn";
     public static final String GITHUB = "https://github.com/xinrongwang60-dotcom/claude-chan-decompiler";
 
+    /**
+     * wxr 2026-12-04（v3.4.0 多语言扩展）：界面语言代码表。
+     * 与 MainFrame.buildLanguageMenu 同一套代码；下拉框第 i 项对应 LANGS[i][0]。
+     */
+    private static final String[][] LANGS = {
+            {"zh", "简体中文"}, {"zh-TW", "繁體中文"},
+            {"en", "English"}, {"ja", "日本語"}, {"ko", "한국어"},
+            {"fr", "Français"}, {"de", "Deutsch"}, {"es", "Español"},
+            {"pt", "Português"}, {"it", "Italiano"},
+            {"ru", "Русский"}, {"vi", "Tiếng Việt"}};
+
+    /** 语言代码 → 下拉索引；未知代码回落简体中文（0） */
+    private static int langIndex(String code) {
+        String c = code == null ? "" : code.trim();
+        for (int i = 0; i < LANGS.length; i++) {
+            if (LANGS[i][0].equalsIgnoreCase(c)) return i;
+        }
+        return 0;
+    }
+
+    /** 下拉索引 → 语言代码；越界回落简体中文（0） */
+    private static String langCodeAt(int idx) {
+        return idx >= 0 && idx < LANGS.length ? LANGS[idx][0] : "zh";
+    }
+
     private final MainFrame main;
 
     // 外观
@@ -75,6 +100,8 @@ public class SettingsDialog extends JDialog {
     private final JComboBox<String> aiBase = new JComboBox<String>();
     private final JPasswordField aiKey = new JPasswordField("", 22);
     private final JComboBox<String> aiModel = new JComboBox<String>();
+    /** v3.4.0 API 协议（OpenAI 兼容 / Anthropic），与 AI 面板同一份 Config 字段 */
+    private final JComboBox<String> aiProto = new JComboBox<String>();
     private final JComboBox<String> aiScope = new JComboBox<String>(new String[]{
             I18n.t("AiChatDialog.s1"), I18n.t("AiChatDialog.s2")});
 
@@ -276,9 +303,17 @@ public class SettingsDialog extends JDialog {
         p.add(new JLabel(I18n.t("SettingsDialog.s13")), gc);
         gc.gridx = 1; gc.fill = GridBagConstraints.HORIZONTAL; gc.weightx = 1;
         langBox.addItem("简体中文 (zh)");
+        langBox.addItem("繁體中文 (zh-TW)");
         langBox.addItem("English (en)");
         langBox.addItem("日本語 (ja)");
         langBox.addItem("한국어 (ko)");
+        langBox.addItem("Français (fr)");
+        langBox.addItem("Deutsch (de)");
+        langBox.addItem("Español (es)");
+        langBox.addItem("Português (pt)");
+        langBox.addItem("Italiano (it)");
+        langBox.addItem("Русский (ru)");
+        langBox.addItem("Tiếng Việt (vi)");
         p.add(langBox, gc);
         return p;
     }
@@ -355,7 +390,8 @@ public class SettingsDialog extends JDialog {
         gc.insets = new Insets(6, 4, 6, 4);
         String[] labels = {
                 I18n.t("SettingsDialog.s23"), I18n.t("SettingsDialog.s24"),
-                I18n.t("SettingsDialog.s25"), I18n.t("SettingsDialog.s26")};
+                I18n.t("SettingsDialog.s25"), I18n.t("AiChatDialog.s55"),
+                I18n.t("SettingsDialog.s26")};
         for (int i = 0; i < labels.length; i++) {
             gc.gridx = 0; gc.gridy = i; gc.fill = GridBagConstraints.NONE; gc.weightx = 0;
             p.add(new JLabel(labels[i]), gc);
@@ -365,6 +401,11 @@ public class SettingsDialog extends JDialog {
                 aiBase.addItem("https://api.deepseek.com/v1");
                 aiBase.addItem("https://api.moonshot.cn/v1");
                 aiBase.addItem("https://api.openai.com/v1");
+                aiBase.addItem("https://api.anthropic.com");
+                aiBase.addItem("https://generativelanguage.googleapis.com/v1beta/openai");
+                aiBase.addItem("https://api.groq.com/openai/v1");
+                aiBase.addItem("https://dashscope.aliyuncs.com/compatible-mode/v1");
+                aiBase.addItem("https://open.bigmodel.cn/api/paas/v4");
                 aiBase.addItem("http://localhost:11434/v1");
                 p.add(aiBase, gc);
             } else if (i == 1) {
@@ -375,8 +416,18 @@ public class SettingsDialog extends JDialog {
                 aiModel.addItem("deepseek-chat");
                 aiModel.addItem("deepseek-reasoner");
                 aiModel.addItem("kimi-k2");
+                aiModel.addItem("gpt-4o");
                 aiModel.addItem("gpt-4o-mini");
+                aiModel.addItem("gpt-5-codex");
+                aiModel.addItem("claude-sonnet-4-5");
+                aiModel.addItem("gemini-2.5-flash");
+                aiModel.addItem("qwen-max");
+                aiModel.addItem("glm-4.6");
                 p.add(aiModel, gc);
+            } else if (i == 3) {
+                aiProto.addItem("OpenAI 兼容");
+                aiProto.addItem("Anthropic (Claude)");
+                p.add(aiProto, gc);
             } else {
                 p.add(aiScope, gc);
             }
@@ -409,6 +460,7 @@ public class SettingsDialog extends JDialog {
         aiBase.setSelectedItem(c.aiBaseUrl);
         aiKey.setText(c.aiApiKey);
         if (c.aiModel != null && !c.aiModel.isEmpty()) aiModel.setSelectedItem(c.aiModel);
+        aiProto.setSelectedIndex("anthropic".equals(c.aiProto) ? 1 : 0);
         aiScope.setSelectedIndex("full".equals(c.aiScope) ? 1 : 0);
     }
 
@@ -441,6 +493,7 @@ public class SettingsDialog extends JDialog {
             c.aiApiKey = new String(aiKey.getPassword()).trim();
             Object m = aiModel.getSelectedItem();
             c.aiModel = m == null ? "" : m.toString().trim();
+            c.aiProto = aiProto.getSelectedIndex() == 1 ? "anthropic" : "openai";
             c.aiScope = aiScope.getSelectedIndex() == 1 ? "full" : "tool";
             c.save();
         } catch (NumberFormatException nfe) {
@@ -455,10 +508,7 @@ public class SettingsDialog extends JDialog {
         }
         // 语言优先重建（重建后主题跟随配置），其次主题重建
         if (langChanged) {
-            String lang = langBox.getSelectedItem().toString();
-            String code = lang.endsWith("(en)") ? "en" : lang.endsWith("(ja)") ? "ja"
-                    : lang.endsWith("(ko)") ? "ko" : "zh";
-            main.restartWithLanguage(code);
+            main.restartWithLanguage(langCodeAt(langBox.getSelectedIndex()));
         } else if (themeChanged) {
             Object th = themeBox.getSelectedItem();
             main.restartWithTheme(th.toString().split(" · ")[0]);

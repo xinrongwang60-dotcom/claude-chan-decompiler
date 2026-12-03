@@ -1,5 +1,27 @@
 # 更新日志
 
+## 3.4.0（2026-12-04）
+
+### 新增
+
+- **AI 助手升级为 CodeBuddy 插件式停靠面板**：从独立弹窗改为主窗口右侧内嵌面板（工具菜单/设置均可打开），点面板内「隐藏面板」收起，显隐状态持久化、重启后恢复；对话、会话缓存、上下文自动压缩等 v3.2.0 能力全部保留，界面按面板宽度重排。
+- **AI 多协议接入**：新增 Anthropic 官方 `/v1/messages` 协议（`x-api-key` + `anthropic-version`），与 OpenAI 兼容 `chat/completions` 并列可在面板/设置中选择；系统提示词按协议自适应。
+- **各家模型预设齐全**：端点预设覆盖 DeepSeek / Moonshot Kimi / OpenAI / Anthropic / Gemini（OpenAI 兼容）/ Groq / 阿里通义 / 智谱 GLM / SiliconFlow / OpenRouter / Ollama 本地；模型预设含 `deepseek-chat/reasoner`、`kimi-k2`、`gpt-4o`、`gpt-5-codex`、`claude-sonnet-4-5`、`gemini-2.5-flash`、`qwen-max`、`glm-4.6`、`llama-3.3-70b` 等，支持手填任意自定义 baseUrl/model 接入。
+- **界面语言扩展到 12 种**：简体中文 / 繁體中文 / English / 日本語 / 한국어 / Français / Deutsch / Español / Português / Italiano / Русский / Tiếng Việt；语言菜单与设置中心同步扩到 12 项，繁体为全量翻译，西文语言覆盖菜单/设置/AI 面板/查找替换/搜索等高可见度界面，未覆盖 key 自动回落英文（不再是中文），日韩回落中文。
+- **设置独立顶级菜单头**：新增「设置」菜单，聚合 设置中心 / AI 助手 / 备份设置 / 外部编辑器 / 语言切换，配置类入口集中管理，工具菜单更清爽。
+- **CLI 新增 `--tools`**：一行命令输出 AI 可调用能力目录（GUI 工具桥 + MCP 工具 + 入口提示），Agent 摸底第一站。
+- **AI 接入总说明 `AI_TOOLS.md`**（仓库根）：MCP 15 工具 / CLI 命令 / GUI AI 面板三种接入方式 + WorkBuddy / Claude Code / **Codex CLI** / Cursor / Cline / Windsurf / Gemini CLI 配置片段，AI 读完即可上手；MCP README 同步补 Codex / Gemini 配置。
+
+### 修复
+
+- **帮助 → 关于弹窗内容超长**的问题：精简为版本 + 项目主页 + 开发者/邮箱 + 支持提示，完整功能介绍回归欢迎页与使用说明。
+- AI 面板内多处文案未接入 i18n 的资源缺失（`MainFrame.s670~s673`、`AiChatDialog.s55/s56`、`MainFrame.lang.menu`）导致英文/日文/韩文界面出现中文残留或 key 泄漏。
+
+### 变更
+
+- 设置中心外观页语言下拉重构为代码表驱动（12 语言一一对应），修复语言选择映射硬编码难以扩展的问题。
+- AI 面板 `openWith` 不再重复 `setVisible`（面板随主窗口停靠显隐）。
+
 ## 3.3.0（2026-12-04）
 
 ### 新增

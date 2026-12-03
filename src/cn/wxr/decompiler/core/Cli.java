@@ -30,7 +30,7 @@ public final class Cli {
                     || "--explain".equals(a) || "--entries".equals(a) || "--usage".equals(a)
                     || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)
                     || "--help".equals(a) || "-h".equals(a)
-                    || "--version".equals(a)) return true;
+                    || "--tools".equals(a) || "--version".equals(a)) return true;
         }
         return false;
     }
@@ -81,6 +81,8 @@ public final class Cli {
                 } else if ("--help".equals(a) || "-h".equals(a)) {
                     usage();
                     return 0;
+                } else if ("--tools".equals(a)) {
+                    cmd = a;
                 } else if ("--version".equals(a)) {
                     System.out.println(Config.APP_NAME + " v" + Config.VERSION);
                     return 0;
@@ -111,6 +113,13 @@ public final class Cli {
                 File input = new File(pos.get(0));
                 File outDir = out == null ? new File(input.getAbsolutePath() + "-gradle") : new File(out);
                 return gradle(input, outDir, engineName);
+            }
+            if ("--tools".equals(cmd)) {
+                // wxr 2026-12-04: v3.4.0 AI 工具目录——任何 Agent 一条命令看清本工具全部可调用能力
+                System.out.println("AI Tools Catalog (" + Config.APP_NAME + " v" + Config.VERSION + ")");
+                System.out.println("CLI: ClaudeChanCLI.bat/sh --tools | MCP: tools/mcp/claude_chan_mcp.py (15 tools)");
+                System.out.println(AiBridge.catalog());
+                return 0;
             }
             if ("--list".equals(cmd)) {
                 if (pos.size() < 1) return fail("缺少输入文件");

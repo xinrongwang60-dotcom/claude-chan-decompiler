@@ -12,10 +12,14 @@ import java.util.Properties;
  * 多语言支持（v3.0.0）：GUI 文案统一从这里取。
  *
  * 资源文件：
- *   res/i18n/messages.properties        中文（默认/回退基准）
+ *   res/i18n/messages.properties        中文简体（默认/回退基准）
  *   res/i18n/messages_en.properties     英文
  *   res/i18n/messages_ja.properties     日文
  *   res/i18n/messages_ko.properties     韩文
+ *   res/i18n/messages_zh_TW.properties  中文繁体（v3.4.0）
+ *   res/i18n/messages_{fr,de,es,pt,it,ru,vi}.properties
+ *                                       法/德/西/葡/意/俄/越（v3.4.0，覆盖高可见度界面，
+ *                                       缺失 key 先回落英文，见 usesEnglishFallback）
  *
  * 加载顺序：先装默认中文包 → 再叠加 Config.uiLanguage 对应语言包（缺失的 key 自动回落中文）。
  * 查找顺序：classpath（jar 内）→ appDir/res/i18n（exe 旁，便于用户手工改文案）。
@@ -48,9 +52,24 @@ public final class I18n {
         // 2) 叠加目标语言包（非中文时）
         String lang = lang();
         if (!"zh".equalsIgnoreCase(lang)) {
+            // wxr 2026-12-04（v3.4.0 多语言扩展）：拉丁/西里尔文字系语言缺 key 时先回落英文包，
+            // 再叠加目标语言包；中日韩/繁中仍直接回落中文（汉字可读性更好）
+            if (usesEnglishFallback(lang)) {
+                loadInto(merged, "_en");
+            }
             loadInto(merged, "_" + lang);
         }
         props = merged;
+    }
+
+    /**
+     * wxr 2026-12-04（v3.4.0 多语言扩展）：需要英文中间回退的语言（拉丁/西里尔文字系）。
+     * 这些语言的资源包覆盖高可见度界面，未覆盖的 key 回落英文而非中文，保证界面观感一致。
+     */
+    static boolean usesEnglishFallback(String lang) {
+        String l = lang == null ? "" : lang.trim().toLowerCase();
+        return l.equals("fr") || l.equals("de") || l.equals("es") || l.equals("pt")
+                || l.equals("it") || l.equals("ru") || l.equals("vi");
     }
 
     /** 从 classpath 与 appDir 两处尝试加载一个语言包，合并进 merged */

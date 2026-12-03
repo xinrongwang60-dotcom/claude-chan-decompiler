@@ -10,7 +10,7 @@
 
 ## English
 
-**ClaudeChan Decompiler** is a Chinese-friendly desktop GUI that decompiles `jar / war / ear / zip / apk / dex / class` into readable Java source (Fernflower / CFR / jadx engines, multi-process parallel). Beyond viewing, it closes the whole workflow: **editable source with syntax highlighting, full-text & in-project search (Notepad++-style find/replace), one-click Gradle project export, hot-patch recompilation back into the jar, ProGuard/R8 mapping retrace, APK signature & manifest inspection, version diff, and automatic file history backups**. It ships an **embedded AI assistant dialog** (any OpenAI-compatible endpoint) plus an **MCP server (15 tools) and AI-friendly CLI**, so Claude Code / Cursor / WorkBuddy / Cline can operate the tool directly. Runs on Java 8+; **Windows MSI installer with bundled JRE (no Java needed)**, single exe on Windows, cross-platform zip available. UI in Chinese / English / 日本語 / 한국어.
+**ClaudeChan Decompiler** is a Chinese-friendly desktop GUI that decompiles `jar / war / ear / zip / apk / dex / class` into readable Java source (Fernflower / CFR / jadx engines, multi-process parallel). Beyond viewing, it closes the whole workflow: **editable source with syntax highlighting, full-text & in-project search (Notepad++-style find/replace), one-click Gradle project export, hot-patch recompilation back into the jar, ProGuard/R8 mapping retrace, APK signature & manifest inspection, version diff, and automatic file history backups**. It ships a **CodeBuddy-style dockable AI panel** (OpenAI-compatible *and* Anthropic native protocols, presets for DeepSeek / Kimi / OpenAI / Claude / Gemini / Groq / Qwen / GLM / OpenRouter / Ollama, custom endpoints) plus an **MCP server (15 tools) and AI-friendly CLI**, so Claude Code / Codex CLI / Cursor / WorkBuddy / Cline / Gemini CLI can operate the tool directly. Runs on Java 8+; **Windows MSI installer with bundled JRE (no Java needed)**, single exe on Windows, cross-platform zip available. UI in **12 languages**: 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Français / Deutsch / Español / Português / Italiano / Русский / Tiếng Việt.
 
 If you find it useful, please give it a ⭐ — it helps others discover the project.
 
@@ -32,8 +32,8 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 🛠 **AI 专用任务工具**（explain_class 类解读 / find_entries 入口分析 / api_usage API 调用点 / string_refs 字符串引用 / security_hints 安全线索 / bytecode_view 字节码视图等，MCP 15 个工具 + CLI 对应命令，Claude Code / Cursor / WorkBuddy 等 Agent 直调）
 - 🗂 **文件历史备份**（首次打开备份原版、保存覆盖前备份旧内容、热修补自动记录产物；左侧「历史」树形页按源文件分组，单击只读预览、双击 / 右键还原处理；查找替换带预览 diff 与自动快照，改动历史一键还原；同一文件下次拖入即可查到之前全部改动记录）
 - 🧹 **备份自动清理**（v3.2.0 起默认永不过期，想清随时手动清；同文件 30 秒连续保存自动节流只记最后一次；每文件滚动窗口 + 全局 500MB 预算兜底不越积越大；历史页清理菜单支持按设置清理 / 清空全部 / 备份设置）
-- 🌐 **多语言界面**（中文 / English / 日本語 / 한국어 工具菜单一键热切换，缺失条目自动回落中文，可手改 res/i18n 自定义文案）
-- ⚙️ **设置中心**（v3.3.0，工具菜单「设置...」/ Ctrl+,：关于/支持 · 外观 · 历史备份 · 外部编辑器 · AI 助手五页签聚合全部配置，保存即生效）
+- 🌐 **多语言界面**（v3.4.0 扩展到 12 种：简体 / 繁體 / English / 日本語 / 한국어 / Français / Deutsch / Español / Português / Italiano / Русский / Tiếng Việt，工具菜单与设置中心一键热切换立即生效，西文缺失条目回落英文，可手改 res/i18n 自定义文案）
+- ⚙️ **设置中心**（v3.3.0，v3.4.0 升级独立「设置」菜单头：设置中心 / AI 助手 / 备份设置 / 外部编辑器 / 语言切换集中管理，五页签聚合全部配置，保存即生效）
 - ☕ **支持开发者**（v3.3.0，帮助菜单「支持开发者...」直达关于页：邮箱点击复制、微信收款码点击看大图——觉得好用请作者喝杯奶茶）
 - 🖨 **打印当前文件**（Ctrl+P 系统打印对话框，页眉文件名、页脚页码）
 - 🆕 **新建文件**（Ctrl+N 多种类型模板，Java 自动推断 package；jar/apk 写入解包缓存）
@@ -59,14 +59,15 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 文件或文件夹直接拖进窗口
 - 完整操作见 `dist/使用说明.md`
 
-## AI / MCP 接入（v2.9.1）
+## AI / MCP 接入（v3.4.0）
 
-本工具可被 Claude Code、WorkBuddy、Cursor、Cline 等主流 AI Agent 直接调用：
+本工具可被 Claude Code、**Codex CLI**、WorkBuddy、Cursor、Cline、Windsurf、**Gemini CLI** 等主流 AI Agent 直接调用，一站式接入清单见仓库根 **`AI_TOOLS.md`**：
 
-- **MCP Server**：`tools/mcp/claude_chan_mcp.py`，零依赖（纯 Python 标准库，stdio JSON-RPC），暴露 9 个工具：
-  `list_entries`（列条目）/ `decompile`（整包反编译）/ `read_class_source`（单类源码）/ `search_code`（全文搜索）/ `export_gradle_project`（导出工程）/ `apk_info`（包概览）/ `diff_versions`（版本对比）/ `deps_callgraph`（调用链）/ `engine_status`（环境自检）
-- **AI 友好 CLI**：`--list`（列条目）、`--search`（反编译源码全文搜索）、`--source`（单类源码直接输出），与原有 `--decompile` / `--gradle` / `--diff` / `--deps` 组成完整命令面
-- **接入配置**（WorkBuddy / Claude Code / Cursor / Cline 通用 json 片段）见 **`tools/mcp/README.md`**
+- **MCP Server**：`tools/mcp/claude_chan_mcp.py`，零依赖（纯 Python 标准库，stdio JSON-RPC），暴露 15 个按任务拆分的工具：
+  `list_entries`（列条目）/ `decompile`（整包反编译）/ `read_class_source`（单类源码）/ `search_code`（全文搜索）/ `export_gradle_project`（导出工程）/ `apk_info`（包概览）/ `diff_versions`（版本对比）/ `deps_callgraph`（调用链）/ `engine_status`（环境自检）/ `explain_class`（类解读）/ `find_entries`（入口分析）/ `api_usage`（API 调用点）/ `string_refs`（字符串引用）/ `security_hints`（安全线索）/ `bytecode_view`（字节码视图）
+- **AI 友好 CLI**：`--tools`（v3.4.0，输出能力目录）、`--list`、`--search`、`--source`，与原有 `--decompile` / `--gradle` / `--diff` / `--deps` / `--patch` / `--hardening` / `--bench` 组成完整命令面
+- **GUI AI 面板**：OpenAI 兼容 + Anthropic 双协议，各家模型预设齐全，支持自定义接入
+- **接入配置**（WorkBuddy / Claude Code / Codex CLI / Cursor / Cline / Gemini CLI 片段）见 **`AI_TOOLS.md`** 与 `tools/mcp/README.md`
 - **Skill**：WorkBuddy 与 Claude Code 均有配套 Skill（`~/.workbuddy/skills/decompiler-chan/`、`~/.claude/skills/decompiler-chan/`），AI 不走 MCP 也能命令行直调
 
 MCP 接入示例（各家客户端通用）：

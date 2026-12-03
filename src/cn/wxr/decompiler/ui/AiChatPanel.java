@@ -58,13 +58,15 @@ import java.util.regex.Pattern;
  * - 速度：非流式 + 后台线程，自动工具执行最多 6 轮防循环；停止按钮即时断开连接。
  * - 零依赖：JSON 用 MiniJson.parse + 手写转义，HTTP 用 JDK HttpURLConnection。
  */
-public class AiChatDialog extends JDialog {
+public class AiChatPanel extends JPanel {
     private final MainFrame main;
 
     // ---------- 配置区 ----------
     private final JComboBox<String> baseUrl = new JComboBox<String>();
     private final JPasswordField apiKey = new JPasswordField("", 24);
     private final JComboBox<String> model = new JComboBox<String>();
+    /** v3.4.0 API 协议：openai=chat/completions（DeepSeek/Kimi/OpenAI/Codex/Gemini/Groq/通义/智谱/Ollama）；anthropic=Claude 官方 */
+    private final JComboBox<String> protoBox = new JComboBox<String>();
     private final JComboBox<String> scope = new JComboBox<String>(new String[]{
             I18n.t("AiChatDialog.s1"), I18n.t("AiChatDialog.s2")});
     private final JLabel targetLabel = new JLabel();
@@ -92,8 +94,7 @@ public class AiChatDialog extends JDialog {
     private static final int MAX_AUTO_ROUNDS = 6;
     private static final int ATTACH_CAP = 20000; // 附加当前文件内容上限（字符）
 
-    public AiChatDialog(MainFrame main) {
-        super(main, I18n.t("AiChatDialog.s5"), false);
+    public AiChatPanel(MainFrame main) {
         this.main = main;
         buildUi();
         loadConfig();
@@ -104,15 +105,32 @@ public class AiChatDialog extends JDialog {
 
         // ===== 配置面板（顶部两行小字） =====
         baseUrl.setEditable(true);
+        // v3.4.0 主流模型端点全家桶（全部 OpenAI 兼容；Anthropic 官方走协议切换）
         baseUrl.addItem("https://api.deepseek.com/v1");
         baseUrl.addItem("https://api.moonshot.cn/v1");
         baseUrl.addItem("https://api.openai.com/v1");
+        baseUrl.addItem("https://api.anthropic.com"); // Anthropic 官方（协议=anthropic）
+        baseUrl.addItem("https://generativelanguage.googleapis.com/v1beta/openai"); // Gemini OpenAI 兼容
+        baseUrl.addItem("https://api.groq.com/openai/v1");
+        baseUrl.addItem("https://dashscope.aliyuncs.com/compatible-mode/v1"); // 阿里通义
+        baseUrl.addItem("https://open.bigmodel.cn/api/paas/v4"); // 智谱 GLM
+        baseUrl.addItem("https://api.siliconflow.cn/v1");
+        baseUrl.addItem("https://openrouter.ai/api/v1");
         baseUrl.addItem("http://localhost:11434/v1"); // Ollama 兼容端点
         model.setEditable(true);
         model.addItem("deepseek-chat");
         model.addItem("deepseek-reasoner");
         model.addItem("kimi-k2");
+        model.addItem("gpt-4o");
         model.addItem("gpt-4o-mini");
+        model.addItem("gpt-5-codex");
+        model.addItem("claude-sonnet-4-5");
+        model.addItem("gemini-2.5-flash");
+        model.addItem("qwen-max");
+        model.addItem("glm-4.6");
+        model.addItem("llama-3.3-70b-versatile");
+        protoBox.addItem("OpenAI 兼容");
+        protoBox.addItem("Anthropic (Claude)");
         Font small = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
         JPanel cfg = new JPanel(new GridBagLayout());
         cfg.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
@@ -140,16 +158,9 @@ public class AiChatDialog extends JDialog {
         JLabel l3 = new JLabel(I18n.t("AiChatDialog.s8"));
         l3.setFont(small);
         cfg.add(l3, gc);
-        gc.gridx = 5; gc.weightx = 0;
+        gc.gridx = 5; gc.weightx = 1;
         model.setFont(small);
         cfg.add(model, gc);
-        gc.gridx = 6; gc.weightx = 0;
-        JLabel l4 = new JLabel(I18n.t("AiChatDialog.s9"));
-        l4.setFont(small);
-        cfg.add(l4, gc);
-        gc.gridx = 7; gc.weightx = 0;
-        scope.setFont(small);
-        cfg.add(scope, gc);
 
         gc.gridx = 0; gc.gridy = 1; gc.gridwidth = 1; gc.weightx = 0;
         JLabel l5 = new JLabel(I18n.t("AiChatDialog.s10"));
@@ -165,7 +176,7 @@ public class AiChatDialog extends JDialog {
         pickTarget.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 JFileChooser fc = new JFileChooser(targetFile);
-                if (fc.showOpenDialog(AiChatDialog.this) == JFileChooser.APPROVE_OPTION) {
+                if (fc.showOpenDialog(AiChatPanel.this) == JFileChooser.APPROVE_OPTION) {
                     setTarget(fc.getSelectedFile());
                 }
             }
@@ -175,6 +186,32 @@ public class AiChatDialog extends JDialog {
         JLabel hint = new JLabel(I18n.t("AiChatDialog.s12"));
         hint.setFont(small);
         cfg.add(hint, gc);
+
+        // ===== v3.4.0 第三行：API 协议（OpenAI 兼容 / Anthropic）+ 权限档 =====
+        gc.gridx = 0; gc.gridy = 3; gc.gridwidth = 1; gc.weightx = 0;
+        JLabel lp = new JLabel(I18n.t("AiChatDialog.s55"));
+        lp.setFont(small);
+        cfg.add(lp, gc);
+        gc.gridx = 1; gc.gridwidth = 1; gc.weightx = 1;
+        protoBox.setFont(small);
+        cfg.add(protoBox, gc);
+        gc.gridx = 2; gc.weightx = 0;
+        JLabel l4 = new JLabel(I18n.t("AiChatDialog.s9"));
+        l4.setFont(small);
+        cfg.add(l4, gc);
+        gc.gridx = 3; gc.weightx = 1;
+        scope.setFont(small);
+        cfg.add(scope, gc);
+        gc.gridx = 4; gc.gridwidth = 3; gc.weightx = 0;
+        JButton hideBtn = new JButton(I18n.t("AiChatDialog.s56")); // 隐藏面板
+        hideBtn.setFont(small);
+        hideBtn.setMargin(new Insets(1, 8, 1, 8));
+        hideBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if (main != null) main.toggleAiDock();
+            }
+        });
+        cfg.add(hideBtn, gc);
 
         // ===== v3.2.0 会话行：会话下拉 + 新建/删除/导出/测试连接 =====
         gc.gridx = 0; gc.gridy = 2; gc.gridwidth = 1; gc.weightx = 0;
@@ -273,10 +310,8 @@ public class AiChatDialog extends JDialog {
             }
         });
 
-        ModernUI.applyTo(getContentPane());
-        ModernUI.applyDialog(this);
+        ModernUI.applyTo(this);
         setSize(820, 600);
-        setLocationRelativeTo(main);
     }
 
     private void loadConfig() {
@@ -284,6 +319,7 @@ public class AiChatDialog extends JDialog {
         baseUrl.setSelectedItem(c.aiBaseUrl);
         apiKey.setText(c.aiApiKey);
         if (c.aiModel != null && !c.aiModel.isEmpty()) model.setSelectedItem(c.aiModel);
+        protoBox.setSelectedIndex("anthropic".equals(c.aiProto) ? 1 : 0);
         scope.setSelectedIndex("full".equals(c.aiScope) ? 1 : 0);
         // 目标文件：当前活动文件 → 上次输入
         File f = main != null ? main.activeFile() : null;
@@ -314,6 +350,7 @@ public class AiChatDialog extends JDialog {
         c.aiApiKey = new String(apiKey.getPassword()).trim();
         String m = model.getSelectedItem() == null ? "" : model.getSelectedItem().toString().trim();
         c.aiModel = m;
+        c.aiProto = protoBox.getSelectedIndex() == 1 ? "anthropic" : "openai";
         c.aiScope = scope.getSelectedIndex() == 1 ? "full" : "tool";
         try {
             c.save();
@@ -842,22 +879,46 @@ public class AiChatDialog extends JDialog {
     }
 
     /**
-     * OpenAI 兼容 chat/completions 非流式请求；失败抛异常，取消返回 null。
+     * 非流式对话请求；失败抛异常，取消返回 null。
      * v3.2.0：消息表参数化（自动压缩/测试连接复用），maxTokens&gt;0 时附加 max_tokens 上限。
+     * v3.4.0：双协议——OpenAI 兼容 chat/completions（DeepSeek/Kimi/OpenAI/Codex/Gemini/Groq/通义/智谱/Ollama）
+     * 与 Anthropic 官方 /v1/messages（Claude）。
      */
     private String requestChat(String urlBase, String key, List<String[]> msgs, int maxTokens) throws Exception {
-        String url = urlBase.endsWith("/") ? urlBase + "chat/completions" : urlBase + "/chat/completions";
+        boolean anthropic = protoBox.getSelectedIndex() == 1;
+        String url;
         StringBuilder body = new StringBuilder();
-        body.append("{\"model\": \"").append(jsonEsc(model.getSelectedItem() == null ? "" : model.getSelectedItem().toString()))
-            .append("\", \"temperature\": 0.2, \"stream\": false");
-        if (maxTokens > 0) body.append(", \"max_tokens\": ").append(maxTokens);
-        body.append(", \"messages\": [");
-        body.append("{\"role\": \"system\", \"content\": \"").append(jsonEsc(systemPrompt())).append("\"}");
-        for (String[] msg : msgs) {
-            body.append(", {\"role\": \"").append(msg[0]).append("\", \"content\": \"")
-                .append(jsonEsc(msg[1])).append("\"}");
+        String modelStr = jsonEsc(model.getSelectedItem() == null ? "" : model.getSelectedItem().toString());
+        if (anthropic) {
+            // Anthropic /v1/messages：system 独立字段，messages 只含 user/assistant
+            url = urlBase.endsWith("/") ? urlBase + "v1/messages" : urlBase + "/v1/messages";
+            body.append("{\"model\": \"").append(modelStr)
+                .append("\", \"temperature\": 0.2, \"stream\": false");
+            body.append(", \"max_tokens\": ").append(maxTokens > 0 ? maxTokens : 4096);
+            body.append(", \"system\": \"").append(jsonEsc(systemPrompt())).append("\"");
+            body.append(", \"messages\": [");
+            boolean first = true;
+            for (String[] msg : msgs) {
+                if (!"user".equals(msg[0]) && !"assistant".equals(msg[0])) continue;
+                if (!first) body.append(", ");
+                first = false;
+                body.append("{\"role\": \"").append(msg[0]).append("\", \"content\": \"")
+                    .append(jsonEsc(msg[1])).append("\"}");
+            }
+            body.append("]}");
+        } else {
+            url = urlBase.endsWith("/") ? urlBase + "chat/completions" : urlBase + "/chat/completions";
+            body.append("{\"model\": \"").append(modelStr)
+                .append("\", \"temperature\": 0.2, \"stream\": false");
+            if (maxTokens > 0) body.append(", \"max_tokens\": ").append(maxTokens);
+            body.append(", \"messages\": [");
+            body.append("{\"role\": \"system\", \"content\": \"").append(jsonEsc(systemPrompt())).append("\"}");
+            for (String[] msg : msgs) {
+                body.append(", {\"role\": \"").append(msg[0]).append("\", \"content\": \"")
+                    .append(jsonEsc(msg[1])).append("\"}");
+            }
+            body.append("]}");
         }
-        body.append("]}");
         byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
 
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
@@ -866,7 +927,12 @@ public class AiChatDialog extends JDialog {
         conn.setReadTimeout(180000);
         conn.setDoOutput(true);
         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        conn.setRequestProperty("Authorization", "Bearer " + key);
+        if (anthropic) {
+            conn.setRequestProperty("x-api-key", key);
+            conn.setRequestProperty("anthropic-version", "2023-06-01");
+        } else {
+            conn.setRequestProperty("Authorization", "Bearer " + key);
+        }
         inflight = conn;
         try {
             OutputStream os = conn.getOutputStream();
@@ -894,6 +960,21 @@ public class AiChatDialog extends JDialog {
             Object root = MiniJson.parse(resp);
             if (!(root instanceof Map)) throw new Exception(I18n.t("AiChatDialog.s33"));
             Map<?, ?> map = (Map<?, ?>) root;
+            if (anthropic) {
+                // Anthropic 响应：content = [{type:"text", text:"..."}]
+                Object blocks = map.get("content");
+                if (blocks instanceof List && !((List<?>) blocks).isEmpty()) {
+                    StringBuilder out = new StringBuilder();
+                    for (Object b : (List<?>) blocks) {
+                        if (b instanceof Map) {
+                            Object txt = ((Map<?, ?>) b).get("text");
+                            if (txt != null) out.append(String.valueOf(txt));
+                        }
+                    }
+                    return out.toString();
+                }
+                throw new Exception(I18n.t("AiChatDialog.s34") + " " + resp.substring(0, Math.min(300, resp.length())));
+            }
             Object choices = map.get("choices");
             if (!(choices instanceof List) || ((List<?>) choices).isEmpty())
                 throw new Exception(I18n.t("AiChatDialog.s34") + " " + resp.substring(0, Math.min(300, resp.length())));
@@ -930,11 +1011,10 @@ public class AiChatDialog extends JDialog {
         return b.toString();
     }
 
-    /** 供 MainFrame 打开时预选目标文件 */
+    /** 供 MainFrame 打开时预选目标文件（wxr 2026-12-04：面板已停靠主窗，无需再 setVisible） */
     void openWith(File preferred) {
         if (preferred != null) setTarget(preferred);
-        setVisible(true);
-        toFront();
+        chat.setCaretPosition(chat.getDocument().getLength());
         input.requestFocusInWindow();
     }
 }

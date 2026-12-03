@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "3.3.0";
+    public static final String VERSION = "3.4.0";
 
     private static final Config INSTANCE = new Config();
 
@@ -60,6 +60,10 @@ public final class Config {
     public volatile int aiCtxLimit = 350000;
     /** v3.2.0 上次活动的 AI 会话 id（重开对话框自动恢复） */
     public volatile String aiLastChat = "";
+    /** v3.4.0 AI 助手 API 协议：openai=OpenAI 兼容 chat/completions（DeepSeek/Kimi/Gemini/Groq/Ollama 等）；anthropic=Claude 官方 /v1/messages */
+    public volatile String aiProto = "openai";
+    /** v3.4.0 AI 助手停靠面板在主窗口右侧是否可见（重启后恢复） */
+    public volatile boolean aiDockVisible = false;
 
     private File propFile;
     private Integer engineMajorCache;
@@ -129,6 +133,9 @@ public final class Config {
         aiCtxLimit = intProp(p, "aiCtxLimit", 350000);
         String lc = p.getProperty("aiLastChat");
         aiLastChat = lc == null ? "" : lc.trim();
+        String proto = p.getProperty("aiProto");
+        aiProto = "anthropic".equalsIgnoreCase(proto == null ? "" : proto.trim()) ? "anthropic" : "openai";
+        aiDockVisible = "true".equalsIgnoreCase(p.getProperty("aiDockVisible"));
         theme = p.getProperty("theme");
         if (theme == null || theme.trim().isEmpty()) {
             theme = "aurora";
@@ -175,6 +182,8 @@ public final class Config {
         p.setProperty("aiScope", "full".equals(aiScope) ? "full" : "tool");
         p.setProperty("aiCtxLimit", String.valueOf(aiCtxLimit));
         p.setProperty("aiLastChat", aiLastChat == null ? "" : aiLastChat);
+        p.setProperty("aiProto", "anthropic".equals(aiProto) ? "anthropic" : "openai");
+        p.setProperty("aiDockVisible", aiDockVisible ? "true" : "false");
         p.setProperty("codeDark", codeDark ? "true" : "false");
         p.setProperty("theme", theme == null ? "aurora" : theme);
         p.setProperty("uiPreset29", uiPreset29 ? "true" : "false");

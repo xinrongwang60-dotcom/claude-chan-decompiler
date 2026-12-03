@@ -58,6 +58,20 @@ jar/apk/dex 反编译、源码读取、全文搜索、Gradle 工程导出等能�
 `claude mcp add claudechan-decompiler -- python D:\wxr-tools\decompiler-cn\tools\mcp\claude_chan_mcp.py`
 或编辑 `~/.claude.json` 的 `mcpServers` 加入上面的节点。
 
+### Codex CLI (OpenAI)
+
+`~/.codex/config.toml`（v3.4.0 新增说明）：
+
+```toml
+[mcp_servers.claudechan-decompiler]
+command = "python"
+args = ["D:/wxr-tools/decompiler-cn/tools/mcp/claude_chan_mcp.py"]
+```
+
+### Gemini CLI
+
+`~/.gemini/settings.json` 的 `mcpServers` 加入上面的节点。
+
 ### Cursor
 
 `~/.cursor/mcp.json`（全局）或项目 `.cursor/mcp.json` 加入上面的节点，重启 Cursor 后在 MCP 设置里确认已启用。
