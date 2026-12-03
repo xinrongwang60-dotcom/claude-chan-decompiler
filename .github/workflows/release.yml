@@ -157,7 +157,8 @@ jobs:
           # 取最后一个非空行（单行输出时 $out 本身就是字符串，不能取 [-1]）
           $mods = ($out | Where-Object { "$_" -match '\S' } | Select-Object -Last 1)
           $mods = "$mods".Trim()
-          $extra = "java.logging,java.management,java.naming,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec,jdk.localedata"
+          # jdeps 检测不到按名字反射加载的编码，GBK/GB18030/Big5 等在 jdk.charsets，必须手动带上
+          $extra = "java.logging,java.management,java.naming,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec,jdk.localedata,jdk.charsets"
           $all = "$mods,$extra"
           Write-Host "modules: $all"
           & "$env:JAVA_HOME_21_X64\bin\jpackage.exe" `
