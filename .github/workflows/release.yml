@@ -167,7 +167,7 @@ jobs:
             --name ClaudeChan `
             --app-version $ver `
             --vendor "wxr" `
-            --description "Claude 大小姐反编译工坊 - Java/APK 反编译 GUI" `
+            --description "ClaudeChan - Java/APK Decompiler GUI" `
             --input dist `
             --main-jar ClaudeChan.jar `
             --icon icons/claude_chan_v2.ico `
