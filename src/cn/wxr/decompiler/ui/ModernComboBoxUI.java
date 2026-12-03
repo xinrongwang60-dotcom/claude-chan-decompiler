@@ -87,7 +87,8 @@ public final class ModernComboBoxUI extends BasicComboBoxUI {
         public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                                                       boolean selected, boolean focus) {
             JLabel l = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focus);
-            l.setFont(new Font(FONT, Font.PLAIN, 13));
+            // wxr 2026-12-04 v3.4.2：按值挑字体（韩文/越南语等雅黑缺字形走逻辑复合字体回退）
+            l.setFont(ModernUI.fontFor(value == null ? "" : value.toString()));
             l.setBorder(new EmptyBorder(5, 10, 5, 10));
             if (index < 0) {
                 l.setOpaque(false);

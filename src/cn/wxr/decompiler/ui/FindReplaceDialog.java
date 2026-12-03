@@ -152,6 +152,8 @@ public class FindReplaceDialog extends JDialog {
     private JComboBox<String> newFindCombo(int slot) {
         JComboBox<String> c = new JComboBox<String>();
         c.setEditable(true);
+        // wxr 2026-12-04 v3.4.2：空历史时塌缩成箭头宽（布局 bug），给足首选宽度
+        c.setPreferredSize(new Dimension(420, 28));
         for (UserData.SearchRec r : UserData.searches()) {
             c.addItem(r.query);
         }
@@ -162,6 +164,7 @@ public class FindReplaceDialog extends JDialog {
     private JComboBox<String> newReplaceCombo() {
         JComboBox<String> c = new JComboBox<String>();
         c.setEditable(true);
+        c.setPreferredSize(new Dimension(420, 28));
         return c;
     }
 
@@ -487,7 +490,7 @@ public class FindReplaceDialog extends JDialog {
         dRepl = newReplaceCombo();
         dType = new JComboBox<String>();
         dType.setEditable(true);
-        dType.setPreferredSize(new Dimension(150, 26));
+        dType.setPreferredSize(new Dimension(260, 26));
         dType.addItem("");
         dType.addItem("*.java; *.kt");
         dType.addItem("*.xml; *.html; *.htm");
@@ -495,6 +498,7 @@ public class FindReplaceDialog extends JDialog {
         dType.addItem("*.properties; *.yml; *.yaml; *.json");
         dDir = new JComboBox<String>();
         dDir.setEditable(true);
+        dDir.setPreferredSize(new Dimension(480, 28));
         File seed = main.activeFile();
         if (seed == null && main.getProject() != null) seed = main.getProject().unpackedDir;
         if (seed != null) dDir.addItem(seed.getParentFile() != null ? seed.getParentFile().getAbsolutePath() : seed.getAbsolutePath());

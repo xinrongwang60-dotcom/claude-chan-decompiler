@@ -485,15 +485,11 @@ public class MainFrame extends JFrame {
         historyTree.setShowsRootHandles(true);
         // v3.1.0 单击=只读预览；双击/右键=处理（还原/删除/打开位置）。单击用短定时器延迟，
         // 等待可能的第二次点击，避免双击时先打开预览再弹处理框。
-        final javax.swing.Timer historyClickTimer = new javax.swing.Timer(260, new ActionListener() {
-            public void actionPerformed(ActionEvent e) {
-                TreePath p0 = historyTree.getSelectionPath();
-                if (p0 == null) return;
-                Object u0 = ((DefaultMutableTreeNode) p0.getLastPathComponent()).getUserObject();
-                if (u0 instanceof HistoryVersion) previewHistoryVersion((HistoryVersion) u0);
-            }
-        });
-        historyClickTimer.setRepeats(false);
+        /**
+         * wxr 2026-12-04 v3.4.2：左键单击/双击/任意次点击历史版本一律只读预览、绝不弹窗
+         * （旧版双击弹处理对话框 + 260ms 单双击计时器，快速点击/切换时容易误弹窗，已废弃）；
+         * 还原/删除/打开位置等处理只走右键菜单。
+         */
         historyTree.addMouseListener(new MouseAdapter() {
             public void mouseClicked(MouseEvent e) {
                 if (e.getButton() != MouseEvent.BUTTON1) return;
@@ -502,14 +498,8 @@ public class MainFrame extends JFrame {
                 historyTree.setSelectionPath(path);
                 Object u = ((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject();
                 if (u instanceof HistoryVersion) {
-                    if (e.getClickCount() >= 2) {
-                        historyClickTimer.stop();
-                        openHistoryVersion((HistoryVersion) u);
-                    } else {
-                        historyClickTimer.restart();
-                    }
+                    previewHistoryVersion((HistoryVersion) u);
                 } else if (u instanceof HistoryGroup) {
-                    historyClickTimer.stop();
                     HistoryGroup g = (HistoryGroup) u;
                     statusLabel.setText(I18n.t("MainFrame.s18") + g.group.source);
                 }

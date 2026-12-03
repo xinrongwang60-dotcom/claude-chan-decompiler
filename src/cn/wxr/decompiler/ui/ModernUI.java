@@ -72,6 +72,7 @@ public final class ModernUI {
         UIManager.put("TabbedPane.font", base);
         UIManager.put("Tree.font", base);
         UIManager.put("List.font", base);
+        UIManager.put("ComboBox.font", base);
 
         String[] bgKeys = {"Panel.background", "Viewport.background", "ScrollPane.background",
                 "Tree.background", "List.background", "TextArea.background", "TextField.background",
@@ -136,6 +137,32 @@ public final class ModernUI {
         UIManager.put("Menu.borderPainted", Boolean.FALSE);
         UIManager.put("CheckBox.icon", new CheckIcon());
         UIManager.put("RadioButton.icon", new RadioIcon());
+    }
+
+    /** 基准 UI 字体（物理字体） */
+    static final String BASE_FONT_FAMILY = "Microsoft YaHei UI";
+
+    /**
+     * 按文本内容挑字体（wxr 2026-12-04 v3.4.2 修语言菜单乱码）：
+     * 「Microsoft YaHei UI」是物理字体、没有 Swing 复合字体的字形回退——
+     * 韩文谚文显示 ????、越南语扩展变音字符显示垃圾字形。
+     * 文本含雅黑缺字形（扩展拉丁 0x0100~0x024F / 谚文音节）时改用逻辑复合字体
+     * Dialog（自动回退 Malgun Gothic / Arial 等），其余保持雅黑观感。
+     */
+    public static Font fontFor(String s) {
+        if (s != null && needsGlyphFallback(s)) return new Font(Font.DIALOG, Font.PLAIN, 13);
+        return new Font(BASE_FONT_FAMILY, Font.PLAIN, 13);
+    }
+
+    /** 是否含雅黑可能缺字形的字符（越南语等扩展拉丁 / 韩文谚文） */
+    static boolean needsGlyphFallback(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            // 0x0100~0x024F 拉丁扩展AB；0x1E00~0x1EFF 拉丁扩展附加（越南语 ế ệ 等）；0xAC00~ 谚文
+            if ((c >= 0x0100 && c <= 0x024F) || (c >= 0x1E00 && c <= 0x1EFF)
+                    || (c >= 0xAC00 && c <= 0xD7A3)) return true;
+        }
+        return false;
     }
 
     /** 给组件树里的按钮/滚动条换自定义 UI（UI 类名方式在部分 JDK 下不生效，逐组件更稳） */

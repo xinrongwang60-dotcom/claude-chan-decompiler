@@ -118,7 +118,7 @@ public final class ModernMenuUI {
         protected void installDefaults() {
             super.installDefaults();
             boolean inBar = menuItem.getParent() instanceof JMenuBar;
-            menuItem.setFont(new Font(FONT, Font.PLAIN, 13));
+            menuItem.setFont(ModernUI.fontFor(menuItem.getText()));
             menuItem.setForeground(ModernUI.TEXT);
             menuItem.setOpaque(false);
             menuItem.setBorder(new EmptyBorder(inBar ? 7 : 6, inBar ? 12 : 14,
@@ -139,7 +139,7 @@ public final class ModernMenuUI {
     public static class ItemUI extends BasicMenuItemUI {
         protected void installDefaults() {
             super.installDefaults();
-            menuItem.setFont(new Font(FONT, Font.PLAIN, 13));
+            menuItem.setFont(ModernUI.fontFor(menuItem.getText()));
             menuItem.setForeground(ModernUI.TEXT);
             menuItem.setOpaque(false);
             menuItem.setBorder(new EmptyBorder(6, 14, 6, 16));
@@ -159,7 +159,7 @@ public final class ModernMenuUI {
     public static class RadioItemUI extends BasicRadioButtonMenuItemUI {
         protected void installDefaults() {
             super.installDefaults();
-            menuItem.setFont(new Font(FONT, Font.PLAIN, 13));
+            menuItem.setFont(ModernUI.fontFor(menuItem.getText()));
             menuItem.setForeground(ModernUI.TEXT);
             menuItem.setOpaque(false);
             menuItem.setBorder(new EmptyBorder(6, 14, 6, 16));
@@ -177,7 +177,7 @@ public final class ModernMenuUI {
     public static class CheckItemUI extends BasicCheckBoxMenuItemUI {
         protected void installDefaults() {
             super.installDefaults();
-            menuItem.setFont(new Font(FONT, Font.PLAIN, 13));
+            menuItem.setFont(ModernUI.fontFor(menuItem.getText()));
             menuItem.setForeground(ModernUI.TEXT);
             menuItem.setOpaque(false);
             menuItem.setBorder(new EmptyBorder(6, 14, 6, 16));
