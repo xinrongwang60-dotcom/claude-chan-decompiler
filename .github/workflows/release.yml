@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euxo pipefail
           VER="${GITHUB_REF_NAME#v}"
-          [ "$VER" = "$GITHUB_REF_NAME" ] && VER="manual-$(date +%Y%m%d)"
+          if [ "$VER" = "$GITHUB_REF_NAME" ]; then VER="manual-$(date +%Y%m%d)"; fi
           python3 - <<'EOF'
           import zipfile, os
           os.chdir("dist")
