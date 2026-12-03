@@ -159,6 +159,8 @@ public final class QualityBench {
         cmd.add("UTF-8");
         cmd.add("-nowarn");
         cmd.add("-g");
+        // wxr 2026-12-04: 与热修补同款——统一瞄准 Java 8，可编译率统计更贴近原 jar 字节码
+        Recompiler.addTarget8Args(cmd, javac);
         if (cp.length() > 0) {
             cmd.add("-cp");
             cmd.add(cp);

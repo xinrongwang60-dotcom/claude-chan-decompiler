@@ -157,8 +157,9 @@ jobs:
           # 取最后一个非空行（单行输出时 $out 本身就是字符串，不能取 [-1]）
           $mods = ($out | Where-Object { "$_" -match '\S' } | Select-Object -Last 1)
           $mods = "$mods".Trim()
-          # jdeps 检测不到按名字反射加载的编码，GBK/GB18030/Big5 等在 jdk.charsets，必须手动带上
-          $extra = "java.logging,java.management,java.naming,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec,jdk.localedata,jdk.charsets"
+          # jdeps 检测不到按名字反射加载的编码，GBK/GB18030/Big5 等在 jdk.charsets，必须手动带上；
+          # jdk.compiler = 内置 javac（MSI 用户零 Java 也能热修补）
+          $extra = "java.logging,java.management,java.naming,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec,jdk.localedata,jdk.charsets,jdk.compiler"
           $all = "$mods,$extra"
           Write-Host "modules: $all"
           & "$env:JAVA_HOME_21_X64\bin\jpackage.exe" `
@@ -174,7 +175,8 @@ jobs:
             --win-menu `
             --win-shortcut `
             --win-dir-chooser `
-            --jlink-options "--strip-native-commands --no-header-files --no-man-pages --compress=2 --add-modules $all --include-locales=zh,en,ja,ko" `
+            # 不用 --strip-native-commands：要保留 runtime/bin/javac.exe 供热修补回编译
+            --jlink-options "--no-header-files --no-man-pages --compress=2 --add-modules $all --include-locales=zh,en,ja,ko" `
             --dest installer
           Get-ChildItem installer
 

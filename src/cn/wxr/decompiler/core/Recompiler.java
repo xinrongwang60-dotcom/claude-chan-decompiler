@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
@@ -44,7 +45,7 @@ public final class Recompiler {
         }
     }
 
-    /** 定位 javac：CLAUDECHAN_JAVAC → 配置里的引擎 java 同目录 → JAVA_HOME → 常见 JDK 通配 */
+    /** 定位 javac：CLAUDECHAN_JAVAC → 配置里的引擎 java 同目录 → 程序自带 runtime → JAVA_HOME → 常见 JDK 通配 */
     public static File findJavac() {
         String env = System.getenv("CLAUDECHAN_JAVAC");
         if (env != null && new File(env).isFile()) return new File(env);
@@ -59,6 +60,10 @@ public final class Recompiler {
                 if (c.isFile()) return c;
             }
         }
+        // wxr 2026-12-04: v3.3.0 MSI 内置 runtime（java.home 即安装目录下的 runtime，带 javac）——
+        // 放在引擎 java 之后：绿色版用户配置了引擎 JDK 时不抢优先；MSI 小白机器在此命中自带 javac
+        File own = new File(System.getProperty("java.home"), "bin" + File.separator + "javac.exe");
+        if (own.isFile()) return own;
         String jh = System.getenv("JAVA_HOME");
         if (jh != null) {
             File c = new File(jh, "bin" + File.separator + "javac.exe");
@@ -72,6 +77,44 @@ public final class Recompiler {
             if (f != null) return f;
         }
         return null;
+    }
+
+    /** javac 大版本（javac -version 输出 "javac 21.0.5" / "javac 1.8.0_512"）；失败返回 -1 */
+    static int javacMajor(File javac) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder(javac.getAbsolutePath(), "-version");
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            StringBuilder sb = new StringBuilder();
+            java.io.Reader r = new java.io.InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8);
+            char[] buf = new char[512];
+            int n;
+            while ((n = r.read(buf)) > 0) sb.append(buf, 0, n);
+            r.close();
+            p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS);
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("javac (\\d+)(?:\\.(\\d+))?").matcher(sb.toString());
+            if (!m.find()) return -1;
+            int first = Integer.parseInt(m.group(1));
+            if (first == 1 && m.group(2) != null) return Integer.parseInt(m.group(2)); // 1.8 → 8
+            return first;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** 按目标 Java 8 产出补丁 class：javac 9+ 用 --release 8（带 ct.sym 校验），JDK8 用 -source/-target */
+    static void addTarget8Args(List<String> cmd, File javac) {
+        int major = javacMajor(javac);
+        if (major >= 9) {
+            cmd.add("--release");
+            cmd.add("8");
+        } else if (major == 8) {
+            cmd.add("-source");
+            cmd.add("1.8");
+            cmd.add("-target");
+            cmd.add("1.8");
+        } // 探测失败不加，尊重 javac 默认
     }
 
     /** 组 classpath：解包目录本身 + 递归收集的嵌套 jar（上限 300 个） */
@@ -153,6 +196,8 @@ public final class Recompiler {
             cmd.add("UTF-8");
             cmd.add("-nowarn");
             cmd.add("-g");
+            // wxr 2026-12-04: 补丁 class 统一瞄准 Java 8（MSI 自带 JDK21 javac 也能编出兼容字节码）
+            addTarget8Args(cmd, javac);
             if (cp.length() > 0) {
                 cmd.add("-cp");
                 cmd.add(cp);

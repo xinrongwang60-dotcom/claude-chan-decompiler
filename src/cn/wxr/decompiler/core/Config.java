@@ -263,6 +263,11 @@ public final class Config {
         File f = globFirst("D:\\wxr-workspace\\IntelliJ IDEA*\\jbr\\bin\\java.exe");
         if (f == null) f = globFirst("D:\\jdk17\\*\\bin\\java.exe");
         if (f == null) f = globFirst("D:\\jdk8\\*\\bin\\java.exe");
+        // wxr 2026-12-04: v3.3.0 MSI 内置 runtime 兜底（小白机器没装 Java 时引擎也能跑）
+        if (f == null) {
+            File own = new File(System.getProperty("java.home"), "bin" + File.separator + "java.exe");
+            if (own.isFile()) return own;
+        }
         return f;
     }
 
