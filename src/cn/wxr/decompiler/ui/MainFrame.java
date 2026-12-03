@@ -341,7 +341,7 @@ public class MainFrame extends JFrame {
         Container cp = getContentPane();
         cp.setLayout(new BorderLayout());
         cp.add(buildToolbar(), BorderLayout.NORTH);
-        JPanel center = new JPanel(new BorderLayout());
+        JPanel center = centerPane = new JPanel(new BorderLayout());
         // 左侧模块 dock：文件 / 大纲 / 搜索
         leftTabs.addTab(I18n.t("MainFrame.s7"), new JScrollPane(tree));
         leftTabs.addTab(I18n.t("MainFrame.s8"), buildOutlinePane());
@@ -2183,19 +2183,84 @@ public class MainFrame extends JFrame {
     private AiChatPanel aiPanel;
     /** v3.4.0 AI 助手停靠面板可见状态（wxr）：默认隐藏，Ctrl+Shift+I 切换 */
     private boolean aiDockVisible;
+    /** v3.4.3 主内容容器（wxr 2026-12-04）：AI 停靠分栏需要把它换入/换出 SplitPane */
+    private JPanel centerPane;
+    /** v3.4.3 AI 停靠容器：主内容 | AI 面板，中间分隔条可拖动调宽（wxr） */
+    private javax.swing.JSplitPane aiSplit;
+    /** v3.4.3 面板隐藏时右边缘的「AI」标识条包装（贴顶部），点一下重新展开（wxr） */
+    private JPanel aiEdgeWrap;
+    /** v3.4.3 分隔条拖动防抖落盘（wxr） */
+    private javax.swing.Timer aiWidthTimer;
 
-    /** v3.4.0 AI 助手改为主窗口内嵌停靠面板（CodeBuddy 插件式）：Ctrl+Shift+I 显隐切换（wxr） */
+    /**
+     * v3.4.3 AI 停靠面板升级（wxr 2026-12-04「优化AI助手」）：
+     * - 主内容与 AI 面板之间改为 JSplitPane，分隔条可左右拖动，宽度记忆到配置；
+     * - 隐藏后右边缘保留醒目的「AI」标识条，点一下即可重新展开；
+     * - 显隐仍以 aiDockVisible 自身字段为准（Swing 组件默认 isVisible()==true，
+     *   用 isVisible() 判断会导致首次打开反而隐藏——v3.4.0 教训）。
+     */
     public void toggleAiDock() {
+        Container cp = getContentPane();
         if (aiPanel == null) {
             aiPanel = new AiChatPanel(this);
-            aiPanel.setPreferredSize(new Dimension(440, 480));
-            getContentPane().add(aiPanel, BorderLayout.EAST);
+            aiPanel.setPreferredSize(new Dimension(Math.max(280, Config.get().aiDockWidth), 480));
+            aiSplit = new javax.swing.JSplitPane(
+                    javax.swing.JSplitPane.HORIZONTAL_SPLIT, true, centerPane, aiPanel);
+            aiSplit.setBorder(null);
+            aiSplit.setResizeWeight(1.0); // 拖宽时多余空间给左侧编辑区
+            aiSplit.setContinuousLayout(true);
+            aiSplit.setDividerSize(6);
+            // 拖动分隔条 → 防抖把面板宽度写回配置
+            aiWidthTimer = new javax.swing.Timer(700, new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    int w = aiPanel.getWidth();
+                    if (w > 280) Config.get().aiDockWidth = w;
+                }
+            });
+            aiWidthTimer.setRepeats(false);
+            aiSplit.addPropertyChangeListener(javax.swing.JSplitPane.DIVIDER_LOCATION_PROPERTY,
+                    new java.beans.PropertyChangeListener() {
+                        public void propertyChange(java.beans.PropertyChangeEvent e) {
+                            aiWidthTimer.restart();
+                        }
+                    });
+            // 右边缘标识条：面板隐藏时常驻，点一下恢复
+            javax.swing.JButton aiEdgeTab = new javax.swing.JButton("AI");
+            aiEdgeTab.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+            aiEdgeTab.setToolTipText(I18n.t("AiChatDialog.s59"));
+            aiEdgeTab.setMargin(new Insets(8, 3, 8, 3));
+            aiEdgeTab.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    toggleAiDock();
+                }
+            });
+            aiEdgeWrap = new JPanel(new BorderLayout());
+            aiEdgeWrap.add(aiEdgeTab, BorderLayout.NORTH);
         }
-        // wxr 2026-12-04: 以自身字段为准切换——组件默认 isVisible()==true，
-        // 用 isVisible() 判断会导致首次打开反而隐藏、启动恢复失效（GUI 冒烟抓出）
         aiDockVisible = !aiDockVisible;
-        aiPanel.setVisible(aiDockVisible);
-        getContentPane().revalidate();
+        if (aiDockVisible) {
+            if (aiEdgeWrap != null && aiEdgeWrap.getParent() != null) cp.remove(aiEdgeWrap);
+            if (aiSplit.getLeftComponent() == null) aiSplit.setLeftComponent(centerPane);
+            if (centerPane.getParent() == cp) cp.remove(centerPane);
+            cp.add(aiSplit, BorderLayout.CENTER);
+            // 布局完成后按记忆宽度定位分隔条（组件未布局时 setDividerLocation 会失效）
+            javax.swing.SwingUtilities.invokeLater(new Runnable() {
+                public void run() {
+                    int w = getContentPane().getWidth();
+                    if (w > 0) aiSplit.setDividerLocation(
+                            Math.max(200, w - Math.max(280, Config.get().aiDockWidth)));
+                }
+            });
+        } else {
+            int w = aiPanel.getWidth();
+            if (w > 280) Config.get().aiDockWidth = w; // 隐藏前记住面板宽度
+            cp.remove(aiSplit);
+            // centerPane 从 SplitPane 里搬回内容区（add 会自动断开旧父级）
+            cp.add(centerPane, BorderLayout.CENTER);
+            cp.add(aiEdgeWrap, BorderLayout.EAST);
+        }
+        cp.revalidate();
+        cp.repaint();
         Config.get().aiDockVisible = aiDockVisible;
         try {
             Config.get().save();

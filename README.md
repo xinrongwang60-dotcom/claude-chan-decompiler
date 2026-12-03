@@ -2,7 +2,7 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-![Version](https://img.shields.io/badge/version-3.4.2-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.4.3-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Swing 界面，开箱即用。
 
@@ -26,7 +26,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 🖌 **文本格式识别**（java / xml / json / yml / properties / sql / js / css / html / md / bat / sh / log 等自动识别并语法高亮）
 - 🔗 **外部编辑器联动**（右键 / 文件菜单用 Notepad++ / VS Code / Sublime 打开当前文件并跳到光标行，大文件秒开）
 - 🔍 **Notepad++ 风格查找替换**（Ctrl+F / Ctrl+H 弹出五页签大对话框：查找 / 替换 / 文件查找 / 工程中查找 / 标记；普通 / 扩展 / 正则 + 全词 / 大小写 / 循环 / 反向；文件查找后台扫描可取消，「在文件中替换」保持原编码并自动备份进历史库；标记 = 行号槽旗标）
-- 🤖 **内嵌 AI 助手对话框**（v3.1.0，Ctrl+Shift+I，配 OpenAI 兼容 API Key 即可在 GUI 里对话——DeepSeek / Moonshot / OpenAI / Ollama 均可；AI 经工具桥直接操控本工具：类解读 / 入口分析 / 全文搜索 / 安全线索 / 打补丁 / 导出工程；权限两档——默认仅本工具只读，完全权限写操作弹确认）
+- 🤖 **内嵌 AI 助手对话框**（v3.1.0，Ctrl+Shift+I，配 OpenAI 兼容 API Key 即可在 GUI 里对话——DeepSeek / Moonshot / OpenAI / Ollama 均可；AI 经工具桥直接操控本工具：类解读 / 入口分析 / 全文搜索 / 安全线索 / 打补丁 / 导出工程；权限两档——默认仅本工具只读，完全权限写操作弹确认；v3.4.3 面板升级：可拖宽分栏 / 隐藏后右边缘 AI 标识条一点即回 / 输入框可拉伸 / 🎤 麦克风语音输入（Win+H）/ 权限档常驻底部）
 - 💬 **AI 会话缓存与记忆**（v3.2.0，多个会话本地缓存可切换 / 删除 / 重开继续聊；上下文超 35 万字符自动把早期对话压缩成摘要；一键测试连接；API Key 本地混淆存储；对话可导出 Markdown）
 - 💾 **未保存内容自动保存**（v3.2.0，关闭程序前与每 60 秒定时把未保存的编辑内容自动快照进历史库，崩溃 / 断电也能找回）
 - 🛠 **AI 专用任务工具**（explain_class 类解读 / find_entries 入口分析 / api_usage API 调用点 / string_refs 字符串引用 / security_hints 安全线索 / bytecode_view 字节码视图等，MCP 15 个工具 + CLI 对应命令，Claude Code / Cursor / WorkBuddy 等 Agent 直调）

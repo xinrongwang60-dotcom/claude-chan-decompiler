@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "3.4.2";
+    public static final String VERSION = "3.4.3";
 
     /**
      * v3.4.1 支持的界面语言全集（与 MainFrame 语言菜单 / SettingsDialog 语言下拉一致）。
@@ -72,6 +72,10 @@ public final class Config {
     public volatile String aiProto = "openai";
     /** v3.4.0 AI 助手停靠面板在主窗口右侧是否可见（重启后恢复） */
     public volatile boolean aiDockVisible = false;
+    /** v3.4.3 AI 停靠面板宽度（拖动分隔条可调，重启后恢复） */
+    public volatile int aiDockWidth = 440;
+    /** v3.4.3 AI 输入区高度（对话区/输入区分隔条可调，重启后恢复） */
+    public volatile int aiInputHeight = 130;
     /** v3.4.1 代码区字号（设置中心可调，范围 11~30） */
     public volatile int editorFontSize = 15;
 
@@ -153,6 +157,10 @@ public final class Config {
         String proto = p.getProperty("aiProto");
         aiProto = "anthropic".equalsIgnoreCase(proto == null ? "" : proto.trim()) ? "anthropic" : "openai";
         aiDockVisible = "true".equalsIgnoreCase(p.getProperty("aiDockVisible"));
+        aiDockWidth = intProp(p, "aiDockWidth", 440);
+        if (aiDockWidth < 280) aiDockWidth = 280;
+        aiInputHeight = intProp(p, "aiInputHeight", 130);
+        if (aiInputHeight < 64) aiInputHeight = 64;
         editorFontSize = intProp(p, "editorFontSize", 15);
         if (editorFontSize < 11 || editorFontSize > 30) editorFontSize = 15;
         theme = p.getProperty("theme");
@@ -215,6 +223,8 @@ public final class Config {
         p.setProperty("aiLastChat", aiLastChat == null ? "" : aiLastChat);
         p.setProperty("aiProto", "anthropic".equals(aiProto) ? "anthropic" : "openai");
         p.setProperty("aiDockVisible", aiDockVisible ? "true" : "false");
+        p.setProperty("aiDockWidth", String.valueOf(aiDockWidth));
+        p.setProperty("aiInputHeight", String.valueOf(aiInputHeight));
         p.setProperty("editorFontSize", String.valueOf(editorFontSize));
         p.setProperty("codeDark", codeDark ? "true" : "false");
         p.setProperty("theme", theme == null ? "aurora" : theme);

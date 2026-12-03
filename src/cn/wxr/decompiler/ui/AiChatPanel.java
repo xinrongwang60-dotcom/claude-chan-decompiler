@@ -78,6 +78,16 @@ public class AiChatPanel extends JPanel {
     private final JButton sendBtn = new JButton(I18n.t("AiChatDialog.s3"));
     private final JCheckBox attachCur = new JCheckBox(I18n.t("AiChatDialog.s4"));
 
+    // v3.4.3 UI 重构（wxr 2026-12-04）：可折叠参数面板 / 麦克风语音输入 / 对话-输入垂直分栏可拖
+    /** 麦克风按钮：触发 Windows 系统语音输入（Win+H），识别文字落在输入框 */
+    private final JButton micBtn = new JButton("\uD83C\uDF99");
+    /** 可折叠参数面板（端点/Key/模型/协议/目标文件），默认收起 */
+    private JPanel cfgPanel;
+    /** 对话区与输入区之间的垂直分栏（拖动中间分隔条可拉伸输入框） */
+    private javax.swing.JSplitPane ioSplit;
+    /** 输入区高度防抖落盘（wxr） */
+    private javax.swing.Timer splitSaveTimer;
+
     // v3.2.0 会话缓存/记忆：会话下拉 + 新建/删除/导出/测试连接
     private final JComboBox<Object> sessionBox = new JComboBox<Object>();
     /** 当前会话（null=尚未建立，首次发送时自动创建并持久化） */
@@ -100,12 +110,20 @@ public class AiChatPanel extends JPanel {
         loadConfig();
     }
 
+    /**
+     * v3.4.3 UI 全面重构（wxr 2026-12-04）：
+     * - 头部两行：标题行（测试连接 / 参数折叠 / 隐藏面板）+ 会话行常驻（对话记忆随手切）；
+     * - 端点/Key/模型/协议/目标文件收进可折叠参数面板，默认收起，界面更干净；
+     * - 对话区与输入区之间垂直分栏（JSplitPane），输入框可拖高，高度记忆到配置；
+     * - 底部工具条：附加当前文件、权限档（当前软件目录 / 完全访问权限）、麦克风语音输入、
+     *   停止、清空、发送（主题胶囊高亮按钮）；
+     * - 权限档从参数面板挪到底部工具条常驻，符合「下面给选项」的要求。
+     */
     private void buildUi() {
-        setLayout(new BorderLayout(0, 4));
+        setLayout(new BorderLayout(0, 0));
 
-        // ===== 配置面板（顶部两行小字） =====
-        baseUrl.setEditable(true);
         // v3.4.0 主流模型端点全家桶（全部 OpenAI 兼容；Anthropic 官方走协议切换）
+        baseUrl.setEditable(true);
         baseUrl.addItem("https://api.deepseek.com/v1");
         baseUrl.addItem("https://api.moonshot.cn/v1");
         baseUrl.addItem("https://api.openai.com/v1");
@@ -132,13 +150,221 @@ public class AiChatPanel extends JPanel {
         protoBox.addItem("OpenAI 兼容");
         protoBox.addItem("Anthropic (Claude)");
         Font small = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
+
+        // ===== 头部第一行：标题 + 测试连接 + 参数折叠 + 隐藏面板 =====
+        JPanel head = new JPanel(new GridBagLayout());
+        head.setBorder(BorderFactory.createEmptyBorder(6, 10, 4, 8));
+        GridBagConstraints hc = new GridBagConstraints();
+        hc.insets = new Insets(2, 4, 2, 4);
+        hc.anchor = GridBagConstraints.WEST;
+        hc.fill = GridBagConstraints.HORIZONTAL;
+
+        hc.gridx = 0; hc.gridy = 0; hc.weightx = 0;
+        JLabel title = new JLabel(I18n.t("AiChatDialog.s60"));
+        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+        head.add(title, hc);
+        hc.gridx = 1; hc.weightx = 1;
+        head.add(new JLabel(""), hc);
+        JButton testBtn = new JButton(I18n.t("AiChatDialog.s39"));
+        JButton cfgToggle = new JButton("\u2699 " + I18n.t("AiChatDialog.s57"));
+        JButton hideBtn = new JButton(I18n.t("AiChatDialog.s56") + " \u00BB");
+        for (JButton b : new JButton[]{testBtn, cfgToggle, hideBtn}) {
+            b.setFont(small);
+            b.setMargin(new Insets(2, 8, 2, 8));
+        }
+        hc.gridx = 2; hc.weightx = 0;
+        head.add(testBtn, hc);
+        hc.gridx = 3;
+        head.add(cfgToggle, hc);
+        hc.gridx = 4;
+        head.add(hideBtn, hc);
+        testBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { testConnection(); }
+        });
+        cfgToggle.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                cfgPanel.setVisible(!cfgPanel.isVisible());
+                cfgPanel.revalidate();
+            }
+        });
+        hideBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if (main != null) main.toggleAiDock(); // 隐藏后主窗右边缘保留 AI 标识条，点一下恢复
+            }
+        });
+
+        // ===== 头部第二行：会话下拉常驻（自动读取之前的对话记忆） =====
+        hc.gridx = 0; hc.gridy = 1; hc.weightx = 0;
+        JLabel l6 = new JLabel(I18n.t("AiChatDialog.s35"));
+        l6.setFont(small);
+        head.add(l6, hc);
+        hc.gridx = 1; hc.weightx = 1;
+        sessionBox.setFont(small);
+        head.add(sessionBox, hc);
+        JButton newChatBtn = new JButton(I18n.t("AiChatDialog.s36"));
+        JButton delChatBtn = new JButton(I18n.t("AiChatDialog.s37"));
+        JButton exportBtn = new JButton(I18n.t("AiChatDialog.s38"));
+        for (JButton b : new JButton[]{newChatBtn, delChatBtn, exportBtn}) {
+            b.setFont(small);
+            b.setMargin(new Insets(2, 8, 2, 8));
+        }
+        hc.gridx = 2; hc.weightx = 0;
+        head.add(newChatBtn, hc);
+        hc.gridx = 3;
+        head.add(delChatBtn, hc);
+        hc.gridx = 4;
+        head.add(exportBtn, hc);
+        newChatBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { newSession(); }
+        });
+        delChatBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { deleteSession(); }
+        });
+        exportBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { exportMarkdown(); }
+        });
+        sessionBox.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { onSessionPicked(); }
+        });
+
+        // ===== 可折叠参数面板（端点 / Key / 模型 / 协议 / 目标文件）=====
+        cfgPanel = buildCfgPanel(small);
+        cfgPanel.setVisible(false); // 默认收起
+        JPanel north = new JPanel(new BorderLayout());
+        north.add(head, BorderLayout.NORTH);
+        north.add(cfgPanel, BorderLayout.SOUTH);
+        add(north, BorderLayout.NORTH);
+
+        // ===== 对话区 =====
+        chat.setEditable(false);
+        chat.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        JScrollPane chatScroll = new JScrollPane(chat);
+
+        // ===== 输入框：Ctrl+Enter 发送，可拖高 =====
+        input.setLineWrap(true);
+        input.setWrapStyleWord(true);
+        input.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        input.getInputMap().put(javax.swing.KeyStroke.getKeyStroke(
+                java.awt.event.KeyEvent.VK_ENTER, java.awt.event.InputEvent.CTRL_DOWN_MASK), "send");
+        input.getActionMap().put("send", new javax.swing.AbstractAction() {
+            public void actionPerformed(ActionEvent e) {
+                send();
+            }
+        });
+        JScrollPane inScroll = new JScrollPane(input);
+
+        // ===== 底部工具条：附加当前文件 / 权限档 / 麦克风 / 停止 / 清空 / 发送 =====
+        JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        toolbar.setBorder(BorderFactory.createEmptyBorder(0, 8, 4, 8));
+        attachCur.setFont(small);
+        toolbar.add(attachCur);
+        JLabel l4 = new JLabel(I18n.t("AiChatDialog.s9"));
+        l4.setFont(small);
+        toolbar.add(l4);
+        scope.setFont(small);
+        toolbar.add(scope); // 权限档常驻：当前软件目录 / 完全访问权限
+        micBtn.setFont(small);
+        micBtn.setToolTipText(I18n.t("AiChatDialog.s58"));
+        micBtn.setMargin(new Insets(2, 8, 2, 8));
+        micBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                input.requestFocusInWindow();
+                try {
+                    // Windows 系统语音输入（Win+H）：识别结果直接打进输入框，零依赖
+                    java.awt.Robot r = new java.awt.Robot();
+                    r.keyPress(java.awt.event.KeyEvent.VK_WINDOWS);
+                    r.keyPress(java.awt.event.KeyEvent.VK_H);
+                    r.keyRelease(java.awt.event.KeyEvent.VK_H);
+                    r.keyRelease(java.awt.event.KeyEvent.VK_WINDOWS);
+                } catch (Exception ex) {
+                    status(I18n.t("AiChatDialog.s58") + " (Win+H)");
+                }
+            }
+        });
+        toolbar.add(micBtn);
+        JButton stopBtn = new JButton(I18n.t("AiChatDialog.s13"));
+        stopBtn.setFont(small);
+        stopBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                stopFlag = true;
+                HttpURLConnection c = inflight;
+                if (c != null) c.disconnect();
+            }
+        });
+        toolbar.add(stopBtn);
+        JButton clearBtn = new JButton(I18n.t("AiChatDialog.s14"));
+        clearBtn.setFont(small);
+        clearBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                history.clear();
+                chat.setText("");
+                if (cur != null && cur.title != null) cur.title = ""; // 重取标题
+                persist();
+                status(I18n.t("AiChatDialog.s15"));
+            }
+        });
+        toolbar.add(clearBtn);
+        sendBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+        sendBtn.putClientProperty("modern.accent", Boolean.TRUE); // 主题胶囊高亮发送键
+        sendBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                send();
+            }
+        });
+        toolbar.add(sendBtn);
+
+        JPanel inputPane = new JPanel(new BorderLayout());
+        inputPane.add(inScroll, BorderLayout.CENTER);
+        inputPane.add(toolbar, BorderLayout.SOUTH);
+
+        // ===== 对话区 | 输入区 垂直分栏：拖中间分隔条即可拉伸输入框（v3.4.3）=====
+        ioSplit = new javax.swing.JSplitPane(
+                javax.swing.JSplitPane.VERTICAL_SPLIT, true, chatScroll, inputPane);
+        ioSplit.setBorder(null);
+        ioSplit.setResizeWeight(1.0); // 拖高输入区时压缩对话区
+        ioSplit.setContinuousLayout(true);
+        add(ioSplit, BorderLayout.CENTER);
+
+        // 面板尺寸变化时保持用户拖出的输入区高度（记忆恢复）
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                int h = AiChatPanel.this.getHeight();
+                if (h > 100) ioSplit.setDividerLocation(Math.max(80, h - Config.get().aiInputHeight));
+            }
+        });
+        // 拖完分隔条防抖写回配置
+        splitSaveTimer = new javax.swing.Timer(700, new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                int ih = inputPane.getHeight();
+                if (ih > 64) Config.get().aiInputHeight = ih;
+            }
+        });
+        splitSaveTimer.setRepeats(false);
+        ioSplit.addPropertyChangeListener(javax.swing.JSplitPane.DIVIDER_LOCATION_PROPERTY,
+                new java.beans.PropertyChangeListener() {
+                    public void propertyChange(java.beans.PropertyChangeEvent e) {
+                        splitSaveTimer.restart();
+                    }
+                });
+
+        ModernUI.applyTo(this);
+    }
+
+    /**
+     * v3.4.3 可折叠参数面板（wxr 2026-12-04）：API 端点 / Key / 模型 / 协议 / 目标文件，
+     * 默认收起，点头部「⚙ 参数设置」展开。
+     */
+    private JPanel buildCfgPanel(Font small) {
         JPanel cfg = new JPanel(new GridBagLayout());
-        cfg.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        cfg.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, ModernUI.BORDER),
+                BorderFactory.createEmptyBorder(4, 10, 4, 8)));
         GridBagConstraints gc = new GridBagConstraints();
         gc.insets = new Insets(1, 4, 1, 4);
         gc.anchor = GridBagConstraints.WEST;
         gc.fill = GridBagConstraints.HORIZONTAL;
 
+        // 第一行：端点 | 模型 | 协议
         gc.gridx = 0; gc.gridy = 0; gc.weightx = 0;
         JLabel l1 = new JLabel(I18n.t("AiChatDialog.s6"));
         l1.setFont(small);
@@ -147,29 +373,29 @@ public class AiChatPanel extends JPanel {
         baseUrl.setFont(small);
         cfg.add(baseUrl, gc);
         gc.gridx = 2; gc.weightx = 0;
-        JLabel l2 = new JLabel(I18n.t("AiChatDialog.s7"));
-        l2.setFont(small);
-        cfg.add(l2, gc);
-        gc.gridx = 3; gc.weightx = 1;
-        apiKey.setFont(small);
-        apiKey.setEchoChar('•');
-        cfg.add(apiKey, gc);
-        gc.gridx = 4; gc.weightx = 0;
         JLabel l3 = new JLabel(I18n.t("AiChatDialog.s8"));
         l3.setFont(small);
         cfg.add(l3, gc);
-        gc.gridx = 5; gc.weightx = 1;
+        gc.gridx = 3; gc.weightx = 1;
         model.setFont(small);
         cfg.add(model, gc);
+        gc.gridx = 4; gc.weightx = 0;
+        JLabel lp = new JLabel(I18n.t("AiChatDialog.s55"));
+        lp.setFont(small);
+        cfg.add(lp, gc);
+        gc.gridx = 5; gc.weightx = 1;
+        protoBox.setFont(small);
+        cfg.add(protoBox, gc);
 
-        gc.gridx = 0; gc.gridy = 1; gc.gridwidth = 1; gc.weightx = 0;
+        // 第二行：目标文件 + 选择 + 提示
+        gc.gridx = 0; gc.gridy = 1; gc.weightx = 0;
         JLabel l5 = new JLabel(I18n.t("AiChatDialog.s10"));
         l5.setFont(small);
         cfg.add(l5, gc);
-        gc.gridx = 1; gc.gridwidth = 3; gc.weightx = 1;
+        gc.gridx = 1; gc.weightx = 1;
         targetLabel.setFont(small);
         cfg.add(targetLabel, gc);
-        gc.gridx = 4; gc.gridwidth = 1; gc.weightx = 0;
+        gc.gridx = 2; gc.weightx = 0;
         JButton pickTarget = new JButton(I18n.t("AiChatDialog.s11"));
         pickTarget.setFont(small);
         pickTarget.setMargin(new Insets(1, 8, 1, 8));
@@ -182,136 +408,23 @@ public class AiChatPanel extends JPanel {
             }
         });
         cfg.add(pickTarget, gc);
-        gc.gridx = 5; gc.gridwidth = 3;
+        gc.gridx = 3; gc.gridwidth = 3; gc.weightx = 1;
         JLabel hint = new JLabel(I18n.t("AiChatDialog.s12"));
         hint.setFont(small);
         cfg.add(hint, gc);
+        gc.gridwidth = 1;
 
-        // ===== v3.4.0 第三行：API 协议（OpenAI 兼容 / Anthropic）+ 权限档 =====
-        gc.gridx = 0; gc.gridy = 3; gc.gridwidth = 1; gc.weightx = 0;
-        JLabel lp = new JLabel(I18n.t("AiChatDialog.s55"));
-        lp.setFont(small);
-        cfg.add(lp, gc);
-        gc.gridx = 1; gc.gridwidth = 1; gc.weightx = 1;
-        protoBox.setFont(small);
-        cfg.add(protoBox, gc);
-        gc.gridx = 2; gc.weightx = 0;
-        JLabel l4 = new JLabel(I18n.t("AiChatDialog.s9"));
-        l4.setFont(small);
-        cfg.add(l4, gc);
-        gc.gridx = 3; gc.weightx = 1;
-        scope.setFont(small);
-        cfg.add(scope, gc);
-        gc.gridx = 4; gc.gridwidth = 3; gc.weightx = 0;
-        JButton hideBtn = new JButton(I18n.t("AiChatDialog.s56")); // 隐藏面板
-        hideBtn.setFont(small);
-        hideBtn.setMargin(new Insets(1, 8, 1, 8));
-        hideBtn.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) {
-                if (main != null) main.toggleAiDock();
-            }
-        });
-        cfg.add(hideBtn, gc);
-
-        // ===== v3.2.0 会话行：会话下拉 + 新建/删除/导出/测试连接 =====
-        gc.gridx = 0; gc.gridy = 2; gc.gridwidth = 1; gc.weightx = 0;
-        JLabel l6 = new JLabel(I18n.t("AiChatDialog.s35"));
-        l6.setFont(small);
-        cfg.add(l6, gc);
-        gc.gridx = 1; gc.gridwidth = 2; gc.weightx = 1;
-        sessionBox.setFont(small);
-        cfg.add(sessionBox, gc);
-        gc.gridx = 3; gc.gridwidth = 1; gc.weightx = 0;
-        JButton newChatBtn = new JButton(I18n.t("AiChatDialog.s36"));
-        JButton delChatBtn = new JButton(I18n.t("AiChatDialog.s37"));
-        JButton exportBtn = new JButton(I18n.t("AiChatDialog.s38"));
-        JButton testBtn = new JButton(I18n.t("AiChatDialog.s39"));
-        for (JButton b : new JButton[]{newChatBtn, delChatBtn, exportBtn, testBtn}) {
-            b.setFont(small);
-            b.setMargin(new Insets(1, 8, 1, 8));
-        }
-        cfg.add(newChatBtn, gc);
-        gc.gridx = 4;
-        cfg.add(delChatBtn, gc);
-        gc.gridx = 5;
-        cfg.add(exportBtn, gc);
-        gc.gridx = 6; gc.gridwidth = 2;
-        cfg.add(testBtn, gc);
-        newChatBtn.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) { newSession(); }
-        });
-        delChatBtn.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) { deleteSession(); }
-        });
-        exportBtn.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) { exportMarkdown(); }
-        });
-        testBtn.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) { testConnection(); }
-        });
-        sessionBox.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) { onSessionPicked(); }
-        });
-        add(cfg, BorderLayout.NORTH);
-
-        // ===== 对话区 =====
-        chat.setEditable(false);
-        chat.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        JScrollPane chatScroll = new JScrollPane(chat);
-        chatScroll.setPreferredSize(new Dimension(780, 420));
-        add(chatScroll, BorderLayout.CENTER);
-
-        // ===== 输入区 =====
-        input.setLineWrap(true);
-        input.setWrapStyleWord(true);
-        input.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        // Ctrl+Enter 发送
-        input.getInputMap().put(javax.swing.KeyStroke.getKeyStroke(
-                java.awt.event.KeyEvent.VK_ENTER, java.awt.event.InputEvent.CTRL_DOWN_MASK), "send");
-        input.getActionMap().put("send", new javax.swing.AbstractAction() {
-            public void actionPerformed(ActionEvent e) {
-                send();
-            }
-        });
-        JPanel south = new JPanel(new BorderLayout(4, 4));
-        south.setBorder(BorderFactory.createEmptyBorder(0, 8, 6, 8));
-        JPanel southTop = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        southTop.add(attachCur);
-        southTop.add(sendBtn);
-        JButton stopBtn = new JButton(I18n.t("AiChatDialog.s13"));
-        stopBtn.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) {
-                stopFlag = true;
-                HttpURLConnection c = inflight;
-                if (c != null) c.disconnect();
-            }
-        });
-        southTop.add(stopBtn);
-        JButton clearBtn = new JButton(I18n.t("AiChatDialog.s14"));
-        clearBtn.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) {
-                history.clear();
-                chat.setText("");
-                if (cur != null && cur.title != null) cur.title = ""; // 重取标题
-                persist();
-                status(I18n.t("AiChatDialog.s15"));
-            }
-        });
-        southTop.add(clearBtn);
-        south.add(southTop, BorderLayout.NORTH);
-        JScrollPane inScroll = new JScrollPane(input);
-        inScroll.setPreferredSize(new Dimension(780, 64));
-        south.add(inScroll, BorderLayout.CENTER);
-        add(south, BorderLayout.SOUTH);
-
-        sendBtn.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) {
-                send();
-            }
-        });
-
-        ModernUI.applyTo(this);
-        setSize(820, 600);
+        // 第三行：API Key（整行宽）
+        gc.gridx = 0; gc.gridy = 2; gc.weightx = 0;
+        JLabel l2 = new JLabel(I18n.t("AiChatDialog.s7"));
+        l2.setFont(small);
+        cfg.add(l2, gc);
+        gc.gridx = 1; gc.gridwidth = 5; gc.weightx = 1;
+        apiKey.setFont(small);
+        apiKey.setEchoChar('\u2022');
+        cfg.add(apiKey, gc);
+        gc.gridwidth = 1;
+        return cfg;
     }
 
     private void loadConfig() {
