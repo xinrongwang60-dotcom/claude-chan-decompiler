@@ -41,7 +41,27 @@ public class FernflowerEngine implements Engine {
     }
 
     public void decompileDir(File inDir, File outDir, EngineLog log) throws Exception {
-        run(Collections.singletonList(inDir), outDir, log);
+        // 不能把整个目录直接丢给 Fernflower：fat jar 的嵌套 jar（Spring Boot BOOT-INF/lib
+        // 等数百个依赖包）会被它一并全量反编译，跑几十分钟。只传 .class 文件清单，
+        // run() 按命令行长度分批；条目过多（>5 万）才退回目录模式。
+        List<File> classes = new ArrayList<File>();
+        collectClassFiles(inDir, classes, 0);
+        if (classes.isEmpty()) throw new IOException("目录中没有 class 文件: " + inDir);
+        if (classes.size() > 50000) {
+            run(Collections.singletonList(inDir), outDir, log);
+        } else {
+            run(classes, outDir, log);
+        }
+    }
+
+    private static void collectClassFiles(File dir, List<File> out, int depth) {
+        if (depth > 20) return;
+        File[] fs = dir.listFiles();
+        if (fs == null) return;
+        for (File f : fs) {
+            if (f.isDirectory()) collectClassFiles(f, out, depth + 1);
+            else if (f.getName().endsWith(".class")) out.add(f);
+        }
     }
 
     public List<File> decompileFiles(List<File> classFiles, File outDir, EngineLog log) throws Exception {
