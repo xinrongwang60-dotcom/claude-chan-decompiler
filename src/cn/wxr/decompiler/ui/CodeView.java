@@ -876,6 +876,108 @@ final class CodeView extends JPanel {
         findInfo.setText(I18n.t("CodeView.s390") + hits.size() + I18n.t("CodeView.s387"));
     }
 
+    // ================= v3.1.0 对外辅助：查找替换大对话框 / 打印 / 标记（wxr） =================
+
+    /** 编辑组件暴露（打印 getPrintable、查找对话框直接操作 Document；只读用途） */
+    public javax.swing.text.JTextComponent textComponent() {
+        return pane;
+    }
+
+    /** 当前纯文本（查找对话框同步扫描当前文件用，毫秒级） */
+    public String currentText() {
+        return getPlainText();
+    }
+
+    /** 当前文档是否可编辑（替换前判断） */
+    public boolean docEditable() {
+        return editable;
+    }
+
+    /** 定位并滚动到指定区间（查找结果跳转） */
+    public void reveal(int start, int end) {
+        selectRange(start, end);
+    }
+
+    /** 跳到指定行（1-based，文件查找结果跳转用；行号越界按最后一行处理） */
+    public void revealLine(int line) {
+        try {
+            Element root = pane.getDocument().getDefaultRootElement();
+            int idx = Math.max(0, Math.min(line - 1, root.getElementCount() - 1));
+            Element el = root.getElement(idx);
+            if (el == null) return;
+            selectRange(el.getStartOffset(), Math.max(el.getStartOffset(), el.getEndOffset() - 1));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 小红旗图标（标记用，8x8 圆点，按主题色绘制） */
+    private javax.swing.Icon markIcon() {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(10, 10,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g2 = img.createGraphics();
+        g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+                java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(new java.awt.Color(0xE0, 0x4F, 0x4F));
+        g2.fillOval(1, 1, 8, 8);
+        g2.setColor(new java.awt.Color(0x8F, 0x2B, 0x2B));
+        g2.drawOval(1, 1, 7, 7);
+        g2.dispose();
+        return new javax.swing.ImageIcon(img);
+    }
+
+    /**
+     * 标记指定行（1-based；查找对话框「标记」页签）。
+     * 基于 RSTA Gutter 书签图标：先清旧标记，再逐行 toggle（清空后 toggle 恒为新增）。
+     */
+    public void setLineMarks(java.util.List<Integer> lines) {
+        clearLineMarks();
+        if (lines == null || lines.isEmpty()) return;
+        try {
+            Gutter g = scroll.getGutter();
+            if (g == null) return;
+            g.setBookmarkingEnabled(true);
+            g.setBookmarkIcon(markIcon());
+            g.setIconRowHeaderEnabled(true);
+            Document d = pane.getDocument();
+            Element root = d.getDefaultRootElement();
+            java.util.Set<Integer> done = new java.util.HashSet<Integer>();
+            for (Integer ln0 : lines) {
+                if (ln0 == null) continue;
+                int ln = ln0.intValue();
+                if (ln < 1 || ln > root.getElementCount() || !done.add(ln)) continue;
+                g.toggleBookmark(ln - 1);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 清除全部行标记 */
+    public void clearLineMarks() {
+        try {
+            Gutter g = scroll.getGutter();
+            if (g != null) g.removeAllTrackingIcons();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 取当前标记行号列表（1-based） */
+    public java.util.List<Integer> markedLines() {
+        java.util.List<Integer> out = new java.util.ArrayList<Integer>();
+        try {
+            Gutter g = scroll.getGutter();
+            if (g == null) return out;
+            org.fife.ui.rtextarea.GutterIconInfo[] infos = g.getBookmarks();
+            Document d = pane.getDocument();
+            Element root = d.getDefaultRootElement();
+            for (org.fife.ui.rtextarea.GutterIconInfo info : infos) {
+                int ln = root.getElementIndex(info.getMarkedOffset()) + 1;
+                if (ln >= 1) out.add(ln);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
     void showText(String text, Syntax.Mode mode) {
         clearFindHighlights();
         currentText = text == null ? "" : text;

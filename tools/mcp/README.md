@@ -4,9 +4,10 @@
 jar/apk/dex 反编译、源码读取、全文搜索、Gradle 工程导出等能力暴露给主流 AI Agent。
 
 - Server 脚本：`tools/mcp/claude_chan_mcp.py`（纯标准库，无需 pip install）
-- 底层 jar：`dist/ClaudeChan.jar`（v2.9.0+）
+- 底层 jar：`dist/ClaudeChan.jar`（v3.1.0+）
 - 运行需要：Python 3.8+ 和 Java 8+（自动探测 java；找不到时设环境变量 `CLAUDECHAN_JAVA` 指向 java.exe）
 - 可选环境变量：`CLAUDECHAN_JAR` 指定 jar 路径（默认自动定位）
+- **维护约定：本文件的工具清单随每个版本更新同步**（工具增删/参数变化必须反映在这里与配套 Skill）
 
 ## 暴露的 15 个工具（v3.0.0：按任务拆分的 AI 专用工具）
 
@@ -87,6 +88,8 @@ java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --bench <jar>
 ```
 
 `--patch` = 热修补（改过的源码 javac 编译回 class 重打进 jar）；`--hardening` = 加固厂商识别；`--bench` = 三引擎质量对拍。
+
+**v3.1.0 新增**：GUI 内嵌 AI 对话框（工具菜单 → AI 助手，配 OpenAI 兼容 API Key，AI 经工具桥直接操控本工具，权限分「仅本工具只读 / 完全权限」两档）；查找替换升级为 Notepad++ 风格五页签大对话框（Ctrl+F / Ctrl+H）。
 
 配套 Skill：WorkBuddy `~/.workbuddy/skills/decompiler-chan/`、Claude Code `~/.claude/skills/decompiler-chan/`。
 

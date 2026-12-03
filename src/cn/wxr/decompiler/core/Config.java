@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "3.0.0";
+    public static final String VERSION = "3.1.0";
 
     private static final Config INSTANCE = new Config();
 
@@ -44,6 +44,16 @@ public final class Config {
     public volatile int historyExpireDays = 30;
     /** v3.0.0 界面语言：zh/en/ja/ko（切换后重启生效） */
     public volatile String uiLanguage = "zh";
+    /** v3.1.0 文件查找上次扫描目录 */
+    public volatile String lastScanDir = "";
+    /** v3.1.0 AI 对话框：OpenAI 兼容端点（/chat/completions 前缀） */
+    public volatile String aiBaseUrl = "https://api.deepseek.com/v1";
+    /** v3.1.0 AI 对话框：API Key（明文本地保存，仅本机使用） */
+    public volatile String aiApiKey = "";
+    /** v3.1.0 AI 对话框：模型名（如 deepseek-chat，可空由服务端默认） */
+    public volatile String aiModel = "";
+    /** v3.1.0 AI 对话框权限：tool=仅本工具只读分析；full=含反编译/导出/打补丁等写操作 */
+    public volatile String aiScope = "tool";
 
     private File propFile;
     private Integer engineMajorCache;
@@ -99,6 +109,16 @@ public final class Config {
         uiLanguage = (lang == null || lang.trim().isEmpty()) ? "zh" : lang.trim().toLowerCase();
         if (!"zh".equals(uiLanguage) && !"en".equals(uiLanguage) && !"ja".equals(uiLanguage) && !"ko".equals(uiLanguage))
             uiLanguage = "zh";
+        String scan = p.getProperty("lastScanDir");
+        lastScanDir = scan == null ? "" : scan.trim();
+        String base = p.getProperty("aiBaseUrl");
+        aiBaseUrl = (base == null || base.trim().isEmpty()) ? "https://api.deepseek.com/v1" : base.trim();
+        String key = p.getProperty("aiApiKey");
+        aiApiKey = key == null ? "" : key.trim();
+        String model = p.getProperty("aiModel");
+        aiModel = model == null ? "" : model.trim();
+        String scope = p.getProperty("aiScope");
+        aiScope = "full".equalsIgnoreCase(scope == null ? "" : scope.trim()) ? "full" : "tool";
         theme = p.getProperty("theme");
         if (theme == null || theme.trim().isEmpty()) {
             theme = "aurora";
@@ -137,6 +157,11 @@ public final class Config {
         p.setProperty("historyBudgetMB", String.valueOf(historyBudgetMB));
         p.setProperty("historyExpireDays", String.valueOf(historyExpireDays));
         p.setProperty("uiLanguage", uiLanguage == null ? "zh" : uiLanguage);
+        p.setProperty("lastScanDir", lastScanDir == null ? "" : lastScanDir);
+        p.setProperty("aiBaseUrl", aiBaseUrl == null ? "" : aiBaseUrl);
+        p.setProperty("aiApiKey", aiApiKey == null ? "" : aiApiKey);
+        p.setProperty("aiModel", aiModel == null ? "" : aiModel);
+        p.setProperty("aiScope", "full".equals(aiScope) ? "full" : "tool");
         p.setProperty("codeDark", codeDark ? "true" : "false");
         p.setProperty("theme", theme == null ? "aurora" : theme);
         p.setProperty("uiPreset29", uiPreset29 ? "true" : "false");

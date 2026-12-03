@@ -42,6 +42,8 @@ public class ReplaceDialog extends JDialog {
         super(main, I18n.t("ReplaceDialog.s502"), true);
         this.main = main;
         currentRel = main.activeJavaRel();
+        String prefill = main.replacePrefill(); // v3.1.0 大对话框「打开替换对话框」带过来的查找词
+        if (prefill != null && !prefill.isEmpty()) find.setText(prefill);
         Project p = main.getProject();
         if (p == null) {
             JOptionPane.showMessageDialog(main, I18n.t("MainFrame.s230"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);

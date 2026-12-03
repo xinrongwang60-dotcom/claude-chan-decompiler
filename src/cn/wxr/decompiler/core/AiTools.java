@@ -346,6 +346,71 @@ public final class AiTools {
         return truncate(new StringBuilder("BYTECODE (javap -p -c) ").append(rel).append('\n').append(out));
     }
 
+    // ================= 7) 条目清单（v3.1.0 AI 对话框/MCP 用） =================
+
+    /** 条目清单：包内全部文件条目（class 优先标注），上限 900 行防撑爆 */
+    public static String listEntries(File input) throws Exception {
+        Project p = Project.open(input, null);
+        StringBuilder sb = new StringBuilder();
+        sb.append("ENTRIES: ").append(p.input.getName())
+                .append("  (").append(p.classCount()).append(" classes, ")
+                .append(p.relFiles().size()).append(" entries)\n");
+        int shown = 0;
+        for (String rel : p.relFiles()) {
+            if (shown++ >= 900) {
+                sb.append("  ... 其余条目略（总 ").append(p.relFiles().size()).append("）\n");
+                break;
+            }
+            File f = p.fileInUnpacked(rel);
+            long sz = f != null && f.isFile() ? f.length() : -1;
+            sb.append(rel).append(sz >= 0 ? "  [" + sz + "B]" : "").append('\n');
+        }
+        return truncate(sb);
+    }
+
+    // ================= 8) 单类源码（v3.1.0） =================
+
+    /** 反编译并返回单类完整源码（超 30KB 截断） */
+    public static String readSource(File input, String className) throws Exception {
+        Project p = Project.open(input, null);
+        String rel = resolveClassRel(p, className);
+        if (rel == null) return "FAIL: 未找到类 " + className + "（先 list_entries 查条目）";
+        StringBuilder msg = new StringBuilder();
+        File srcFile = p.ensureDecompiled(rel, msg);
+        if (srcFile == null || !srcFile.isFile()) return "FAIL: 反编译失败 " + rel + " " + msg;
+        String src = new String(java.nio.file.Files.readAllBytes(srcFile.toPath()), StandardCharsets.UTF_8);
+        String head = "SOURCE " + Descriptors.javaName(rel.substring(0, rel.length() - 6))
+                + "  (" + srcFile.getName() + ", " + src.length() + " chars)\n";
+        if (src.length() > 30000)
+            return head + src.substring(0, 30000) + "\n... [源码截断，完整文件: " + srcFile.getAbsolutePath() + "]";
+        return head + src;
+    }
+
+    // ================= 9) 全文搜索（v3.1.0） =================
+
+    /** 反编译源码全文搜索（并行引擎），返回 rel:行:文本 列表 */
+    public static String searchCode(File input, String keyword, int limit) throws Exception {
+        Project p = Project.open(input, null);
+        final List<SearchHit> hits = p.search(keyword, true, false, 0, false, false,
+                new cn.wxr.decompiler.engine.EngineLog() {
+                    public void info(String m) { /* 静默 */ }
+                }, new Project.Progress() {
+                    public boolean on(String s, int done, int total) { return true; }
+                });
+        StringBuilder sb = new StringBuilder();
+        sb.append("SEARCH \"").append(keyword).append("\" in ").append(p.input.getName())
+                .append("  -> ").append(hits.size()).append(" hits")
+                .append(hits.size() >= 2000 ? " (capped)" : "").append('\n');
+        int shown = 0;
+        for (SearchHit h : hits) {
+            if (shown++ >= Math.max(1, limit)) break;
+            String one = h.text == null ? "" : h.text.trim();
+            if (one.length() > 180) one = one.substring(0, 180) + "…";
+            sb.append("  ").append(h.javaRel).append(':').append(h.line).append("  ").append(one).append('\n');
+        }
+        return truncate(sb);
+    }
+
     // ================= 公共助手 =================
 
     /** 类名/路径 → 解包目录内相对路径（支持 com.foo.Bar / com/foo/Bar.java / com/foo/Bar.class / 简名） */

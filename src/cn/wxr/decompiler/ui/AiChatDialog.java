@@ -1,0 +1,653 @@
+package cn.wxr.decompiler.ui;
+
+import cn.wxr.decompiler.core.AiBridge;
+import cn.wxr.decompiler.core.Config;
+import cn.wxr.decompiler.core.I18n;
+import cn.wxr.decompiler.core.MiniJson;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JDialog;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JPasswordField;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextPane;
+import javax.swing.SwingUtilities;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledDocument;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.io.File;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * v3.1.0 内嵌 AI 助手对话框（wxr）。
+ *
+ * - OpenAI 兼容 /chat/completions（DeepSeek / Moonshot / OpenAI / 任意兼容网关）；
+ *   API 地址 / Key / 模型名 / 权限档存 config.properties（Key 明文本地保存，仅本机）。
+ * - 工具桥：AI 可用 <tool>{"name":"...","args":{...}}</tool> 调用本工具的分析/操作能力
+ *   （清单见 AiBridge.catalog()）。权限两档：
+ *     仅本工具（默认）= 只读分析；完全权限 = 追加全量反编译 / Gradle 导出 / 热修补打补丁，
+ *     且写操作执行前弹确认框。
+ * - 速度：非流式 + 后台线程，自动工具执行最多 6 轮防循环；停止按钮即时断开连接。
+ * - 零依赖：JSON 用 MiniJson.parse + 手写转义，HTTP 用 JDK HttpURLConnection。
+ */
+public class AiChatDialog extends JDialog {
+    private final MainFrame main;
+
+    // ---------- 配置区 ----------
+    private final JComboBox<String> baseUrl = new JComboBox<String>();
+    private final JPasswordField apiKey = new JPasswordField("", 24);
+    private final JComboBox<String> model = new JComboBox<String>();
+    private final JComboBox<String> scope = new JComboBox<String>(new String[]{
+            I18n.t("AiChatDialog.s1"), I18n.t("AiChatDialog.s2")});
+    private final JLabel targetLabel = new JLabel();
+    private File targetFile;
+
+    // ---------- 对话区 ----------
+    private final JTextPane chat = new JTextPane();
+    private final JTextArea input = new JTextArea(3, 60);
+    private final JButton sendBtn = new JButton(I18n.t("AiChatDialog.s3"));
+    private final JCheckBox attachCur = new JCheckBox(I18n.t("AiChatDialog.s4"));
+
+    /** 会话历史 {role, content}（system 由请求时动态拼，不存这里） */
+    private final List<String[]> history = new ArrayList<String[]>();
+    private volatile HttpURLConnection inflight; // 停止按钮断开当前请求
+    private volatile boolean stopFlag;
+
+    // 工具调用整块捕获（内层 JSON 由 MiniJson 平衡解析，支持嵌套 args）
+    private static final Pattern TOOL_CALL =
+            Pattern.compile("<tool>\\s*([\\s\\S]*?)\\s*</tool>");
+    private static final int MAX_AUTO_ROUNDS = 6;
+    private static final int ATTACH_CAP = 20000; // 附加当前文件内容上限（字符）
+
+    public AiChatDialog(MainFrame main) {
+        super(main, I18n.t("AiChatDialog.s5"), false);
+        this.main = main;
+        buildUi();
+        loadConfig();
+    }
+
+    private void buildUi() {
+        setLayout(new BorderLayout(0, 4));
+
+        // ===== 配置面板（顶部两行小字） =====
+        baseUrl.setEditable(true);
+        baseUrl.addItem("https://api.deepseek.com/v1");
+        baseUrl.addItem("https://api.moonshot.cn/v1");
+        baseUrl.addItem("https://api.openai.com/v1");
+        baseUrl.addItem("http://localhost:11434/v1"); // Ollama 兼容端点
+        model.setEditable(true);
+        model.addItem("deepseek-chat");
+        model.addItem("deepseek-reasoner");
+        model.addItem("kimi-k2");
+        model.addItem("gpt-4o-mini");
+        Font small = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
+        JPanel cfg = new JPanel(new GridBagLayout());
+        cfg.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        GridBagConstraints gc = new GridBagConstraints();
+        gc.insets = new Insets(1, 4, 1, 4);
+        gc.anchor = GridBagConstraints.WEST;
+        gc.fill = GridBagConstraints.HORIZONTAL;
+
+        gc.gridx = 0; gc.gridy = 0; gc.weightx = 0;
+        JLabel l1 = new JLabel(I18n.t("AiChatDialog.s6"));
+        l1.setFont(small);
+        cfg.add(l1, gc);
+        gc.gridx = 1; gc.weightx = 1;
+        baseUrl.setFont(small);
+        cfg.add(baseUrl, gc);
+        gc.gridx = 2; gc.weightx = 0;
+        JLabel l2 = new JLabel(I18n.t("AiChatDialog.s7"));
+        l2.setFont(small);
+        cfg.add(l2, gc);
+        gc.gridx = 3; gc.weightx = 1;
+        apiKey.setFont(small);
+        apiKey.setEchoChar('•');
+        cfg.add(apiKey, gc);
+        gc.gridx = 4; gc.weightx = 0;
+        JLabel l3 = new JLabel(I18n.t("AiChatDialog.s8"));
+        l3.setFont(small);
+        cfg.add(l3, gc);
+        gc.gridx = 5; gc.weightx = 0;
+        model.setFont(small);
+        cfg.add(model, gc);
+        gc.gridx = 6; gc.weightx = 0;
+        JLabel l4 = new JLabel(I18n.t("AiChatDialog.s9"));
+        l4.setFont(small);
+        cfg.add(l4, gc);
+        gc.gridx = 7; gc.weightx = 0;
+        scope.setFont(small);
+        cfg.add(scope, gc);
+
+        gc.gridx = 0; gc.gridy = 1; gc.gridwidth = 1; gc.weightx = 0;
+        JLabel l5 = new JLabel(I18n.t("AiChatDialog.s10"));
+        l5.setFont(small);
+        cfg.add(l5, gc);
+        gc.gridx = 1; gc.gridwidth = 3; gc.weightx = 1;
+        targetLabel.setFont(small);
+        cfg.add(targetLabel, gc);
+        gc.gridx = 4; gc.gridwidth = 1; gc.weightx = 0;
+        JButton pickTarget = new JButton(I18n.t("AiChatDialog.s11"));
+        pickTarget.setFont(small);
+        pickTarget.setMargin(new Insets(1, 8, 1, 8));
+        pickTarget.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                JFileChooser fc = new JFileChooser(targetFile);
+                if (fc.showOpenDialog(AiChatDialog.this) == JFileChooser.APPROVE_OPTION) {
+                    setTarget(fc.getSelectedFile());
+                }
+            }
+        });
+        cfg.add(pickTarget, gc);
+        gc.gridx = 5; gc.gridwidth = 3;
+        JLabel hint = new JLabel(I18n.t("AiChatDialog.s12"));
+        hint.setFont(small);
+        cfg.add(hint, gc);
+        add(cfg, BorderLayout.NORTH);
+
+        // ===== 对话区 =====
+        chat.setEditable(false);
+        chat.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        JScrollPane chatScroll = new JScrollPane(chat);
+        chatScroll.setPreferredSize(new Dimension(780, 420));
+        add(chatScroll, BorderLayout.CENTER);
+
+        // ===== 输入区 =====
+        input.setLineWrap(true);
+        input.setWrapStyleWord(true);
+        input.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        // Ctrl+Enter 发送
+        input.getInputMap().put(javax.swing.KeyStroke.getKeyStroke(
+                java.awt.event.KeyEvent.VK_ENTER, java.awt.event.InputEvent.CTRL_DOWN_MASK), "send");
+        input.getActionMap().put("send", new javax.swing.AbstractAction() {
+            public void actionPerformed(ActionEvent e) {
+                send();
+            }
+        });
+        JPanel south = new JPanel(new BorderLayout(4, 4));
+        south.setBorder(BorderFactory.createEmptyBorder(0, 8, 6, 8));
+        JPanel southTop = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        southTop.add(attachCur);
+        southTop.add(sendBtn);
+        JButton stopBtn = new JButton(I18n.t("AiChatDialog.s13"));
+        stopBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                stopFlag = true;
+                HttpURLConnection c = inflight;
+                if (c != null) c.disconnect();
+            }
+        });
+        southTop.add(stopBtn);
+        JButton clearBtn = new JButton(I18n.t("AiChatDialog.s14"));
+        clearBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                history.clear();
+                chat.setText("");
+                status(I18n.t("AiChatDialog.s15"));
+            }
+        });
+        southTop.add(clearBtn);
+        south.add(southTop, BorderLayout.NORTH);
+        JScrollPane inScroll = new JScrollPane(input);
+        inScroll.setPreferredSize(new Dimension(780, 64));
+        south.add(inScroll, BorderLayout.CENTER);
+        add(south, BorderLayout.SOUTH);
+
+        sendBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                send();
+            }
+        });
+
+        ModernUI.applyTo(getContentPane());
+        ModernUI.applyDialog(this);
+        setSize(820, 600);
+        setLocationRelativeTo(main);
+    }
+
+    private void loadConfig() {
+        Config c = Config.get();
+        baseUrl.setSelectedItem(c.aiBaseUrl);
+        apiKey.setText(c.aiApiKey);
+        if (c.aiModel != null && !c.aiModel.isEmpty()) model.setSelectedItem(c.aiModel);
+        scope.setSelectedIndex("full".equals(c.aiScope) ? 1 : 0);
+        // 目标文件：当前活动文件 → 上次输入
+        File f = main != null ? main.activeFile() : null;
+        if (f != null) setTarget(f);
+    }
+
+    private void setTarget(File f) {
+        targetFile = f;
+        targetLabel.setText(f == null ? I18n.t("AiChatDialog.s16") : f.getAbsolutePath());
+    }
+
+    private void saveConfig() {
+        Config c = Config.get();
+        String b = baseUrl.getSelectedItem() == null ? "" : baseUrl.getSelectedItem().toString().trim();
+        if (!b.isEmpty()) c.aiBaseUrl = b;
+        c.aiApiKey = new String(apiKey.getPassword()).trim();
+        String m = model.getSelectedItem() == null ? "" : model.getSelectedItem().toString().trim();
+        c.aiModel = m;
+        c.aiScope = scope.getSelectedIndex() == 1 ? "full" : "tool";
+        try {
+            c.save();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void status(String s) {
+        appendChat(I18n.t("AiChatDialog.s17"), s, mutedColor());
+    }
+
+    // ---------- 对话渲染 ----------
+
+    /** 正文色跟随主题（夜主题下硬编码深灰会看不清） */
+    private Color bodyColor() {
+        Color c = chat.getForeground();
+        return c == null ? new Color(0x30, 0x30, 0x30) : c;
+    }
+
+    /** 弱化色（状态行）：前景色向中间灰靠 40% */
+    private Color mutedColor() {
+        Color f = bodyColor();
+        int r = (f.getRed() + 128) / 2, g = (f.getGreen() + 128) / 2, b = (f.getBlue() + 128) / 2;
+        return new Color(r, g, b);
+    }
+
+    private void appendChat(String roleTag, String text, Color color) {
+        appendChat(roleTag, text, color, false);
+    }
+
+    private void appendChat(String roleTag, String text, Color color, boolean mono) {
+        try {
+            StyledDocument d = chat.getStyledDocument();
+            SimpleAttributeSet head = new SimpleAttributeSet();
+            StyleConstants.setBold(head, true);
+            StyleConstants.setForeground(head, color);
+            d.insertString(d.getLength(), "【" + roleTag + "】", head);
+            SimpleAttributeSet body = new SimpleAttributeSet();
+            StyleConstants.setForeground(body, bodyColor());
+            if (mono) {
+                StyleConstants.setFontFamily(body, Font.MONOSPACED);
+                StyleConstants.setFontSize(body, 11);
+            }
+            d.insertString(d.getLength(), text + "\n\n", body);
+            chat.setCaretPosition(d.getLength());
+        } catch (BadLocationException ignored) {
+        }
+    }
+
+    // ---------- 发送主流程 ----------
+
+    private void send() {
+        String text = input.getText().trim();
+        if (text.isEmpty()) return;
+        String key = new String(apiKey.getPassword()).trim();
+        String urlBase = baseUrl.getSelectedItem() == null ? "" : baseUrl.getSelectedItem().toString().trim();
+        if (urlBase.isEmpty()) {
+            status(I18n.t("AiChatDialog.s18"));
+            return;
+        }
+        // Ollama 本地端点可以无 Key
+        if (key.isEmpty() && !urlBase.contains("localhost") && !urlBase.contains("127.0.0.1")) {
+            status(I18n.t("AiChatDialog.s19"));
+            return;
+        }
+        saveConfig();
+        if (targetFile == null && main != null && main.activeFile() != null) setTarget(main.activeFile());
+
+        String userMsg = text;
+        String attachNote = "";
+        if (attachCur.isSelected() && main != null && main.activeEditor() != null) {
+            String cur = main.activeEditor().currentText();
+            if (cur.length() > ATTACH_CAP) cur = cur.substring(0, ATTACH_CAP) + "\n...[截断]";
+            String name = main.activeTitle();
+            userMsg = text + "\n\n--- 当前文件: " + name + " ---\n" + cur;
+            attachNote = "（已附加当前文件 " + name + "）";
+        }
+        final String shown = text + attachNote;
+        history.add(new String[]{"user", userMsg});
+        input.setText("");
+        sendBtn.setEnabled(false);
+        stopFlag = false;
+        appendChat(I18n.t("AiChatDialog.s20"), shown, new Color(0x2A, 0x60, 0xA0));
+        status(I18n.t("AiChatDialog.s21"));
+
+        final String fUrl = urlBase, fKey = key;
+        new Thread(new Runnable() {
+            public void run() {
+                chatLoop(fUrl, fKey);
+            }
+        }, "cc-ai-chat").start();
+    }
+
+    /** 后台主循环：请求 → 工具执行回喂 → 再请求，直到纯文本回答或达到轮数上限 */
+    private void chatLoop(String urlBase, String key) {
+        try {
+            for (int round = 0; round < MAX_AUTO_ROUNDS; round++) {
+                if (stopFlag) {
+                    status(I18n.t("AiChatDialog.s22"));
+                    return;
+                }
+                final String reply = requestChat(urlBase, key);
+                if (reply == null) {
+                    status(I18n.t("AiChatDialog.s23"));
+                    return;
+                }
+                // 展示 AI 回复（工具调用块折叠成摘要展示）
+                final String shownReply = hideToolCalls(reply);
+                SwingUtilities.invokeLater(new Runnable() {
+                    public void run() {
+                        appendChat(I18n.t("AiChatDialog.s24"), shownReply, new Color(0x2B, 0x7A, 0x3B));
+                    }
+                });
+                history.add(new String[]{"assistant", reply});
+                // 解析工具调用
+                List<String[]> calls = parseToolCalls(reply);
+                if (calls.isEmpty()) {
+                    final String done = I18n.t("AiChatDialog.s25");
+                    SwingUtilities.invokeLater(new Runnable() {
+                        public void run() {
+                            sendBtn.setEnabled(true);
+                            status(done);
+                        }
+                    });
+                    return;
+                }
+                if (round == MAX_AUTO_ROUNDS - 1) {
+                    final String capped = I18n.t("AiChatDialog.s26");
+                    SwingUtilities.invokeLater(new Runnable() {
+                        public void run() {
+                            sendBtn.setEnabled(true);
+                            status(capped);
+                        }
+                    });
+                    return;
+                }
+                // 执行工具（写操作需确认）
+                StringBuilder results = new StringBuilder();
+                for (String[] call : calls) {
+                    if (stopFlag) return;
+                    String name = call[0], json = call[1];
+                    if (!confirmIfWrite(name)) {
+                        results.append("TOOL_RESULT ").append(name)
+                                .append(": FAIL 用户拒绝了该写操作\n");
+                        continue;
+                    }
+                    final String fname = name;
+                    SwingUtilities.invokeLater(new Runnable() {
+                        public void run() {
+                            status(I18n.t("AiChatDialog.s27") + fname + " …");
+                        }
+                    });
+                    String out;
+                    try {
+                        Map<String, Object> args = parseArgs(json);
+                        File target = targetFile != null ? targetFile
+                                : (main != null && main.activeFile() != null ? main.activeFile() : null);
+                        if (needsInput(name) && target == null) {
+                            out = "FAIL: 未设置目标文件（请先在对话框上方选择 jar/apk 文件）";
+                        } else if (target != null && !target.isFile()) {
+                            out = "FAIL: 目标文件不存在: " + target.getAbsolutePath();
+                        } else {
+                            out = AiBridge.exec(target, fname, args);
+                        }
+                    } catch (Exception ex) {
+                        out = "FAIL 参数解析: " + ex.getMessage();
+                    }
+                    results.append("TOOL_RESULT ").append(name).append(":\n").append(out).append('\n');
+                    final String fOut = out;
+                    SwingUtilities.invokeLater(new Runnable() {
+                        public void run() {
+                            appendChat(I18n.t("AiChatDialog.s28") + fname,
+                                    fOut.length() > 3000 ? fOut.substring(0, 3000) + "…[完整内容已回喂给 AI]" : fOut,
+                                    new Color(0x8A, 0x6D, 0x1F), true);
+                        }
+                    });
+                }
+                history.add(new String[]{"user", results.toString()});
+            }
+        } catch (final Exception ex) {
+            SwingUtilities.invokeLater(new Runnable() {
+                public void run() {
+                    sendBtn.setEnabled(true);
+                    status(I18n.t("AiChatDialog.s29") + ex.getMessage());
+                    appendChat(I18n.t("AiChatDialog.s17"), String.valueOf(ex), new Color(0xA0, 0x30, 0x30));
+                }
+            });
+        }
+    }
+
+    /** 写操作确认（完全权限档：decompile_all / export_gradle / patch_jar） */
+    private boolean confirmIfWrite(String tool) {
+        if (!AiBridge.fullScope()) return true; // 只读档：写工具在 AiBridge 里直接拒绝，无需确认
+        if (!"decompile_all".equals(tool) && !"export_gradle".equals(tool) && !"patch_jar".equals(tool)) return true;
+        return JOptionPane.showConfirmDialog(this,
+                I18n.t("AiChatDialog.s30") + tool + I18n.t("AiChatDialog.s31"),
+                I18n.t("AiChatDialog.s32"), JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
+    }
+
+    /** 是否需要目标文件（read_file/list_files 只操作本地路径，不需要） */
+    private boolean needsInput(String tool) {
+        return !"read_file".equals(tool) && !"list_files".equals(tool);
+    }
+
+    /** 把 <tool>...</tool> 块从展示文本里折叠掉 */
+    private static String hideToolCalls(String reply) {
+        Matcher m = TOOL_CALL.matcher(reply);
+        StringBuilder sb = new StringBuilder();
+        int last = 0;
+        while (m.find()) {
+            String name = "?";
+            String[] parsed = parseCall(m.group(1));
+            if (parsed != null) name = parsed[0];
+            sb.append(reply, last, m.start()).append("⚙ ").append(name);
+            last = m.end();
+        }
+        sb.append(reply.substring(last));
+        return sb.toString();
+    }
+
+    /** 解析一次工具调用 JSON：兼容扁平 {"name":"x","class":"..."} 与嵌套 {"name":"x","args":{...}}；返回 {name, argsJson} */
+    @SuppressWarnings("unchecked")
+    static String[] parseCall(String json) {
+        try {
+            Object o = MiniJson.parse(json);
+            if (!(o instanceof Map)) return null;
+            Map<String, Object> root = (Map<String, Object>) o;
+            Object name = root.get("name");
+            if (name == null) return null;
+            Object args = root.get("args");
+            Map<String, Object> argMap = args instanceof Map
+                    ? (Map<String, Object>) args : root; // 扁平形态：根即参数表
+            return new String[]{String.valueOf(name), jsonWrite(argMap)};
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 极简 JSON 序列化（Map/List/String/Number/Boolean/null），供工具参数回传 */
+    @SuppressWarnings("unchecked")
+    static String jsonWrite(Object o) {
+        if (o == null) return "null";
+        if (o instanceof String) return "\"" + jsonEsc((String) o) + "\"";
+        if (o instanceof Number || o instanceof Boolean) return String.valueOf(o);
+        if (o instanceof Map) {
+            StringBuilder b = new StringBuilder("{");
+            boolean first = true;
+            for (Map.Entry<Object, Object> e : ((Map<Object, Object>) o).entrySet()) {
+                if (!first) b.append(',');
+                first = false;
+                b.append(jsonWrite(String.valueOf(e.getKey()))).append(':').append(jsonWrite(e.getValue()));
+            }
+            return b.append('}').toString();
+        }
+        if (o instanceof List) {
+            StringBuilder b = new StringBuilder("[");
+            boolean first = true;
+            for (Object v : (List<Object>) o) {
+                if (!first) b.append(',');
+                first = false;
+                b.append(jsonWrite(v));
+            }
+            return b.append(']').toString();
+        }
+        return jsonWrite(String.valueOf(o));
+    }
+
+    /** 提取全部工具调用，返回 {name, argsJson} 数组 */
+    static List<String[]> parseToolCalls(String reply) {
+        List<String[]> out = new ArrayList<String[]>();
+        if (reply == null) return out;
+        Matcher m = TOOL_CALL.matcher(reply);
+        while (m.find()) {
+            String[] call = parseCall(m.group(1));
+            if (call != null) out.add(call);
+        }
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> parseArgs(String json) {
+        Object o = MiniJson.parse(json);
+        return o instanceof Map ? (Map<String, Object>) o : null;
+    }
+
+    // ---------- HTTP ----------
+
+    /** system 提示词（工具目录 + 行为约束） */
+    private String systemPrompt() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("你是反编译工具「").append(Config.APP_NAME).append("」内嵌的 AI 助手。")
+          .append("用简体中文回答，简洁专业，重点突出。");
+        if (targetFile != null) {
+            sb.append("\n当前目标文件: ").append(targetFile.getAbsolutePath());
+        }
+        sb.append("\n权限档: ").append(AiBridge.fullScope() ? "完全权限（可执行全量反编译/导出工程/打补丁，执行前会向用户确认）"
+                : "仅本工具只读（写操作不可用）");
+        sb.append("\n\n").append(AiBridge.catalog());
+        sb.append("\n规则：\n")
+          .append("- 需要分析数据时优先用工具获取真实结果，不要凭空编造类名/方法名。\n")
+          .append("- 一次回复最多 2 个工具调用；拿到 TOOL_RESULT 后再决定下一步。\n")
+          .append("- 工具结果已经过截断，尾部 [xx ms] 是耗时。\n");
+        return sb.toString();
+    }
+
+    /** OpenAI 兼容 chat/completions 非流式请求；失败抛异常，取消返回 null */
+    private String requestChat(String urlBase, String key) throws Exception {
+        String url = urlBase.endsWith("/") ? urlBase + "chat/completions" : urlBase + "/chat/completions";
+        StringBuilder body = new StringBuilder();
+        body.append("{\"model\": \"").append(jsonEsc(model.getSelectedItem() == null ? "" : model.getSelectedItem().toString()))
+            .append("\", \"temperature\": 0.2, \"stream\": false, \"messages\": [");
+        body.append("{\"role\": \"system\", \"content\": \"").append(jsonEsc(systemPrompt())).append("\"}");
+        for (String[] msg : history) {
+            body.append(", {\"role\": \"").append(msg[0]).append("\", \"content\": \"")
+                .append(jsonEsc(msg[1])).append("\"}");
+        }
+        body.append("]}");
+        byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
+
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(180000);
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        conn.setRequestProperty("Authorization", "Bearer " + key);
+        inflight = conn;
+        try {
+            OutputStream os = conn.getOutputStream();
+            os.write(payload);
+            os.flush();
+            os.close();
+            int code = conn.getResponseCode();
+            InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            StringBuilder sb = new StringBuilder();
+            if (is != null) {
+                java.io.InputStreamReader r = new java.io.InputStreamReader(is, StandardCharsets.UTF_8);
+                char[] buf = new char[4096];
+                int n;
+                while ((n = r.read(buf)) > 0) {
+                    if (stopFlag) return null;
+                    sb.append(buf, 0, n);
+                }
+                r.close();
+            }
+            String resp = sb.toString();
+            if (code >= 400) {
+                throw new Exception("HTTP " + code + ": "
+                        + (resp.length() > 400 ? resp.substring(0, 400) : resp));
+            }
+            Object root = MiniJson.parse(resp);
+            if (!(root instanceof Map)) throw new Exception(I18n.t("AiChatDialog.s33"));
+            Map<?, ?> map = (Map<?, ?>) root;
+            Object choices = map.get("choices");
+            if (!(choices instanceof List) || ((List<?>) choices).isEmpty())
+                throw new Exception(I18n.t("AiChatDialog.s34") + " " + resp.substring(0, Math.min(300, resp.length())));
+            Object c0 = ((List<?>) choices).get(0);
+            if (!(c0 instanceof Map)) throw new Exception(I18n.t("AiChatDialog.s34"));
+            Object message = ((Map<?, ?>) c0).get("message");
+            if (!(message instanceof Map)) throw new Exception(I18n.t("AiChatDialog.s34"));
+            Object content = ((Map<?, ?>) message).get("content");
+            return content == null ? "" : String.valueOf(content);
+        } finally {
+            inflight = null;
+        }
+    }
+
+    /** 手写 JSON 字符串转义（MiniJson 只出不进） */
+    static String jsonEsc(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"': b.append("\\\""); break;
+                case '\\': b.append("\\\\"); break;
+                case '\n': b.append("\\n"); break;
+                case '\r': b.append("\\r"); break;
+                case '\t': b.append("\\t"); break;
+                case '\b': b.append("\\b"); break;
+                case '\f': b.append("\\f"); break;
+                default:
+                    if (c < 0x20) b.append(String.format("\\u%04x", (int) c));
+                    else b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    /** 供 MainFrame 打开时预选目标文件 */
+    void openWith(File preferred) {
+        if (preferred != null) setTarget(preferred);
+        setVisible(true);
+        toFront();
+        input.requestFocusInWindow();
+    }
+}

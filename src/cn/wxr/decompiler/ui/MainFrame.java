@@ -455,15 +455,33 @@ public class MainFrame extends JFrame {
         });
         historyTree.setRootVisible(false);
         historyTree.setShowsRootHandles(true);
+        // v3.1.0 单击=只读预览；双击/右键=处理（还原/删除/打开位置）。单击用短定时器延迟，
+        // 等待可能的第二次点击，避免双击时先打开预览再弹处理框。
+        final javax.swing.Timer historyClickTimer = new javax.swing.Timer(260, new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                TreePath p0 = historyTree.getSelectionPath();
+                if (p0 == null) return;
+                Object u0 = ((DefaultMutableTreeNode) p0.getLastPathComponent()).getUserObject();
+                if (u0 instanceof HistoryVersion) previewHistoryVersion((HistoryVersion) u0);
+            }
+        });
+        historyClickTimer.setRepeats(false);
         historyTree.addMouseListener(new MouseAdapter() {
             public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() < 2 || e.getButton() != MouseEvent.BUTTON1) return;
+                if (e.getButton() != MouseEvent.BUTTON1) return;
                 TreePath path = historyTree.getPathForLocation(e.getX(), e.getY());
                 if (path == null) return;
+                historyTree.setSelectionPath(path);
                 Object u = ((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject();
                 if (u instanceof HistoryVersion) {
-                    openHistoryVersion((HistoryVersion) u);
+                    if (e.getClickCount() >= 2) {
+                        historyClickTimer.stop();
+                        openHistoryVersion((HistoryVersion) u);
+                    } else {
+                        historyClickTimer.restart();
+                    }
                 } else if (u instanceof HistoryGroup) {
+                    historyClickTimer.stop();
                     HistoryGroup g = (HistoryGroup) u;
                     statusLabel.setText(I18n.t("MainFrame.s18") + g.group.source);
                 }
@@ -529,6 +547,32 @@ public class MainFrame extends JFrame {
             statusLabel.setText(I18n.t("MainFrame.s20"));
     }
 
+    /** v3.1.0 单击历史版本：只读预览打开（文本文件；二进制/超限给状态栏提示） */
+    private void previewHistoryVersion(HistoryVersion hv) {
+        final cn.wxr.decompiler.core.HistoryStore.Version v = hv.version;
+        if ("record".equals(v.type)) {
+            statusLabel.setText(I18n.t("MainFrame.s21") + v.note);
+            return;
+        }
+        File f = new File(hv.group.dir, v.file);
+        if (!f.isFile()) {
+            statusLabel.setText(I18n.t("MainFrame.s37") + v.file);
+            return;
+        }
+        String txt = TextLoader.readText(f, TEXT_PREVIEW_MAX, null);
+        if (txt == null) {
+            statusLabel.setText(I18n.t("MainFrame.s221"));
+            return;
+        }
+        String name = new File(hv.group.source).getName();
+        // 版本文件无扩展名，按源文件名探测语法高亮
+        Syntax.Mode mode = Syntax.of(name);
+        CodeView cv = openTab("hist:" + hv.group.dir.getName() + "/" + v.file, f, false, false,
+                mode, I18n.t("MainFrame.s631") + name + "·" + v.display(), txt);
+        cv.setEditable(false);
+        statusLabel.setText(I18n.t("MainFrame.s632") + v.display() + I18n.t("MainFrame.s633"));
+    }
+
     /** 双击版本：还原 / 删除 / 打开所在位置 / 取消 */
     private void openHistoryVersion(HistoryVersion hv) {
         final cn.wxr.decompiler.core.HistoryStore.Version v = hv.version;
@@ -579,6 +623,12 @@ public class MainFrame extends JFrame {
         JPopupMenu pop = new JPopupMenu();
         if (u instanceof HistoryVersion) {
             final HistoryVersion hv = (HistoryVersion) u;
+            JMenuItem miPreview = new JMenuItem(I18n.t("MainFrame.s634"));
+            miPreview.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent ev) {
+                    previewHistoryVersion(hv);
+                }
+            });
             JMenuItem miRestore = new JMenuItem(I18n.t("MainFrame.s22"));
             miRestore.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent ev) {
@@ -601,6 +651,7 @@ public class MainFrame extends JFrame {
                     openFileLocation(hv.group.dir);
                 }
             });
+            pop.add(miPreview);
             pop.add(miRestore);
             pop.add(miDel);
             pop.addSeparator();
@@ -836,6 +887,14 @@ public class MainFrame extends JFrame {
                 openActiveExternal();
             }
         });
+        // v3.1.0 打印当前文件（wxr）：系统打印对话框 + 页眉文件名/页脚页码，后台线程执行
+        JMenuItem miPrint = new JMenuItem(I18n.t("MainFrame.s630"));
+        miPrint.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_P, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        miPrint.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                printActive();
+            }
+        });
         JMenuItem miSaveAll = new JMenuItem(I18n.t("MainFrame.s88"));
         miSaveAll.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S,
                 java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.ALT_DOWN_MASK));
@@ -911,6 +970,7 @@ public class MainFrame extends JFrame {
         mFile.add(miSaveAll);
         mFile.add(miSaveAs);
         mFile.add(miOpenExternal);
+        mFile.add(miPrint);
         mFile.addSeparator();
         mFile.add(miClose);
         mFile.add(miCloseAll);
@@ -1013,13 +1073,8 @@ public class MainFrame extends JFrame {
         miFindCur.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miFindCur.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
-                CodeView cv = activeCode();
-                if (cv == null) return;
-                if (!cv.isEditable()) {
-                    statusLabel.setText(I18n.t("MainFrame.s108"));
-                    return;
-                }
-                cv.showFind(false);
+                // v3.1.0 改开 Notepad++ 风格大对话框（查找页签）
+                openFindDialog(0);
             }
         });
         JMenuItem miFindNext = new JMenuItem(I18n.t("MainFrame.s109"));
@@ -1055,13 +1110,8 @@ public class MainFrame extends JFrame {
         miReplace.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_H, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miReplace.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
-                CodeView cv = activeCode();
-                if (cv == null) return;
-                if (!cv.isEditable()) {
-                    statusLabel.setText(I18n.t("MainFrame.s114"));
-                    return;
-                }
-                cv.showFind(true);
+                // v3.1.0 改开 Notepad++ 风格大对话框（替换页签）
+                openFindDialog(1);
             }
         });
         JMenuItem miReplaceAllFiles = new JMenuItem(I18n.t("MainFrame.s115"));
@@ -1144,6 +1194,16 @@ public class MainFrame extends JFrame {
                 runBench();
             }
         });
+        // v3.1.0 内嵌 AI 助手（wxr）：配 API key，AI 经工具桥操控本工具
+        JMenuItem miAiChat = new JMenuItem(I18n.t("MainFrame.s639"));
+        miAiChat.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_I,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
+        miAiChat.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                openAiChat();
+            }
+        });
+        mTools.add(miAiChat);
         mTools.add(miApkInfo);
         mTools.add(miDiff);
         mTools.add(miDeps);
@@ -2004,6 +2064,68 @@ public class MainFrame extends JFrame {
         return cv == null ? null : recs.get(cv);
     }
 
+    // ---------- v3.1.0 对外辅助（FindReplaceDialog / AiChatDialog 用，wxr） ----------
+
+    /** 当前活动编辑器（无则 null） */
+    public CodeView activeEditor() {
+        return activeCode();
+    }
+
+    /** 当前活动标签的文件实体（预览/纯展示标签可能为 null） */
+    public File activeFile() {
+        TabRec r = activeRec();
+        return r == null ? null : r.file;
+    }
+
+    /** 当前活动标签标题 */
+    public String activeTitle() {
+        TabRec r = activeRec();
+        return r == null ? "" : r.title;
+    }
+
+    /** 当前活动标签是否二进制/不可文本预览 */
+    public boolean activeBinary() {
+        TabRec r = activeRec();
+        return r == null || r.binary;
+    }
+
+    /** 状态栏文本（对话框反馈用） */
+    public void status(String s) {
+        statusLabel.setText(s);
+    }
+
+    /** 打开既有查找替换对话框（全工程替换，带历史快照），可预填查找词 */
+    public void showReplaceDialog(String prefill) {
+        if (prefill != null && !prefill.isEmpty()) replacePrefill = prefill;
+        new ReplaceDialog(this).setVisible(true);
+    }
+
+    /** v3.1.0 内嵌 AI 助手对话框（单例复用） */
+    private AiChatDialog aiDlg;
+
+    private void openAiChat() {
+        if (aiDlg == null) aiDlg = new AiChatDialog(this);
+        aiDlg.openWith(activeFile() != null ? activeFile() : lastInput);
+    }
+
+    /** ReplaceDialog 打开时读取并清空的预填词（一次性消费，防残留影响下次打开） */
+    public String replacePrefill() {
+        String s = replacePrefill;
+        replacePrefill = null;
+        return s;
+    }
+
+    private String replacePrefill;
+
+    /** v3.1.0 Notepad++ 风格查找/替换大对话框（单例复用，非模态） */
+    private FindReplaceDialog findDlg;
+
+    /** 打开大对话框：tabIndex 0=查找 1=替换 2=文件查找 3=工程中查找 4=标记 */
+    public void openFindDialog(int tabIndex) {
+        if (findDlg == null) findDlg = new FindReplaceDialog(this);
+        findDlg.openAt(tabIndex);
+    }
+
     private void closeActiveTab() {
         CodeView cv = activeCode();
         if (cv == null) return;
@@ -2378,6 +2500,47 @@ public class MainFrame extends JFrame {
             return;
         }
         cn.wxr.decompiler.core.ExternalEditor.open(this, r.file.getAbsolutePath(), cv.caretLine());
+    }
+
+    /** v3.1.0 打印当前文件（wxr）：系统打印对话框，页眉=标签标题，页脚=第 N 页；后台线程防卡界面 */
+    private void printActive() {
+        final CodeView cv = activeCode();
+        if (cv == null) {
+            statusLabel.setText(I18n.t("MainFrame.s220"));
+            return;
+        }
+        final TabRec r = recs.get(cv);
+        if (r == null || r.binary) {
+            statusLabel.setText(I18n.t("MainFrame.s221"));
+            return;
+        }
+        javax.swing.text.JTextComponent tc = cv.textComponent();
+        final java.awt.print.Printable printable = tc.getPrintable(
+                new java.text.MessageFormat(r.title),
+                new java.text.MessageFormat(I18n.t("MainFrame.s635")));
+        final java.awt.print.PrinterJob job = java.awt.print.PrinterJob.getPrinterJob();
+        job.setJobName(r.title);
+        job.setPrintable(printable);
+        if (!job.printDialog()) return; // 用户取消
+        statusLabel.setText(I18n.t("MainFrame.s636"));
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    job.print();
+                    javax.swing.SwingUtilities.invokeLater(new Runnable() {
+                        public void run() {
+                            statusLabel.setText(I18n.t("MainFrame.s637"));
+                        }
+                    });
+                } catch (final Exception ex) {
+                    javax.swing.SwingUtilities.invokeLater(new Runnable() {
+                        public void run() {
+                            statusLabel.setText(I18n.t("MainFrame.s638") + ex.getMessage());
+                        }
+                    });
+                }
+            }
+        }, "cc-print").start();
     }
 
     private void copyFilePath(File f) {
