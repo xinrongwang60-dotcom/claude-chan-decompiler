@@ -82,3 +82,5 @@ jobs:
           files: ClaudeChan-*-cross.zip
           body_path: CHANGELOG.md
           generate_release_notes: true
+          # wxr 2026-12-03: Release 标题带项目名，仓库页/订阅通知里一眼可辨
+          name: Claude 大小姐反编译工坊 ${{ github.ref_name }}
