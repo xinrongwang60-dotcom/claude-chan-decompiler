@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "2.7.0";
+    public static final String VERSION = "2.9.0";
 
     private static final Config INSTANCE = new Config();
 
@@ -30,6 +30,8 @@ public final class Config {
     public File jadxJar;
     public volatile boolean codeDark;
     public volatile String theme;
+    /** v2.9 主题迁移标记：true 后不再强制切换默认主题 */
+    public volatile boolean uiPreset29;
 
     private File propFile;
     private Integer engineMajorCache;
@@ -75,8 +77,16 @@ public final class Config {
             }
         }
         codeDark = p.getProperty("codeDark", "false").equalsIgnoreCase("true");
+        uiPreset29 = "true".equals(p.getProperty("uiPreset29"));
         theme = p.getProperty("theme");
-        if (theme == null || theme.trim().isEmpty()) theme = codeDark ? "coral-dark" : "coral-light";
+        if (theme == null || theme.trim().isEmpty()) {
+            theme = "aurora";
+        } else if (!uiPreset29) {
+            // v2.9 一次性迁移：旧主题统一切到新默认「极光」，此后尊重用户自己的选择
+            theme = "aurora";
+            uiPreset29 = true;
+            try { save(); } catch (IOException ignored) { }
+        }
     }
 
     private static File pick(String s) {
@@ -92,7 +102,8 @@ public final class Config {
         if (dex2jarJar != null) p.setProperty("dex2jarJar", dex2jarJar.getAbsolutePath());
         if (jadxJar != null) p.setProperty("jadxJar", jadxJar.getAbsolutePath());
         p.setProperty("codeDark", codeDark ? "true" : "false");
-        p.setProperty("theme", theme == null ? "coral-light" : theme);
+        p.setProperty("theme", theme == null ? "aurora" : theme);
+        p.setProperty("uiPreset29", uiPreset29 ? "true" : "false");
         engineMajorCache = null; // 路径可能已改，清掉版本缓存
         Writer w = new OutputStreamWriter(new FileOutputStream(propFile), StandardCharsets.UTF_8);
         try { p.store(w, "Claude 大小姐反编译工坊 配置（路径可手工修改）"); } finally { w.close(); }

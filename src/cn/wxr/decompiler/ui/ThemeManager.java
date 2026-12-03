@@ -63,6 +63,13 @@ public final class ThemeManager {
     private static Palette override;
 
     static {
+        // v2.9 新默认主题：极光系（靛蓝强调 + 石墨底），旧珊瑚系保留可随时切回
+        BUILTINS.add(new Palette("aurora", "极光 · 昼", false,
+                c(0xF3F5FA), c(0xFFFFFF), c(0xE9EDF6), c(0xD5DCEA), c(0x1B2431), c(0x6B7686),
+                c(0x4F6BED), c(0xE3E9FF), c(0xE3E9FF), c(0xFFFFFF), c(0xC8D4FF)));
+        BUILTINS.add(new Palette("aurora-night", "极光 · 夜", true,
+                c(0x0D1117), c(0x161B22), c(0x1F2630), c(0x30363D), c(0xE6EDF3), c(0x8B949E),
+                c(0x58A6FF), c(0x1C3A5E), c(0x223047), c(0x0D1117), c(0x264F78)));
         BUILTINS.add(new Palette("coral-dark", "Claude 珊瑚 · 夜", true,
                 c(0x16181D), c(0x1F2228), c(0x272B33), c(0x353A44), c(0xE6E8EC), c(0x9AA1AC),
                 c(0xE07B5F), c(0x4A2F28), c(0x3A332E), c(0x17191F), c(0x5A3A30)));
@@ -90,7 +97,7 @@ public final class ThemeManager {
 
     public static Palette builtin(String id) {
         for (Palette p : BUILTINS) if (p.id.equals(id)) return p;
-        return BUILTINS.get(1);
+        return BUILTINS.get(0); // aurora
     }
 
     /** 测试/命令行用：临时覆盖当前配色（不写配置） */
@@ -101,7 +108,7 @@ public final class ThemeManager {
     public static String currentId() {
         if (override != null) return override.id;
         String id = Config.get().theme;
-        return id == null || id.isEmpty() ? "coral-light" : id;
+        return id == null || id.isEmpty() ? "aurora" : id;
     }
 
     public static Palette current() {
@@ -117,14 +124,14 @@ public final class ThemeManager {
     }
 
     public static Palette resolve(String id) {
-        if (id == null || id.isEmpty()) id = "coral-light";
+        if (id == null || id.isEmpty()) id = "aurora";
         for (Palette p : BUILTINS) if (p.id.equals(id)) return p;
         File f = new File(themeDir(), id + ".properties");
         if (f.isFile()) {
             Palette p = loadCustom(f, id);
             if (p != null) return p;
         }
-        return builtin("coral-light");
+        return builtin("aurora");
     }
 
     /** 内置 + 用户导入的主题（themes/*.properties） */

@@ -7,6 +7,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import java.awt.BorderLayout;
+import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.event.ActionEvent;
@@ -19,7 +20,12 @@ public class ProgressDialog extends JDialog {
     private Runnable cancelAction;
 
     public ProgressDialog(JFrame owner, String title) {
-        super(owner, title, true);
+        this(owner, title, true);
+    }
+
+    /** modal=false 为非模态：立即返回、不阻塞事件流，适合打开文件这类后台任务 */
+    public ProgressDialog(JFrame owner, String title, boolean modal) {
+        super(owner, title, modal ? Dialog.ModalityType.APPLICATION_MODAL : Dialog.ModalityType.MODELESS);
         setLayout(new BorderLayout(8, 8));
         JPanel c = new JPanel(new BorderLayout(0, 6));
         bar.setIndeterminate(true);

@@ -41,16 +41,24 @@ public class Project {
     private volatile boolean fullRunning;
 
     public static Project open(File input, Engine engine) throws IOException {
-        return new Project(input.getAbsoluteFile(), engine);
+        return open(input, engine, null, null);
     }
 
-    private Project(File absInput, Engine engine) throws IOException {
+    /** 带进度与取消的打开（解包阶段回调 prog，cancel 置 true 中止） */
+    public static Project open(File input, Engine engine, Progress prog,
+                               java.util.concurrent.atomic.AtomicBoolean cancel) throws IOException {
+        return new Project(input.getAbsoluteFile(), engine, prog, cancel);
+    }
+
+    private Project(File absInput, Engine engine, Progress prog,
+                    java.util.concurrent.atomic.AtomicBoolean cancel) throws IOException {
         this.input = absInput;
         this.engine = engine;
         String key = IoUtil.hashOf(absInput);
         workDir = new File(Config.get().workRoot, key);
         decompiledDir = new File(workDir, "decompiled");
         flatDir = new File(workDir, "flat");
+        if (prog != null) prog.on("定位工作目录…", 0, 1);
         if (engine != null) checkEngineCache();
         if (!absInput.isDirectory() && isPlainFile(absInput)) {
             // 普通文件（文本/图片/视频等）：直接引用原文件，不复制进缓存
@@ -70,7 +78,7 @@ public class Project {
                 IoUtil.deleteDir(tmp);
                 if (!tmp.mkdirs()) throw new IOException("无法创建临时目录: " + tmp);
                 try {
-                    ArchiveOpener.open(absInput, tmp);
+                    ArchiveOpener.open(absInput, tmp, prog, cancel);
                     warnings.addAll(ArchiveOpener.takeWarnings());
                     if (!tmp.renameTo(u)) u = tmp;
                 } catch (IOException e) {
@@ -80,6 +88,7 @@ public class Project {
             }
         }
         unpackedDir = u;
+        if (prog != null) prog.on("扫描文件树…", 0, 1);
         scan();
     }
 
@@ -169,13 +178,14 @@ public class Project {
         writeEngineTag(e == null ? "" : e.name());
     }
 
-    /** 非归档、非 dex、非 class：直接引用原文件即可 */
+    /** 归档/dex/class/gz/tar 需要解包处理；其余（文本/图片/Office 等）直接引用原文件 */
     private static boolean isPlainFile(File f) {
         String n = f.getName().toLowerCase(java.util.Locale.ROOT);
         if (n.endsWith(".class")) return false;
-        if (n.endsWith(".jar") || n.endsWith(".war") || n.endsWith(".ear") || n.endsWith(".zip"))
-            return false;
-        return !DexTool.isDexLike(n);
+        FormatDetect.Info i = FormatDetect.detect(f);
+        if (i.archive || i.dexLike) return false;
+        if (i.kind == FormatDetect.Kind.GZIP || i.kind == FormatDetect.Kind.TAR) return false;
+        return true;
     }
 
     private void scan() {
@@ -334,9 +344,12 @@ public class Project {
             throw new Exception(e == null ? "未选择引擎" : e.unavailableReason());
         fullRunning = true;
         try {
+            // 全量反编译前清空旧产物：不同引擎/不同落盘方式会留下两套路径的重复 .java，
+            // 反复全量后文件数翻倍（手工编辑文件先快照、后写回）
+            Map<String, byte[]> edited = snapshotEdited();
+            IoUtil.deleteDir(decompiledDir);
             if (!decompiledDir.isDirectory() && !decompiledDir.mkdirs())
                 throw new IOException("无法创建目录 " + decompiledDir);
-            Map<String, byte[]> edited = snapshotEdited();
             e.decompileDir(unpackedDir, decompiledDir, log);
             reconcile();
             restoreEdited(edited); // 手工编辑保存的源码不被全量反编译覆盖

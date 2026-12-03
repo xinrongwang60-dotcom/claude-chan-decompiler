@@ -5,6 +5,7 @@ import cn.wxr.decompiler.core.ApkInfo;
 import cn.wxr.decompiler.core.AxmlDecoder;
 import cn.wxr.decompiler.core.ClassInfo;
 import cn.wxr.decompiler.core.Config;
+import cn.wxr.decompiler.core.FormatDetect;
 import cn.wxr.decompiler.core.GradleExporter;
 import cn.wxr.decompiler.core.IoUtil;
 import cn.wxr.decompiler.core.MappingFile;
@@ -115,7 +116,9 @@ public class MainFrame extends JFrame {
     private static final Set<String> BINARY_EXTS = new HashSet<String>(Arrays.asList(
             "png", "jpg", "jpeg", "gif", "bmp", "ico", "webp", "tif", "tiff", "woff", "woff2",
             "ttf", "otf", "eot", "so", "dll", "exe", "dylib", "bin", "dat", "pdf", "mp3", "mp4",
-            "zip", "jar", "war", "ear", "class", "7z", "rar", "gz", "cab", "msi", "apk", "dex",
+            "zip", "jar", "war", "ear", "class", "7z", "rar", "gz", "tgz", "tar", "cab", "msi",
+            "apk", "dex", "aab", "xapk", "apks", "ipa", "whl", "nupkg", "hpi", "jpi", "kar",
+            "sar", "har",
             "doc", "docx", "docm", "xls", "xlsx", "xlsm", "ppt", "pptx", "pptm",
             "odt", "ods", "odp", "vsd", "vsdx", "psd", "ai", "raw", "heic", "mkv", "avi", "mov",
             "wmv", "flv", "iso", "img", "vhd", "vhdx", "db", "sqlite", "pyc", "o", "obj", "lib",
@@ -553,7 +556,7 @@ public class MainFrame extends JFrame {
                 + "  ·  右键类名或代码选中词：查找引用；右键包/类：导出此包/此类\n"
                 + "  ·  Ctrl+滚轮 缩放代码字号；视图菜单切主题/自动换行\n"
                 + "  ·  状态栏可切换当前文件编码（UTF-8 / GBK / UTF-16…），保存按所选编码写回\n"
-                + "  ·  文件 → 导出全部源码 / 导出 Gradle 工程（Java 或 Android 骨架，自动推断依赖）\n"
+                + "  ·  文件 → 一键导出反编译工程（Ctrl+Shift+E）：全量反编译 + Gradle 工程，IDEA 直接打开\n"
                 + "  ·  工具 → 版本对比（两个 jar/apk 的类、方法签名、字符串差异）\n"
                 + "  ·  工具 → 依赖与调用图（包依赖 / 类引用 / 入口方法调用链，可导出 DOT）\n"
                 + "  ·  工具 → 导入 mapping.txt 后：还原混淆堆栈、代码区右键查询混淆原名\n"
@@ -636,7 +639,9 @@ public class MainFrame extends JFrame {
                 exportCurrent();
             }
         });
-        JMenuItem miGradle = new JMenuItem("导出 Gradle 工程…（Java / Android 骨架）");
+        JMenuItem miGradle = new JMenuItem("一键导出反编译工程…（完整反编译 → Gradle 工程）");
+        miGradle.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_E,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
         miGradle.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 exportGradle();
@@ -1050,6 +1055,11 @@ public class MainFrame extends JFrame {
                 exportAll();
             }
         });
+        addBtn(tb, "导出工程", "一键反编译全部并导出 Gradle 工程（Ctrl+Shift+E）", new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                exportGradle();
+            }
+        });
         addBtn(tb, "全文搜索", "跨全部反编译源码搜索（Ctrl+Shift+F）", new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 leftTabs.setSelectedIndex(2);
@@ -1187,7 +1197,7 @@ public class MainFrame extends JFrame {
 
     private void openFile() {
         JFileChooser fc = new JFileChooser();
-        fc.setDialogTitle("打开文件（class / jar / war / zip / apk / dex / 任意文件）");
+        fc.setDialogTitle("打开文件（jar / war / zip / apk / xapk / ipa / gz / tar / class / dex / 任意文件）");
         if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION)
             openInput(fc.getSelectedFile());
     }
@@ -1210,12 +1220,38 @@ public class MainFrame extends JFrame {
         statusLabel.setText("正在解析: " + f.getName() + " …");
         progressBar.setIndeterminate(true);
         final Engine eng = engine;
+        final FormatDetect.Info fi = FormatDetect.detect(f);
+        final java.util.concurrent.atomic.AtomicBoolean cancelled =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        // 立即弹出非模态进度框：拖入大包 UI 秒响应，解包进度可见、可取消
+        final ProgressDialog dlg = new ProgressDialog(this, "正在打开 " + f.getName(), false);
+        dlg.setCancelAction(new Runnable() {
+            public void run() {
+                cancelled.set(true);
+                statusLabel.setText("正在取消: " + f.getName() + " …");
+            }
+        });
+        final Project.Progress prog = new Project.Progress() {
+            public boolean on(final String note, final int done, final int total) {
+                if (cancelled.get()) return false;
+                if (note != null && !note.isEmpty())
+                    SwingUtilities.invokeLater(new Runnable() {
+                        public void run() {
+                            dlg.setNote(note);
+                            if (total > 0) dlg.setProgress(done, total);
+                            statusLabel.setText(note + "（" + done + (total > 0 ? "/" + total : "") + "）");
+                        }
+                    });
+                return true;
+            }
+        };
+        dlg.setVisible(true);
         new SwingWorker<Project, Void>() {
             private String errDetail;
 
             protected Project doInBackground() {
                 try {
-                    return Project.open(f, eng);
+                    return Project.open(f, eng, prog, cancelled);
                 } catch (Exception e) {
                     errDetail = e.getMessage();
                     return null;
@@ -1223,18 +1259,23 @@ public class MainFrame extends JFrame {
             }
 
             protected void done() {
+                dlg.close();
                 if (seq != openSeq.get()) return;
                 progressBar.setIndeterminate(false);
+                if (cancelled.get()) {
+                    statusLabel.setText("已取消打开");
+                    return;
+                }
                 try {
                     Project p = get();
                     if (p == null) throw new Exception(errDetail);
                     project = p;
                     autoDetectMapping(p);
-                    rebuildTree();
-                    statusLabel.setText("已打开: " + p.input.getName() + " — class " + p.classCount()
-                            + " 个 / 文件 " + p.relFiles().size() + " 个"
+                    rebuildTreeAsync(p, seq);
+                    statusLabel.setText("已打开: " + p.input.getName() + " — " + fi.label
+                            + " — class " + p.classCount() + " 个 / 文件 " + p.relFiles().size() + " 个"
                             + (mapping == null ? "" : " — 映射 " + mapping.classCount + " 类（" + mappingFile.getName() + "）")
-                            + (p.input.getName().toLowerCase().endsWith(".apk") ? " — 工具 → APK 信息" : ""));
+                            + (fi.kind == FormatDetect.Kind.APK ? " — 工具 → APK 信息" : ""));
                     if (!p.warnings.isEmpty()) {
                         StringBuilder sb = new StringBuilder("解析时出现以下警告：\n");
                         for (int i = 0; i < p.warnings.size() && i < 15; i++)
@@ -1271,12 +1312,41 @@ public class MainFrame extends JFrame {
 
     private void rebuildTree() {
         if (project == null) return;
+        Object[] m = buildTreeModel(project);
+        tree.setModel((DefaultTreeModel) m[0]);
+        countLabel.setText((String) m[1]);
+    }
+
+    /** 大文件树（>2 万项）后台构建，避免拖入超大包时界面卡顿 */
+    private void rebuildTreeAsync(final Project p, final int seq) {
+        if (p.relFiles().size() <= 20000) {
+            rebuildTree();
+            return;
+        }
+        countLabel.setText("构建树中…");
+        new Thread(new Runnable() {
+            public void run() {
+                final Object[] m = buildTreeModel(p);
+                SwingUtilities.invokeLater(new Runnable() {
+                    public void run() {
+                        if (seq != openSeq.get() || project != p) return;
+                        tree.setModel((DefaultTreeModel) m[0]);
+                        tree.expandRow(0);
+                        countLabel.setText((String) m[1]);
+                    }
+                });
+            }
+        }, "dcn-tree").start();
+    }
+
+    /** 构建文件树模型（可在后台线程调用；只读 project/filter/菜单状态，不改 Swing 组件） */
+    private Object[] buildTreeModel(Project p) {
         String f = filterField.getText().trim().toLowerCase();
         boolean showInner = miInner.isSelected();
-        DefaultMutableTreeNode root = new DefaultMutableTreeNode(new FileNode("", project.input.getName(), 0));
+        DefaultMutableTreeNode root = new DefaultMutableTreeNode(new FileNode("", p.input.getName(), 0));
         Map<String, DefaultMutableTreeNode> dirCache = new HashMap<String, DefaultMutableTreeNode>();
         int classCount = 0, fileCount = 0;
-        for (String rel : project.relFiles()) {
+        for (String rel : p.relFiles()) {
             boolean isClass = rel.endsWith(".class");
             if (isClass && !showInner && isInnerRel(rel)) continue;
             if (!f.isEmpty() && !rel.toLowerCase().contains(f)) continue;
@@ -1306,9 +1376,7 @@ public class MainFrame extends JFrame {
             }
             parent.add(new DefaultMutableTreeNode(leaf));
         }
-        tree.setModel(new DefaultTreeModel(root));
-        tree.expandRow(0);
-        countLabel.setText("类 " + classCount + " 文件 " + fileCount);
+        return new Object[]{new DefaultTreeModel(root), "类 " + classCount + " 文件 " + fileCount};
     }
 
     private static int classify(String rel) {
@@ -2096,6 +2164,20 @@ public class MainFrame extends JFrame {
         new DepsDialog(this, project).setVisible(true);
     }
 
+    /** 一键导出默认目录：源文件旁 <名字>_反编译工程，重名自动加序号 */
+    private static File suggestExportDir(Project p) {
+        File parent = p.input.getParentFile();
+        if (parent == null || !p.input.exists() || p.singleFile) return null;
+        String base = p.input.getName();
+        int dot = base.lastIndexOf('.');
+        if (dot > 0) base = base.substring(0, dot);
+        if (base.isEmpty()) base = "decompiled";
+        File d = new File(parent, base + "_反编译工程");
+        int n = 2;
+        while (d.exists() && n < 100) d = new File(parent, base + "_反编译工程_" + n++);
+        return d;
+    }
+
     private void exportGradle() {
         if (project == null) {
             JOptionPane.showMessageDialog(this, "请先打开文件", "提示", JOptionPane.WARNING_MESSAGE);
@@ -2108,7 +2190,9 @@ public class MainFrame extends JFrame {
         }
         JFileChooser fc = new JFileChooser();
         fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        fc.setDialogTitle("选择 Gradle 工程导出目录");
+        fc.setDialogTitle("一键导出反编译工程（默认在源文件旁，可改）");
+        File sug = suggestExportDir(project);
+        if (sug != null) fc.setSelectedFile(sug);
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         final File target = fc.getSelectedFile();
         final Project p = project;
