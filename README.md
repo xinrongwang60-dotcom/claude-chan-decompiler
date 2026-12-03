@@ -1,6 +1,6 @@
 <img width="480" height="300" alt="image" src="https://github.com/user-attachments/assets/9aaa9569-9b41-4a16-91d5-69940d3a31d4" /># Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-![Version](https://img.shields.io/badge/version-3.2.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.3.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Swing 界面，开箱即用。
 
@@ -38,6 +38,8 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 🗂 **文件历史备份**（首次打开备份原版、保存覆盖前备份旧内容、热修补自动记录产物；左侧「历史」树形页按源文件分组，单击只读预览、双击 / 右键还原处理；查找替换带预览 diff 与自动快照，改动历史一键还原；同一文件下次拖入即可查到之前全部改动记录）
 - 🧹 **备份自动清理**（v3.2.0 起默认永不过期，想清随时手动清；同文件 30 秒连续保存自动节流只记最后一次；每文件滚动窗口 + 全局 500MB 预算兜底不越积越大；历史页清理菜单支持按设置清理 / 清空全部 / 备份设置）
 - 🌐 **多语言界面**（中文 / English / 日本語 / 한국어 工具菜单一键热切换，缺失条目自动回落中文，可手改 res/i18n 自定义文案）
+- ⚙️ **设置中心**（v3.3.0，工具菜单「设置...」/ Ctrl+,：关于/支持 · 外观 · 历史备份 · 外部编辑器 · AI 助手五页签聚合全部配置，保存即生效）
+- ☕ **支持开发者**（v3.3.0，帮助菜单「支持开发者...」直达关于页：邮箱点击复制、微信收款码点击看大图——觉得好用请作者喝杯奶茶）
 - 🖨 **打印当前文件**（Ctrl+P 系统打印对话框，页眉文件名、页脚页码）
 - 🆕 **新建文件**（Ctrl+N 多种类型模板，Java 自动推断 package；jar/apk 写入解包缓存）
 - 📝 **当前文件查找替换条**（Ctrl+F / Ctrl+H，F3 跳转、Ctrl+G 跳行，全局替换 Ctrl+Shift+H）
