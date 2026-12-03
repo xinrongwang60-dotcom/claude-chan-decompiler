@@ -152,8 +152,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $ver = $env:GITHUB_REF_NAME -replace '^v',''
           if ($ver -eq $env:GITHUB_REF_NAME) { $ver = "manual" }
+          # MSI 输入目录用纯 ASCII 文件名（WiX light codepage 1252 编不了中文文件名，LGHT0311/exit 311）
+          New-Item -ItemType Directory -Force -Path appdir/lib | Out-Null
+          Copy-Item dist/ClaudeChan.jar appdir/
+          Copy-Item dist/lib/*.jar appdir/lib/
+          Copy-Item dist/使用说明.md appdir/user-guide.md
           # jdeps 分析依赖模块；外加兜底模块 + 中英日韩 locale 数据
-          $out = (& "$env:JAVA_HOME_21_X64\bin\jdeps.exe" --print-module-deps --ignore-missing-deps dist/ClaudeChan.jar) 2>$null
+          $out = (& "$env:JAVA_HOME_21_X64\bin\jdeps.exe" --print-module-deps --ignore-missing-deps appdir/ClaudeChan.jar) 2>$null
           # 取最后一个非空行（单行输出时 $out 本身就是字符串，不能取 [-1]）
           $mods = ($out | Where-Object { "$_" -match '\S' } | Select-Object -Last 1)
           $mods = "$mods".Trim()
@@ -168,7 +173,7 @@ jobs:
             --app-version $ver `
             --vendor "wxr" `
             --description "ClaudeChan - Java/APK Decompiler GUI" `
-            --input dist `
+            --input appdir `
             --main-jar ClaudeChan.jar `
             --icon icons/claude_chan_v2.ico `
             --win-per-user-install `
