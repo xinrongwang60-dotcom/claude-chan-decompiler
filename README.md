@@ -9,6 +9,9 @@
 ## 功能
 
 - 支持格式：class / jar / war / ear / zip / apk / dex / 文件夹 / 任意普通文件
+- 多格式识别（v2.9）：扩展名 + 文件头魔数双重判断，新增 gzip（.gz/.tgz）、tar、xapk / apks / aab / ipa / whl / nupkg 等归档；未知扩展名按 zip 魔数自动识别；7z / rar 友好提示
+- 并行解包 + 打开即时反馈：拖入文件立即弹进度框，可随时取消（v2.9）
+- 一键导出反编译工程（Ctrl+Shift+E）：完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开（v2.9，215MB fat jar 33 秒）
 - 文本格式：java / xml / json / yml / properties / sql / js / css / html / md / bat / sh / log 等自动识别与语法高亮
 - 源码/文本可直接编辑：Ctrl+S 保存、另存为、撤销/重做、未保存标记与关闭提示
 - 新建文件（Ctrl+N）：多种类型模板，Java 自动推断 package；jar/apk 写入解包缓存
@@ -24,14 +27,37 @@
 - 依赖与调用图：包依赖、类引用、入口方法调用链，支持导出 DOT
 - 导出 Gradle 工程骨架：普通 Java / Android，按 import 推断常见依赖
 - 书签与搜索历史（跨会话）、备注、搜索结果保存
-- 命令行批处理：`ClaudeChanCLI.bat --decompile` / `--diff` / `--deps` / `--gradle`
-- 自绘菜单与下拉框，4 套主题，支持导入 IntelliJ IDEA 主题
+- 命令行批处理：`ClaudeChanCLI.bat --decompile` / `--diff` / `--deps` / `--gradle` / `--list` / `--search` / `--source`
+- 自绘菜单与下拉框，6 套主题（默认极光昼/夜），支持导入 IntelliJ IDEA 主题
 - 单 exe 启动，支持拖拽打开；默认单实例，重复打开会在现有窗口载入
 
 ## 使用
 
 - 双击 `ClaudeChan.exe` 启动
 - 文件或文件夹直接拖进窗口
-- 完整操作见 `使用说明.md`
+- 完整操作见 `dist/使用说明.md`
+
+## AI / MCP 接入（v2.9.1）
+
+本工具可被 Claude Code、WorkBuddy、Cursor、Cline 等主流 AI Agent 直接调用：
+
+- **MCP Server**：`tools/mcp/claude_chan_mcp.py`，零依赖（纯 Python 标准库，stdio JSON-RPC），暴露 9 个工具：
+  `list_entries`（列条目）/ `decompile`（整包反编译）/ `read_class_source`（单类源码）/ `search_code`（全文搜索）/ `export_gradle_project`（导出工程）/ `apk_info`（包概览）/ `diff_versions`（版本对比）/ `deps_callgraph`（调用链）/ `engine_status`（环境自检）
+- **AI 友好 CLI**：`--list`（列条目）、`--search`（反编译源码全文搜索）、`--source`（单类源码直接输出），与原有 `--decompile` / `--gradle` / `--diff` / `--deps` 组成完整命令面
+- **接入配置**（WorkBuddy / Claude Code / Cursor / Cline 通用 json 片段）见 **`tools/mcp/README.md`**
+- **Skill**：WorkBuddy 与 Claude Code 均有配套 Skill（`~/.workbuddy/skills/decompiler-chan/`、`~/.claude/skills/decompiler-chan/`），AI 不走 MCP 也能命令行直调
+
+MCP 接入示例（各家客户端通用）：
+
+```json
+{
+  "mcpServers": {
+    "claudechan-decompiler": {
+      "command": "python",
+      "args": ["/path/to/decompiler-cn/tools/mcp/claude_chan_mcp.py"]
+    }
+  }
+}
+```
 
 本仓库仅包含源码。
