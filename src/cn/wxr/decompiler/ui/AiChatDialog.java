@@ -1,6 +1,7 @@
 package cn.wxr.decompiler.ui;
 
 import cn.wxr.decompiler.core.AiBridge;
+import cn.wxr.decompiler.core.AiChatStore;
 import cn.wxr.decompiler.core.Config;
 import cn.wxr.decompiler.core.I18n;
 import cn.wxr.decompiler.core.MiniJson;
@@ -75,8 +76,13 @@ public class AiChatDialog extends JDialog {
     private final JButton sendBtn = new JButton(I18n.t("AiChatDialog.s3"));
     private final JCheckBox attachCur = new JCheckBox(I18n.t("AiChatDialog.s4"));
 
-    /** 会话历史 {role, content}（system 由请求时动态拼，不存这里） */
-    private final List<String[]> history = new ArrayList<String[]>();
+    // v3.2.0 会话缓存/记忆：会话下拉 + 新建/删除/导出/测试连接
+    private final JComboBox<Object> sessionBox = new JComboBox<Object>();
+    /** 当前会话（null=尚未建立，首次发送时自动创建并持久化） */
+    private AiChatStore.Session cur;
+
+    /** 会话历史 {role, content}（system 由请求时动态拼，不存这里）；v3.2.0 起直接引用当前会话的消息表 */
+    private List<String[]> history = new ArrayList<String[]>();
     private volatile HttpURLConnection inflight; // 停止按钮断开当前请求
     private volatile boolean stopFlag;
 
@@ -169,6 +175,46 @@ public class AiChatDialog extends JDialog {
         JLabel hint = new JLabel(I18n.t("AiChatDialog.s12"));
         hint.setFont(small);
         cfg.add(hint, gc);
+
+        // ===== v3.2.0 会话行：会话下拉 + 新建/删除/导出/测试连接 =====
+        gc.gridx = 0; gc.gridy = 2; gc.gridwidth = 1; gc.weightx = 0;
+        JLabel l6 = new JLabel(I18n.t("AiChatDialog.s35"));
+        l6.setFont(small);
+        cfg.add(l6, gc);
+        gc.gridx = 1; gc.gridwidth = 2; gc.weightx = 1;
+        sessionBox.setFont(small);
+        cfg.add(sessionBox, gc);
+        gc.gridx = 3; gc.gridwidth = 1; gc.weightx = 0;
+        JButton newChatBtn = new JButton(I18n.t("AiChatDialog.s36"));
+        JButton delChatBtn = new JButton(I18n.t("AiChatDialog.s37"));
+        JButton exportBtn = new JButton(I18n.t("AiChatDialog.s38"));
+        JButton testBtn = new JButton(I18n.t("AiChatDialog.s39"));
+        for (JButton b : new JButton[]{newChatBtn, delChatBtn, exportBtn, testBtn}) {
+            b.setFont(small);
+            b.setMargin(new Insets(1, 8, 1, 8));
+        }
+        cfg.add(newChatBtn, gc);
+        gc.gridx = 4;
+        cfg.add(delChatBtn, gc);
+        gc.gridx = 5;
+        cfg.add(exportBtn, gc);
+        gc.gridx = 6; gc.gridwidth = 2;
+        cfg.add(testBtn, gc);
+        newChatBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { newSession(); }
+        });
+        delChatBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { deleteSession(); }
+        });
+        exportBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { exportMarkdown(); }
+        });
+        testBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { testConnection(); }
+        });
+        sessionBox.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { onSessionPicked(); }
+        });
         add(cfg, BorderLayout.NORTH);
 
         // ===== 对话区 =====
@@ -209,6 +255,8 @@ public class AiChatDialog extends JDialog {
             public void actionPerformed(ActionEvent e) {
                 history.clear();
                 chat.setText("");
+                if (cur != null && cur.title != null) cur.title = ""; // 重取标题
+                persist();
                 status(I18n.t("AiChatDialog.s15"));
             }
         });
@@ -240,6 +288,18 @@ public class AiChatDialog extends JDialog {
         // 目标文件：当前活动文件 → 上次输入
         File f = main != null ? main.activeFile() : null;
         if (f != null) setTarget(f);
+        // v3.2.0 恢复上次会话（有缓存就续聊，重开不丢上下文）
+        reloadSessions();
+        AiChatStore.Session last = AiChatStore.load(c.aiLastChat);
+        if (last != null) {
+            applySession(last);
+            sessionBox.setSelectedItem(sessionTitle(last));
+        } else if (sessionBox.getItemCount() > 0) {
+            // 没有记录就选最新一个会话展示，但不自动建立新会话
+            String id = ((String[]) sessionBox.getItemAt(0))[0];
+            AiChatStore.Session s = AiChatStore.load(id);
+            if (s != null) applySession(s);
+        }
     }
 
     private void setTarget(File f) {
@@ -263,6 +323,212 @@ public class AiChatDialog extends JDialog {
 
     private void status(String s) {
         appendChat(I18n.t("AiChatDialog.s17"), s, mutedColor());
+    }
+
+    // ---------- v3.2.0 会话缓存/记忆 ----------
+
+    private static String sessionTitle(AiChatStore.Session s) {
+        return (s.title == null || s.title.isEmpty()) ? s.id : s.title;
+    }
+
+    /** 会话下拉动作：切到选中的会话（切换前先存好当前会话） */
+    private void onSessionPicked() {
+        Object it = sessionBox.getSelectedItem();
+        if (!(it instanceof String[]) || cur == null) return;
+        String id = ((String[]) it)[0];
+        if (id.equals(cur.id)) return;
+        persist();
+        AiChatStore.Session s = AiChatStore.load(id);
+        if (s != null) applySession(s);
+    }
+
+    /** 应用会话到界面：清屏后按历史重绘 */
+    private void applySession(AiChatStore.Session s) {
+        cur = s;
+        history = cur.messages;
+        chat.setText("");
+        for (String[] m : history) renderMsg(m);
+    }
+
+    /** 按角色渲染一条历史消息（重开恢复用） */
+    private void renderMsg(String[] m) {
+        if ("user".equals(m[0])) {
+            appendChat(I18n.t("AiChatDialog.s20"), hideToolCalls(m[1]), new Color(0x2A, 0x60, 0xA0));
+        } else {
+            appendChat(I18n.t("AiChatDialog.s24"), hideToolCalls(m[1]), new Color(0x2B, 0x7A, 0x3B));
+        }
+    }
+
+    /** 刷新会话下拉框（保留当前选中） */
+    private void reloadSessions() {
+        sessionBox.removeAllItems();
+        for (String[] it : AiChatStore.listSessions()) sessionBox.addItem(it);
+    }
+
+    /** 新建会话 */
+    private void newSession() {
+        persist();
+        AiChatStore.Session s = new AiChatStore.Session();
+        s.id = AiChatStore.newTs();
+        s.title = I18n.t("AiChatDialog.s42"); // 新会话
+        cur = s;
+        history = cur.messages;
+        chat.setText("");
+        persist();
+        reloadSessions();
+        sessionBox.setSelectedItem(new String[]{s.id, s.title});
+        status(I18n.t("AiChatDialog.s43")); // 已新建会话
+        input.requestFocusInWindow();
+    }
+
+    /** 删除当前会话（确认后删文件，界面清空待新建） */
+    private void deleteSession() {
+        if (cur == null || cur.id.isEmpty()) return;
+        if (JOptionPane.showConfirmDialog(this, I18n.t("AiChatDialog.s44"), // 确认删除该会话？
+                I18n.t("AiChatDialog.s37"), JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        AiChatStore.delete(cur.id);
+        cur = null;
+        history = new ArrayList<String[]>();
+        chat.setText("");
+        reloadSessions();
+        Config.get().aiLastChat = "";
+        try { Config.get().save(); } catch (Exception ignored) {}
+        status(I18n.t("AiChatDialog.s45")); // 会话已删除
+    }
+
+    /** 持久化当前会话（后台线程，消息可能很大）；空会话不落盘 */
+    private void persist() {
+        final AiChatStore.Session s = cur;
+        if (s == null || s.messages.isEmpty()) return;
+        // 标题取首条用户消息前 24 字
+        if (s.title == null || s.title.isEmpty() || I18n.t("AiChatDialog.s42").equals(s.title)) {
+            for (String[] m : s.messages) {
+                if ("user".equals(m[0])) {
+                    String t = m[1].replace('\n', ' ').trim();
+                    s.title = t.length() > 24 ? t.substring(0, 24) + "…" : t;
+                    break;
+                }
+            }
+        }
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                String id = AiChatStore.save(s);
+                if (!id.isEmpty() && !id.equals(Config.get().aiLastChat)) {
+                    Config.get().aiLastChat = id;
+                    try { Config.get().save(); } catch (Exception ignored) {}
+                }
+            }
+        }, "cc-chat-save");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** 导出当前会话为 Markdown */
+    private void exportMarkdown() {
+        if (cur == null || cur.messages.isEmpty()) {
+            status(I18n.t("AiChatDialog.s46")); // 没有可导出的对话内容
+            return;
+        }
+        JFileChooser fc = new JFileChooser();
+        fc.setSelectedFile(new File("AI会话_" + cur.id + ".md"));
+        fc.setDialogTitle(I18n.t("AiChatDialog.s38"));
+        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File out = fc.getSelectedFile();
+        try {
+            StringBuilder sb = new StringBuilder();
+            sb.append("# ").append(sessionTitle(cur)).append("  \n\n");
+            sb.append("- ").append(Config.APP_NAME).append(" v").append(Config.VERSION)
+              .append("  \n- ").append(targetFile == null ? "" : targetFile.getAbsolutePath())
+              .append("\n\n---\n\n");
+            for (String[] m : cur.messages) {
+                String role = "user".equals(m[0]) ? I18n.t("AiChatDialog.s20") : I18n.t("AiChatDialog.s24");
+                sb.append("## 【").append(role).append("】\n\n").append(hideToolCalls(m[1])).append("\n\n");
+            }
+            java.io.Writer w = new java.io.OutputStreamWriter(
+                    new java.io.FileOutputStream(out), StandardCharsets.UTF_8);
+            try { w.write(sb.toString()); } finally { w.close(); }
+            status(I18n.t("AiChatDialog.s47") + out.getAbsolutePath()); // 已导出：
+        } catch (Exception ex) {
+            status(I18n.t("AiChatDialog.s48") + ex.getMessage()); // 导出失败：
+        }
+    }
+
+    /** 测试连接：发一条最小请求验证 API 地址/Key/模型可用 */
+    private void testConnection() {
+        String key = new String(apiKey.getPassword()).trim();
+        String urlBase = baseUrl.getSelectedItem() == null ? "" : baseUrl.getSelectedItem().toString().trim();
+        if (urlBase.isEmpty()) {
+            status(I18n.t("AiChatDialog.s18"));
+            return;
+        }
+        saveConfig();
+        status(I18n.t("AiChatDialog.s49")); // 正在测试连接…
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    List<String[]> msgs = new ArrayList<String[]>();
+                    msgs.add(new String[]{"user", "ping"});
+                    String reply = requestChat(urlBase, key, msgs, 16);
+                    SwingUtilities.invokeLater(new Runnable() {
+                        public void run() {
+                            status(I18n.t("AiChatDialog.s50")); // 连接成功，API 可用
+                        }
+                    });
+                } catch (final Exception ex) {
+                    SwingUtilities.invokeLater(new Runnable() {
+                        public void run() {
+                            status(I18n.t("AiChatDialog.s51") + ex.getMessage()); // 连接失败：
+                        }
+                    });
+                }
+            }
+        }, "cc-chat-test").start();
+    }
+
+    /** 上下文总字符数 */
+    private long ctxChars() {
+        long n = 0;
+        for (String[] m : history) n += m[1].length();
+        return n;
+    }
+
+    /**
+     * v3.2.0 自动压缩：上下文超过 aiCtxLimit（默认 35 万字符）时，把除最近 6 条外的
+     * 早期对话交给 AI 压成一条摘要；压缩请求失败则退化为截断（只保留最近 6 条）。
+     */
+    private void maybeCompact(String urlBase, String key) {
+        int limit = Math.max(50000, Config.get().aiCtxLimit);
+        if (ctxChars() <= limit) return;
+        final int keep = 6;
+        if (history.size() <= keep + 2) return;
+        StringBuilder sb = new StringBuilder();
+        for (String[] m : history.subList(0, history.size() - keep))
+            sb.append("【").append(m[0]).append("】\n").append(m[1]).append("\n\n");
+        String payload = sb.toString();
+        if (payload.length() > 300000) payload = payload.substring(payload.length() - 300000);
+        try {
+            List<String[]> cmp = new ArrayList<String[]>();
+            cmp.add(new String[]{"user", I18n.t("AiChatDialog.s52") + "\n\n" + payload});
+            String summary = requestChat(urlBase, key, cmp, 2000);
+            List<String[]> rebuilt = new ArrayList<String[]>();
+            rebuilt.add(new String[]{"user", "[" + I18n.t("AiChatDialog.s41") + "]\n" + summary});
+            rebuilt.addAll(history.subList(history.size() - keep, history.size()));
+            history.clear();
+            history.addAll(rebuilt);
+            persist();
+            SwingUtilities.invokeLater(new Runnable() {
+                public void run() { status(I18n.t("AiChatDialog.s53")); } // 对话过长，已自动压缩历史
+            });
+        } catch (final Exception ex) {
+            // 压缩失败退化为截断，不打断对话
+            List<String[]> tail = new ArrayList<String[]>(history.subList(history.size() - keep, history.size()));
+            history.clear();
+            history.addAll(tail);
+            persist();
+            SwingUtilities.invokeLater(new Runnable() {
+                public void run() { status(I18n.t("AiChatDialog.s54")); } // 对话过长：压缩失败，已截断早期历史
+            });
+        }
     }
 
     // ---------- 对话渲染 ----------
@@ -332,7 +598,15 @@ public class AiChatDialog extends JDialog {
             attachNote = "（已附加当前文件 " + name + "）";
         }
         final String shown = text + attachNote;
+        // v3.2.0 首次发送自动建立会话并持久化（标题随首条消息）
+        if (cur == null) {
+            cur = new AiChatStore.Session();
+            cur.id = AiChatStore.newTs();
+            String t = text.replace('\n', ' ').trim();
+            cur.title = t.length() > 24 ? t.substring(0, 24) + "…" : t;
+        }
         history.add(new String[]{"user", userMsg});
+        persist();
         input.setText("");
         sendBtn.setEnabled(false);
         stopFlag = false;
@@ -355,7 +629,8 @@ public class AiChatDialog extends JDialog {
                     status(I18n.t("AiChatDialog.s22"));
                     return;
                 }
-                final String reply = requestChat(urlBase, key);
+                maybeCompact(urlBase, key); // v3.2.0 上下文超限自动压缩
+                final String reply = requestChat(urlBase, key, history, 0);
                 if (reply == null) {
                     status(I18n.t("AiChatDialog.s23"));
                     return;
@@ -368,6 +643,7 @@ public class AiChatDialog extends JDialog {
                     }
                 });
                 history.add(new String[]{"assistant", reply});
+                persist();
                 // 解析工具调用
                 List<String[]> calls = parseToolCalls(reply);
                 if (calls.isEmpty()) {
@@ -432,6 +708,7 @@ public class AiChatDialog extends JDialog {
                     });
                 }
                 history.add(new String[]{"user", results.toString()});
+                persist();
             }
         } catch (final Exception ex) {
             SwingUtilities.invokeLater(new Runnable() {
@@ -559,14 +836,24 @@ public class AiChatDialog extends JDialog {
         return sb.toString();
     }
 
-    /** OpenAI 兼容 chat/completions 非流式请求；失败抛异常，取消返回 null */
+    /** OpenAI 兼容 chat/completions 非流式请求（默认消息表、不限 max_tokens） */
     private String requestChat(String urlBase, String key) throws Exception {
+        return requestChat(urlBase, key, history, 0);
+    }
+
+    /**
+     * OpenAI 兼容 chat/completions 非流式请求；失败抛异常，取消返回 null。
+     * v3.2.0：消息表参数化（自动压缩/测试连接复用），maxTokens&gt;0 时附加 max_tokens 上限。
+     */
+    private String requestChat(String urlBase, String key, List<String[]> msgs, int maxTokens) throws Exception {
         String url = urlBase.endsWith("/") ? urlBase + "chat/completions" : urlBase + "/chat/completions";
         StringBuilder body = new StringBuilder();
         body.append("{\"model\": \"").append(jsonEsc(model.getSelectedItem() == null ? "" : model.getSelectedItem().toString()))
-            .append("\", \"temperature\": 0.2, \"stream\": false, \"messages\": [");
+            .append("\", \"temperature\": 0.2, \"stream\": false");
+        if (maxTokens > 0) body.append(", \"max_tokens\": ").append(maxTokens);
+        body.append(", \"messages\": [");
         body.append("{\"role\": \"system\", \"content\": \"").append(jsonEsc(systemPrompt())).append("\"}");
-        for (String[] msg : history) {
+        for (String[] msg : msgs) {
             body.append(", {\"role\": \"").append(msg[0]).append("\", \"content\": \"")
                 .append(jsonEsc(msg[1])).append("\"}");
         }

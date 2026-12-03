@@ -1,12 +1,22 @@
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
+![Version](https://img.shields.io/badge/version-3.2.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+
 面向 Java / Android 的中文反编译桌面工具，Swing 界面，开箱即用。
 
-**Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, Gradle export, hot-patch recompile, MCP tools for AI agents, i18n (zh/en/ja/ko), 中文反编译工具
+**Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, Gradle export, hot-patch recompile, MCP tools for AI agents, i18n (zh/en/ja/ko), 中文反编译工具, AI assistant, deobfuscation
 
-![启动界面](docs/images/splash.png)
+![演示动图](docs/images/demo.gif)
 
-![桌面图标](docs/images/desktop-icon.png)
+*拖入 jar → 浏览与源码 → 查找高亮 → 夜主题 → 历史备份页*
+
+## English
+
+**ClaudeChan Decompiler** is a Chinese-friendly desktop GUI that decompiles `jar / war / ear / zip / apk / dex / class` into readable Java source (Fernflower / CFR / jadx engines, multi-process parallel). Beyond viewing, it closes the whole workflow: **editable source with syntax highlighting, full-text & in-project search (Notepad++-style find/replace), one-click Gradle project export, hot-patch recompilation back into the jar, ProGuard/R8 mapping retrace, APK signature & manifest inspection, version diff, and automatic file history backups**. It ships an **embedded AI assistant dialog** (any OpenAI-compatible endpoint) plus an **MCP server (15 tools) and AI-friendly CLI**, so Claude Code / Cursor / WorkBuddy / Cline can operate the tool directly. Runs on Java 8+; single exe on Windows, cross-platform zip available. UI in Chinese / English / 日本語 / 한국어.
+
+If you find it useful, please give it a ⭐ — it helps others discover the project.
+
+> 觉得有用的话，给个 ⭐ Star，让更多人看到这个项目。
 
 ## 功能
 
@@ -19,9 +29,11 @@
 - 🔗 **外部编辑器联动**（右键 / 文件菜单用 Notepad++ / VS Code / Sublime 打开当前文件并跳到光标行，大文件秒开）
 - 🔍 **Notepad++ 风格查找替换**（Ctrl+F / Ctrl+H 弹出五页签大对话框：查找 / 替换 / 文件查找 / 工程中查找 / 标记；普通 / 扩展 / 正则 + 全词 / 大小写 / 循环 / 反向；文件查找后台扫描可取消，「在文件中替换」保持原编码并自动备份进历史库；标记 = 行号槽旗标）
 - 🤖 **内嵌 AI 助手对话框**（v3.1.0，Ctrl+Shift+I，配 OpenAI 兼容 API Key 即可在 GUI 里对话——DeepSeek / Moonshot / OpenAI / Ollama 均可；AI 经工具桥直接操控本工具：类解读 / 入口分析 / 全文搜索 / 安全线索 / 打补丁 / 导出工程；权限两档——默认仅本工具只读，完全权限写操作弹确认）
+- 💬 **AI 会话缓存与记忆**（v3.2.0，多个会话本地缓存可切换 / 删除 / 重开继续聊；上下文超 35 万字符自动把早期对话压缩成摘要；一键测试连接；API Key 本地混淆存储；对话可导出 Markdown）
+- 💾 **未保存内容自动保存**（v3.2.0，关闭程序前与每 60 秒定时把未保存的编辑内容自动快照进历史库，崩溃 / 断电也能找回）
 - 🛠 **AI 专用任务工具**（explain_class 类解读 / find_entries 入口分析 / api_usage API 调用点 / string_refs 字符串引用 / security_hints 安全线索 / bytecode_view 字节码视图等，MCP 15 个工具 + CLI 对应命令，Claude Code / Cursor / WorkBuddy 等 Agent 直调）
 - 🗂 **文件历史备份**（首次打开备份原版、保存覆盖前备份旧内容、热修补自动记录产物；左侧「历史」树形页按源文件分组，单击只读预览、双击 / 右键还原处理；查找替换带预览 diff 与自动快照，改动历史一键还原；同一文件下次拖入即可查到之前全部改动记录）
-- 🧹 **备份自动清理**（每组滚动窗口 + 全局 500MB 预算 + 30 天过期三层限额，后台线程执行，备份不越积越大）
+- 🧹 **备份自动清理**（v3.2.0 起默认永不过期，想清随时手动清；同文件 30 秒连续保存自动节流只记最后一次；每文件滚动窗口 + 全局 500MB 预算兜底不越积越大；历史页清理菜单支持按设置清理 / 清空全部 / 备份设置）
 - 🌐 **多语言界面**（中文 / English / 日本語 / 한국어 工具菜单一键热切换，缺失条目自动回落中文，可手改 res/i18n 自定义文案）
 - 🖨 **打印当前文件**（Ctrl+P 系统打印对话框，页眉文件名、页脚页码）
 - 🆕 **新建文件**（Ctrl+N 多种类型模板，Java 自动推断 package；jar/apk 写入解包缓存）

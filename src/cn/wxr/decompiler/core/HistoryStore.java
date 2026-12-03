@@ -49,6 +49,7 @@ public final class HistoryStore {
                 case "save": label = "保存前"; break;
                 case "restore": label = "还原前"; break;
                 case "record": label = "记录"; break;
+                case "autosave": label = "自动保存"; break; // v3.2.0
                 default: label = type;
             }
             String base = ts + "  " + label;
@@ -93,7 +94,8 @@ public final class HistoryStore {
     }
 
     private static long expireMs() {
-        return Math.max(1, Config.get().historyExpireDays) * 24L * 3600L * 1000L;
+        int d = Config.get().historyExpireDays;
+        return d <= 0 ? 0 : d * 24L * 3600L * 1000L; // v3.2.0: 0 = 永不过期
     }
 
     /** 历史根目录：<workRoot>/history */
@@ -136,12 +138,58 @@ public final class HistoryStore {
         if (!enabled() || src == null || !src.isFile() || src.length() == 0) return null;
         File group = groupFor(src, true);
         if (group == null) return null;
+        // v3.2.0 保存节流：同一文件 throttle 秒内连续保存只记最后一次（防"别太离谱频繁"）
+        int thr = Config.get().historyThrottleSec;
+        if (thr > 0) {
+            Long last = lastBackupAt.get(src.getAbsolutePath());
+            long nowMs = System.currentTimeMillis();
+            if (last != null && nowMs - last.longValue() < thr * 1000L) return null;
+            lastBackupAt.put(src.getAbsolutePath(), Long.valueOf(nowMs));
+        }
         synchronized (HistoryStore.class) {
             List<Version> vs = versions(group);
             // 组里还没有任何版本：首备即视为原版
             String type = vs.isEmpty() ? "origin" : "save";
             String note = vs.isEmpty() ? "首次备份（打开时未留）" : "保存前";
             return backupLocked(src, type, note, group);
+        }
+    }
+
+    /**
+     * v3.2.0 未保存内容自动快照（退出 / 定时兜底调用）：把编辑器当前内容直接写进该文件的历史组。
+     * 类型 autosave，参与滚动窗口清理；内容与最近一版相同（CRC 一致）自动去重。
+     * @param src 对应源文件（可为 null 的新建文件则跳过）
+     * @param content 编辑器当前全文
+     * @return 快照文件，未写入返回 null
+     */
+    public static File autosave(File src, String content) {
+        if (!enabled() || src == null || content == null || content.isEmpty()) return null;
+        File group = groupFor(src, true);
+        if (group == null) return null;
+        synchronized (HistoryStore.class) {
+            try {
+                String ts = now();
+                String ext = extOf(src.getName());
+                File out = new File(group, "autosave_" + ts + (ext.isEmpty() ? "" : "." + ext));
+                BufferedWriter w = new BufferedWriter(new OutputStreamWriter(
+                        new FileOutputStream(out), StandardCharsets.UTF_8));
+                try { w.write(content); } finally { w.close(); }
+                // CRC 去重：与最近一版相同就删掉刚写的
+                List<Version> vs = versions(group);
+                long crc = crcOf(out);
+                if (!vs.isEmpty()) {
+                    File lastFile = new File(group, vs.get(vs.size() - 1).file);
+                    if (lastFile.isFile() && crcOf(lastFile) == crc) {
+                        out.delete();
+                        return null;
+                    }
+                }
+                appendManifest(group, new Version("autosave", ts, out.length(), out.getName(), "自动保存（退出/定时）"));
+                rollingTrimLocked(group);
+                return out;
+            } catch (Exception e) {
+                return null;
+            }
         }
     }
 
@@ -231,7 +279,47 @@ public final class HistoryStore {
         return source;
     }
 
+    // ---------- v3.2.0 手动清理入口 ----------
+
+    /** 清空全部备份目录；返回释放的字节数（统计在删除前算好） */
+    public static long wipeAll() {
+        long freed;
+        synchronized (HistoryStore.class) {
+            freed = sizeOf(root());
+            File[] ds = root().listFiles();
+            if (ds != null) for (File d : ds) deleteTree(d);
+        }
+        lastBackupAt.clear();
+        return freed;
+    }
+
+    /** 清空某个文件组的全部版本；返回释放的字节数 */
+    public static long wipeGroup(File groupDir) {
+        if (groupDir == null || !groupDir.isDirectory()) return 0;
+        long freed;
+        synchronized (HistoryStore.class) {
+            freed = sizeOf(groupDir);
+            deleteTree(groupDir);
+        }
+        return freed;
+    }
+
+    /** 立即按当前设置跑一轮清理（同步执行，供"清理过期"按钮）；返回释放的字节数（近似=清理前总大小-清理后总大小） */
+    public static long cleanNow() {
+        long before, after;
+        synchronized (HistoryStore.class) {
+            before = sizeOf(root());
+            cleanupLocked();
+            after = sizeOf(root());
+        }
+        return before - after;
+    }
+
     // ---------- 内部实现 ----------
+
+    /** v3.2.0 保存节流：源路径 → 上次备份时间（autosave 不节流，靠 CRC 去重兜底） */
+    private static final java.util.HashMap<String, Long> lastBackupAt =
+            new java.util.HashMap<String, Long>();
 
     /** 实际执行备份（调用方需持 HistoryStore.class 锁）；返回备份文件 */
     private static File backupLocked(File src, String type, String note, File group) {
@@ -311,12 +399,13 @@ public final class HistoryStore {
         File[] ds = root.listFiles();
         if (ds == null) return;
         long now = System.currentTimeMillis();
+        long exp = expireMs();
         List<File> alive = new ArrayList<File>();
-        // 1) 时间过期：整组删除（含原版——过期的东西留原版意义不大且占预算）
+        // 1) 时间过期：整组删除（含原版——过期的东西留原版意义不大且占预算）；0=永不过期跳过
         for (File d : ds) {
             if (!d.isDirectory()) continue;
             if (!new File(d, "manifest.txt").isFile()) { deleteTree(d); continue; }
-            if (now - d.lastModified() > expireMs()) deleteTree(d);
+            if (exp > 0 && now - d.lastModified() > exp) deleteTree(d);
             else alive.add(d);
         }
         // 2) 全局预算：按最近修改时间从旧到新整组淘汰（至少留一组）

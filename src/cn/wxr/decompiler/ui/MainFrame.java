@@ -252,9 +252,11 @@ public class MainFrame extends JFrame {
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) {
+                autosaveDirty(); // v3.2.0 关闭前把未保存内容快照进历史库，防丢
                 if (confirmExit()) System.exit(0);
             }
         });
+        startAutosaveTimer(); // v3.2.0 每 60 秒后台快照脏标签，崩溃/断电可找回
         setSize(1366, 850);
         setMinimumSize(new Dimension(1024, 660));
         setLocationRelativeTo(null);
@@ -442,15 +444,37 @@ public class MainFrame extends JFrame {
         });
         clean.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
-                cn.wxr.decompiler.core.HistoryStore.cleanupAsync();
-                Timer t = new Timer(800, new ActionListener() {
+                // v3.2.0 清理菜单：按设置清理 / 清空全部 / 备份设置
+                JPopupMenu pm = new JPopupMenu();
+                javax.swing.JMenuItem miExp = new javax.swing.JMenuItem(I18n.t("MainFrame.s640"));
+                javax.swing.JMenuItem miAll = new javax.swing.JMenuItem(I18n.t("MainFrame.s641"));
+                javax.swing.JMenuItem miCfg = new javax.swing.JMenuItem(I18n.t("MainFrame.s642"));
+                miExp.addActionListener(new ActionListener() {
                     public void actionPerformed(ActionEvent ev) {
+                        long freed = cn.wxr.decompiler.core.HistoryStore.cleanNow();
                         reloadHistory();
-                        statusLabel.setText(I18n.t("MainFrame.s17"));
+                        statusLabel.setText(I18n.t("MainFrame.s643") + fmtMB(freed));
                     }
                 });
-                t.setRepeats(false);
-                t.start();
+                miAll.addActionListener(new ActionListener() {
+                    public void actionPerformed(ActionEvent ev) {
+                        if (JOptionPane.showConfirmDialog(MainFrame.this, I18n.t("MainFrame.s644"),
+                                I18n.t("MainFrame.s641"), JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+                        long freed = cn.wxr.decompiler.core.HistoryStore.wipeAll();
+                        reloadHistory();
+                        statusLabel.setText(I18n.t("MainFrame.s643") + fmtMB(freed));
+                    }
+                });
+                miCfg.addActionListener(new ActionListener() {
+                    public void actionPerformed(ActionEvent ev) {
+                        showHistorySettings();
+                    }
+                });
+                pm.add(miExp);
+                pm.add(miAll);
+                pm.addSeparator();
+                pm.add(miCfg);
+                pm.show(clean, 0, clean.getHeight());
             }
         });
         historyTree.setRootVisible(false);
@@ -2142,9 +2166,86 @@ public class MainFrame extends JFrame {
         activeTabChanged();
     }
 
+    // ---------- v3.2.0 未保存内容自动快照（退出 + 定时兜底） ----------
+
+    /**
+     * 把所有脏文本标签的当前内容快照进历史库（HistoryStore.autosave，类型"自动保存"）。
+     * 退出前与每 60 秒定时调用；内容与最近版本相同自动去重，失败静默。
+     */
+    private void autosaveDirty() {
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            CodeView cv = tabAt(i);
+            if (cv == null) continue;
+            TabRec r = recs.get(cv);
+            if (r == null || !cv.isDirty() || !cv.docEditable() || r.binary) continue;
+            if (r.file == null || r.rel.startsWith("axml:") || r.rel.startsWith("hex:")
+                    || r.rel.startsWith("fail:") || r.rel.equals("welcome")) continue;
+            try {
+                cn.wxr.decompiler.core.HistoryStore.autosave(r.file, cv.currentText());
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /** 每 60 秒后台快照脏标签（崩溃/断电也能找回，内容没变自动去重） */
+    private void startAutosaveTimer() {
+        javax.swing.Timer t = new javax.swing.Timer(60000, new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                final MainFrame f = MainFrame.this;
+                Thread th = new Thread(new Runnable() {
+                    public void run() {
+                        f.autosaveDirty();
+                    }
+                }, "cc-autosave");
+                th.setDaemon(true);
+                th.start();
+            }
+        });
+        t.setRepeats(true);
+        t.start();
+    }
+
+    // ---------- v3.2.0 备份设置对话框 ----------
+
+    private static String fmtMB(long bytes) {
+        return String.format("%.1fMB", bytes / 1024.0 / 1024.0);
+    }
+
+    /** 备份设置：保留版本数 / 全局预算 / 过期天数（0=永不过期）/ 节流秒（0=不节流） */
+    private void showHistorySettings() {
+        final cn.wxr.decompiler.core.Config c = cn.wxr.decompiler.core.Config.get();
+        javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridLayout(4, 2, 8, 6));
+        javax.swing.JTextField keepF = new javax.swing.JTextField(String.valueOf(c.historyKeep), 8);
+        javax.swing.JTextField budgetF = new javax.swing.JTextField(String.valueOf(c.historyBudgetMB), 8);
+        javax.swing.JTextField expF = new javax.swing.JTextField(String.valueOf(c.historyExpireDays), 8);
+        javax.swing.JTextField thrF = new javax.swing.JTextField(String.valueOf(c.historyThrottleSec), 8);
+        p.add(new javax.swing.JLabel(I18n.t("MainFrame.s645")));
+        p.add(keepF);
+        p.add(new javax.swing.JLabel(I18n.t("MainFrame.s646")));
+        p.add(budgetF);
+        p.add(new javax.swing.JLabel(I18n.t("MainFrame.s647")));
+        p.add(expF);
+        p.add(new javax.swing.JLabel(I18n.t("MainFrame.s648")));
+        p.add(thrF);
+        int o = JOptionPane.showConfirmDialog(this, p, I18n.t("MainFrame.s642"),
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (o != JOptionPane.OK_OPTION) return;
+        try {
+            c.historyKeep = Math.max(1, Integer.parseInt(keepF.getText().trim()));
+            c.historyBudgetMB = Math.max(10, Integer.parseInt(budgetF.getText().trim()));
+            c.historyExpireDays = Math.max(0, Integer.parseInt(expF.getText().trim()));
+            c.historyThrottleSec = Math.max(0, Integer.parseInt(thrF.getText().trim()));
+            try { c.save(); } catch (Exception ignored) {}
+            statusLabel.setText(I18n.t("MainFrame.s649")); // 备份设置已保存
+            cn.wxr.decompiler.core.HistoryStore.cleanupAsync();
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s650") + ex.getMessage(), // 数值无效：
+                    I18n.t("MainFrame.s642"), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     /** 脏标签关闭前确认；返回 true 表示可以关闭 */
-    private boolean confirmCloseTab(CodeView cv) {
-        TabRec r = recs.get(cv);
+    private boolean confirmCloseTab(CodeView cv) {        TabRec r = recs.get(cv);
         if (r == null || !r.dirty) return true;
         int o = JOptionPane.showConfirmDialog(this,
                 "「" + r.title + I18n.t("MainFrame.s197"), I18n.t("MainFrame.s196"),

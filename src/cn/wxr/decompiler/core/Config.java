@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "3.1.0";
+    public static final String VERSION = "3.2.0";
 
     private static final Config INSTANCE = new Config();
 
@@ -40,20 +40,26 @@ public final class Config {
     public volatile int historyKeep = 10;
     /** v2.9.5 历史目录全局总预算 MB，超了按最久未动整组淘汰 */
     public volatile int historyBudgetMB = 500;
-    /** v2.9.5 历史组过期天数（距最近活动） */
-    public volatile int historyExpireDays = 30;
+    /** v2.9.5 历史组过期天数（距最近活动）；v3.2.0 起 0 = 永不过期（默认） */
+    public volatile int historyExpireDays = 0;
+    /** v3.2.0 同一文件连续保存的备份节流秒数（窗口内只记最后一次；0 = 不节流） */
+    public volatile int historyThrottleSec = 30;
     /** v3.0.0 界面语言：zh/en/ja/ko（切换后重启生效） */
     public volatile String uiLanguage = "zh";
     /** v3.1.0 文件查找上次扫描目录 */
     public volatile String lastScanDir = "";
     /** v3.1.0 AI 对话框：OpenAI 兼容端点（/chat/completions 前缀） */
     public volatile String aiBaseUrl = "https://api.deepseek.com/v1";
-    /** v3.1.0 AI 对话框：API Key（明文本地保存，仅本机使用） */
+    /** v3.1.0 AI 对话框：API Key（内存中明文，config.properties 里 v3.2.0 起混淆存储） */
     public volatile String aiApiKey = "";
     /** v3.1.0 AI 对话框：模型名（如 deepseek-chat，可空由服务端默认） */
     public volatile String aiModel = "";
     /** v3.1.0 AI 对话框权限：tool=仅本工具只读分析；full=含反编译/导出/打补丁等写操作 */
     public volatile String aiScope = "tool";
+    /** v3.2.0 AI 对话上下文压缩阈值（字符数），超过自动把早期对话压缩成摘要 */
+    public volatile int aiCtxLimit = 350000;
+    /** v3.2.0 上次活动的 AI 会话 id（重开对话框自动恢复） */
+    public volatile String aiLastChat = "";
 
     private File propFile;
     private Integer engineMajorCache;
@@ -104,7 +110,8 @@ public final class Config {
         historyEnabled = !"false".equalsIgnoreCase(p.getProperty("historyEnabled"));
         historyKeep = intProp(p, "historyKeep", 10);
         historyBudgetMB = intProp(p, "historyBudgetMB", 500);
-        historyExpireDays = intProp(p, "historyExpireDays", 30);
+        historyExpireDays = intProp(p, "historyExpireDays", 0); // v3.2.0 默认 0=永不过期
+        historyThrottleSec = intProp(p, "historyThrottleSec", 30);
         String lang = p.getProperty("uiLanguage");
         uiLanguage = (lang == null || lang.trim().isEmpty()) ? "zh" : lang.trim().toLowerCase();
         if (!"zh".equals(uiLanguage) && !"en".equals(uiLanguage) && !"ja".equals(uiLanguage) && !"ko".equals(uiLanguage))
@@ -114,11 +121,14 @@ public final class Config {
         String base = p.getProperty("aiBaseUrl");
         aiBaseUrl = (base == null || base.trim().isEmpty()) ? "https://api.deepseek.com/v1" : base.trim();
         String key = p.getProperty("aiApiKey");
-        aiApiKey = key == null ? "" : key.trim();
+        aiApiKey = key == null ? "" : deobfKey(key.trim());
         String model = p.getProperty("aiModel");
         aiModel = model == null ? "" : model.trim();
         String scope = p.getProperty("aiScope");
         aiScope = "full".equalsIgnoreCase(scope == null ? "" : scope.trim()) ? "full" : "tool";
+        aiCtxLimit = intProp(p, "aiCtxLimit", 350000);
+        String lc = p.getProperty("aiLastChat");
+        aiLastChat = lc == null ? "" : lc.trim();
         theme = p.getProperty("theme");
         if (theme == null || theme.trim().isEmpty()) {
             theme = "aurora";
@@ -156,12 +166,15 @@ public final class Config {
         p.setProperty("historyKeep", String.valueOf(historyKeep));
         p.setProperty("historyBudgetMB", String.valueOf(historyBudgetMB));
         p.setProperty("historyExpireDays", String.valueOf(historyExpireDays));
+        p.setProperty("historyThrottleSec", String.valueOf(historyThrottleSec));
         p.setProperty("uiLanguage", uiLanguage == null ? "zh" : uiLanguage);
         p.setProperty("lastScanDir", lastScanDir == null ? "" : lastScanDir);
         p.setProperty("aiBaseUrl", aiBaseUrl == null ? "" : aiBaseUrl);
-        p.setProperty("aiApiKey", aiApiKey == null ? "" : aiApiKey);
+        p.setProperty("aiApiKey", obfKey(aiApiKey == null ? "" : aiApiKey));
         p.setProperty("aiModel", aiModel == null ? "" : aiModel);
         p.setProperty("aiScope", "full".equals(aiScope) ? "full" : "tool");
+        p.setProperty("aiCtxLimit", String.valueOf(aiCtxLimit));
+        p.setProperty("aiLastChat", aiLastChat == null ? "" : aiLastChat);
         p.setProperty("codeDark", codeDark ? "true" : "false");
         p.setProperty("theme", theme == null ? "aurora" : theme);
         p.setProperty("uiPreset29", uiPreset29 ? "true" : "false");
@@ -176,6 +189,37 @@ public final class Config {
         int v = majorOf(engineJava);
         engineMajorCache = Integer.valueOf(v);
         return v;
+    }
+
+    // ---------- v3.2.0 API Key 本地混淆（XOR + Base64，防一眼明文；非加密） ----------
+
+    private static final char[] OBF_MARK = {'e', 'n', 'c', '1', ':'};
+    private static final byte[] OBF_XOR = "ClaudeChan-v3.2".getBytes(StandardCharsets.UTF_8);
+
+    /** 存盘：非空 Key 混淆为 enc1:...；已混淆或为空原样返回 */
+    static String obfKey(String plain) {
+        if (plain == null || plain.isEmpty() || isObf(plain)) return plain == null ? "" : plain;
+        byte[] raw = plain.getBytes(StandardCharsets.UTF_8);
+        for (int i = 0; i < raw.length; i++) raw[i] ^= OBF_XOR[i % OBF_XOR.length];
+        return new String(OBF_MARK) + java.util.Base64.getEncoder().encodeToString(raw);
+    }
+
+    /** 读盘：enc1: 前缀则还原明文；旧版明文 Key 兼容原样返回 */
+    static String deobfKey(String stored) {
+        if (stored == null || stored.isEmpty() || !isObf(stored)) return stored == null ? "" : stored;
+        try {
+            byte[] raw = java.util.Base64.getDecoder().decode(stored.substring(5));
+            for (int i = 0; i < raw.length; i++) raw[i] ^= OBF_XOR[i % OBF_XOR.length];
+            return new String(raw, StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return ""; // 损坏不回明文，宁可让用户重填
+        }
+    }
+
+    private static boolean isObf(String s) {
+        if (s.length() < 5) return false;
+        for (int i = 0; i < 5; i++) if (s.charAt(i) != OBF_MARK[i]) return false;
+        return true;
     }
 
     /** 执行 java -version 解析大版本（1.8 → 8） */
