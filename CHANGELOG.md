@@ -1,5 +1,21 @@
 # 更新日志
 
+## 2.9.3（2026-12-03）
+
+### 新增
+
+- **引擎多进程并行反编译（BatchParallel）**：Fernflower 与 CFR 按命令行长度切批后，多批同时交给多个引擎进程并行跑（worker = CPU 核数-1，上限 8），超大 jar / 大包全量反编译显著提速；任一批失败自动取消收摊并抛首个异常，取消（destroy）会杀掉全部工作进程。jadx 线程数由写死 4 改为按 CPU 核数自适应（4~16）。
+- 新增验收测试 `FernflowerFullTest`（Fernflower+JBR 全量反编译 fat jar）。
+
+### 变更
+
+- **删除 Fernflower「>5 万 class 退回目录模式」的回退路径**：目录模式会把 fat jar 嵌套依赖 jar（BOOT-INF/lib 等数百个包）一并全量反编译，正是大包跑几十分钟的根因。现在任何规模都走 class 清单分批 + 并行，大包不再有隐藏的性能悬崖。
+- 引擎运行时确认：默认探测 IntelliJ JBR（本机为 Java 25.0.2），Fernflower 在其上运行良好；无需更换 JDK17。
+
+### 说明
+
+- 本机实测（462 class 的 Spring Boot fat jar）：CFR 全量反编译 17.1s / 428 个源码，Fernflower（JBR 25）16.2s / 427 个源码；大包批次数越多并行收益越大（理论接近核数倍）。
+
 ## 2.9.2（2026-12-03）
 
 ### 新增

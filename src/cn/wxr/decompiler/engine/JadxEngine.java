@@ -141,7 +141,8 @@ public class JadxEngine implements Engine {
             cmd.add(tmpOut.getAbsolutePath());
             cmd.add("--no-res");
             cmd.add("--threads-count");
-            cmd.add("4");
+            // 按核数给足线程，大包反编译明显提速；上限 16 防止小核机器抖动
+            cmd.add(String.valueOf(Math.max(4, Math.min(Runtime.getRuntime().availableProcessors(), 16))));
             cmd.add(inputJar.getAbsolutePath());
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);

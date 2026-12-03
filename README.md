@@ -11,6 +11,7 @@
 - 支持格式：class / jar / war / ear / zip / apk / dex / 文件夹 / 任意普通文件
 - 多格式识别（v2.9）：扩展名 + 文件头魔数双重判断，新增 gzip（.gz/.tgz）、tar、xapk / apks / aab / ipa / whl / nupkg 等归档；未知扩展名按 zip 魔数自动识别；7z / rar 友好提示
 - 并行解包 + 打开即时反馈：拖入文件立即弹进度框，可随时取消（v2.9）
+- 引擎多进程并行反编译（v2.9.3）：Fernflower / CFR 切批后多进程并行（CPU 核数-1，上限 8），超大 jar / 大包全量反编译接近核数倍提速；jadx 线程按核数自适应；取消一次终止全部工作进程
 - 一键导出反编译工程（Ctrl+Shift+E）：完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开（v2.9，215MB fat jar 33 秒）
 - 文本格式：java / xml / json / yml / properties / sql / js / css / html / md / bat / sh / log 等自动识别与语法高亮
 - 源码/文本可直接编辑：Ctrl+S 保存、另存为、撤销/重做、未保存标记与关闭提示

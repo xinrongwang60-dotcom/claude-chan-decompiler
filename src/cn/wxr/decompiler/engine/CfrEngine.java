@@ -11,9 +11,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** CFR 0.152 备用引擎：老 class 更稳，JDK8 即可运行；不支持目录输入，按文件分批 */
+/** CFR 0.152 备用引擎：老 class 更稳，JDK8 即可运行；不支持目录输入，按文件分批并行 */
 public class CfrEngine implements Engine {
-    private volatile Process process;
+    private final List<Process> running = new ArrayList<Process>();
 
     public String name() {
         return "CFR 0.152（备用）";
@@ -62,24 +62,19 @@ public class CfrEngine implements Engine {
         if (!outDir.isDirectory() && !outDir.mkdirs())
             throw new IOException("无法创建输出目录: " + outDir);
         Config c = Config.get();
-        List<String> prefix = Arrays.asList(
+        final List<String> prefix = Arrays.asList(
                 c.engineJava.getAbsolutePath(),
                 "-Dfile.encoding=UTF-8",
                 "-cp", c.cfrJar.getAbsolutePath(),
                 "org.benf.cfr.reader.Main",
                 "--outputdir", outDir.getAbsolutePath());
-        long budget = 28000;
-        List<File> batch = new ArrayList<File>();
-        for (File f : files) {
-            batch.add(f);
-            budget -= f.getAbsolutePath().length() + 3;
-            if (budget <= 0) {
-                exec(prefix, batch, log);
-                batch = new ArrayList<File>();
-                budget = 28000;
+        // 多批时多进程并行（N = CPU 核数-1，上限 8）
+        List<List<File>> batches = BatchParallel.splitByArgLength(files);
+        BatchParallel.run(batches, new BatchParallel.Job() {
+            public void run(List<File> b) throws Exception {
+                exec(prefix, b, log);
             }
-        }
-        if (!batch.isEmpty()) exec(prefix, batch, log);
+        }, log);
     }
 
     private void exec(List<String> prefix, List<File> files, EngineLog log) throws Exception {
@@ -87,8 +82,9 @@ public class CfrEngine implements Engine {
         for (File f : files) cmd.add(f.getAbsolutePath());
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.redirectErrorStream(true);
-        process = pb.start();
-        BufferedReader r = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
+        Process p = pb.start();
+        synchronized (running) { running.add(p); }
+        BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
         try {
             String line;
             int n = 0;
@@ -101,13 +97,16 @@ public class CfrEngine implements Engine {
         } finally {
             r.close();
         }
-        process.waitFor();
-        process = null;
+        p.waitFor();
+        synchronized (running) { running.remove(p); }
         // CFR 单类失败退出码可能非 0，产物已写出即视为部分成功
     }
 
     public void destroy() {
-        Process p = process;
-        if (p != null) p.destroy();
+        synchronized (running) {
+            for (Process p : running) {
+                try { p.destroy(); } catch (Throwable ignored) {}
+            }
+        }
     }
 }

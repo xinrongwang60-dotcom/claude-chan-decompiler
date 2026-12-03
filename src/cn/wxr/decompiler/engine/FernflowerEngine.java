@@ -8,12 +8,11 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
-/** Fernflower（IDEA 内核）：需 Java 21+ 运行时（JBR） */
+/** Fernflower（IDEA 内核）：需 Java 21+ 运行时（JBR），多进程并行反编译 */
 public class FernflowerEngine implements Engine {
-    private volatile Process process;
+    private final List<Process> running = new ArrayList<Process>();
 
     public String name() {
         return "Fernflower（IDEA 内核）";
@@ -42,16 +41,12 @@ public class FernflowerEngine implements Engine {
 
     public void decompileDir(File inDir, File outDir, EngineLog log) throws Exception {
         // 不能把整个目录直接丢给 Fernflower：fat jar 的嵌套 jar（Spring Boot BOOT-INF/lib
-        // 等数百个依赖包）会被它一并全量反编译，跑几十分钟。只传 .class 文件清单，
-        // run() 按命令行长度分批；条目过多（>5 万）才退回目录模式。
+        // 等数百个依赖包）会被它一并全量反编译，跑几十分钟。永远只传 .class 文件清单，
+        // run() 按命令行长度分批并多进程并行；不再有"条目过多退回目录模式"的路径。
         List<File> classes = new ArrayList<File>();
         collectClassFiles(inDir, classes, 0);
         if (classes.isEmpty()) throw new IOException("目录中没有 class 文件: " + inDir);
-        if (classes.size() > 50000) {
-            run(Collections.singletonList(inDir), outDir, log);
-        } else {
-            run(classes, outDir, log);
-        }
+        run(classes, outDir, log);
     }
 
     private static void collectClassFiles(File dir, List<File> out, int depth) {
@@ -80,18 +75,13 @@ public class FernflowerEngine implements Engine {
         cmd.add(c.fernflowerJar.getAbsolutePath());
         cmd.add("org.jetbrains.java.decompiler.main.decompiler.ConsoleDecompiler");
         cmd.add("-dgs=1");
-        long budget = 28000;
-        List<File> batch = new ArrayList<File>();
-        for (File src : sources) {
-            batch.add(src);
-            budget -= src.getAbsolutePath().length() + 3;
-            if (budget <= 0) {
-                exec(cmd, batch, outDir, log);
-                batch = new ArrayList<File>();
-                budget = 28000;
+        // 按命令行长度切批，多批时多进程并行（N = CPU 核数-1，上限 8）
+        List<List<File>> batches = BatchParallel.splitByArgLength(sources);
+        BatchParallel.run(batches, new BatchParallel.Job() {
+            public void run(List<File> b) throws Exception {
+                exec(cmd, b, outDir, log);
             }
-        }
-        if (!batch.isEmpty()) exec(cmd, batch, outDir, log);
+        }, log);
     }
 
     private void exec(List<String> prefix, List<File> sources, File outDir, EngineLog log) throws Exception {
@@ -100,9 +90,10 @@ public class FernflowerEngine implements Engine {
         cmd.add(outDir.getAbsolutePath());
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.redirectErrorStream(true);
-        process = pb.start();
+        Process p = pb.start();
+        synchronized (running) { running.add(p); }
         StringBuilder tail = new StringBuilder();
-        BufferedReader r = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
+        BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
         try {
             String line;
             while ((line = r.readLine()) != null) {
@@ -115,8 +106,8 @@ public class FernflowerEngine implements Engine {
         } finally {
             r.close();
         }
-        int code = process.waitFor();
-        process = null;
+        int code = p.waitFor();
+        synchronized (running) { running.remove(p); }
         if (code != 0) {
             String t = tail.toString();
             if (t.length() > 800) t = t.substring(t.length() - 800);
@@ -125,8 +116,11 @@ public class FernflowerEngine implements Engine {
     }
 
     public void destroy() {
-        Process p = process;
-        if (p != null) p.destroy();
+        synchronized (running) {
+            for (Process p : running) {
+                try { p.destroy(); } catch (Throwable ignored) {}
+            }
+        }
     }
 
     static List<File> listJava(File dir) throws IOException {
