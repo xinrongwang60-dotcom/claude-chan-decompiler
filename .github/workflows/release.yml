@@ -22,21 +22,25 @@ jobs:
 
       - name: Build jar
         run: |
+          set -euxo pipefail
           rm -rf build dist/ClaudeChan.jar
           mkdir -p build dist/lib
           find src -name '*.java' > build/sources.txt
+          echo "sources: $(wc -l < build/sources.txt)"
           javac -encoding UTF-8 -source 1.8 -target 1.8 -g -nowarn -d build @build/sources.txt
+          mkdir -p build/res
+          cp icons/claude_chan_*.png build/res/ || true
           jar cfe dist/ClaudeChan.jar cn.wxr.decompiler.Main -C build .
           cp lib/cfr-bcv.jar lib/dex2jar-bcv.jar dist/lib/
           chmod +x dist/ClaudeChan.sh
 
       - name: Assemble cross-platform zip
         run: |
+          set -euxo pipefail
           VER="${GITHUB_REF_NAME#v}"
           [ "$VER" = "$GITHUB_REF_NAME" ] && VER="manual-$(date +%Y%m%d)"
-          cp dist/使用说明.md dist/使用说明.md.bak 2>/dev/null || true
           ( cd dist && zip -r "../ClaudeChan-${VER}-cross.zip" ClaudeChan.jar ClaudeChan.sh ClaudeChanCLI.bat 使用说明.md lib )
-          ls -la ClaudeChan-*.zip
+          ls -la ../ClaudeChan-*.zip
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
