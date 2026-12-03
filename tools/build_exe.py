@@ -18,7 +18,7 @@ import sys
 from PIL import Image
 
 ICONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'icons')
-VERSION = (2, 9, 5, 0)
+VERSION = (3, 0, 0, 0)
 
 
 def u16(b, o):

@@ -27,6 +27,8 @@ public final class Cli {
                     || "--gradle".equals(a) || "--list".equals(a) || "--search".equals(a)
                     || "--source".equals(a) || "--patch".equals(a) || "--hardening".equals(a)
                     || "--bench".equals(a)
+                    || "--explain".equals(a) || "--entries".equals(a) || "--usage".equals(a)
+                    || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)
                     || "--help".equals(a) || "-h".equals(a)
                     || "--version".equals(a)) return true;
         }
@@ -52,7 +54,9 @@ public final class Cli {
                 if ("--decompile".equals(a) || "--diff".equals(a) || "--deps".equals(a)
                         || "--gradle".equals(a) || "--list".equals(a) || "--search".equals(a)
                         || "--source".equals(a) || "--patch".equals(a) || "--hardening".equals(a)
-                        || "--bench".equals(a)) {
+                        || "--bench".equals(a)
+                        || "--explain".equals(a) || "--entries".equals(a) || "--usage".equals(a)
+                        || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)) {
                     cmd = a;
                 } else if ("-o".equals(a) || "--out".equals(a)) {
                     out = need(args, ++i, a);
@@ -136,11 +140,52 @@ public final class Cli {
                 File input = new File(pos.get(0));
                 return bench(input, out);
             }
+            if ("--explain".equals(cmd)) {
+                if (pos.size() < 2) return fail("--explain 需要 <输入文件> <类名>");
+                try { return aiOut(AiTools.explainClass(new File(pos.get(0)), pos.get(1)), out); }
+                catch (Exception e) { return fail("explain 失败: " + e.getMessage()); }
+            }
+            if ("--entries".equals(cmd)) {
+                if (pos.size() < 1) return fail("缺少输入文件");
+                try { return aiOut(AiTools.findEntries(new File(pos.get(0))), out); }
+                catch (Exception e) { return fail("entries 失败: " + e.getMessage()); }
+            }
+            if ("--usage".equals(cmd)) {
+                if (pos.size() < 2) return fail("--usage 需要 <输入文件> <类/方法片段>");
+                try { return aiOut(AiTools.apiUsage(new File(pos.get(0)), pos.get(1), limit), out); }
+                catch (Exception e) { return fail("usage 失败: " + e.getMessage()); }
+            }
+            if ("--strings".equals(cmd)) {
+                if (pos.size() < 2) return fail("--strings 需要 <输入文件> <关键字>");
+                try { return aiOut(AiTools.stringRefs(new File(pos.get(0)), pos.get(1), limit), out); }
+                catch (Exception e) { return fail("strings 失败: " + e.getMessage()); }
+            }
+            if ("--hints".equals(cmd)) {
+                if (pos.size() < 1) return fail("缺少输入文件");
+                try { return aiOut(AiTools.securityHints(new File(pos.get(0))), out); }
+                catch (Exception e) { return fail("hints 失败: " + e.getMessage()); }
+            }
+            if ("--bytecode".equals(cmd)) {
+                if (pos.size() < 2) return fail("--bytecode 需要 <输入文件> <类名>");
+                try { return aiOut(AiTools.bytecodeView(new File(pos.get(0)), pos.get(1)), out); }
+                catch (Exception e) { return fail("bytecode 失败: " + e.getMessage()); }
+            }
         } catch (NumberFormatException e) {
             return fail("--depth/--limit/--type 必须是数字");
         }
         usage();
         return 1;
+    }
+
+    /** AI 工具输出：-o 写文件（UTF-8），否则打印 stdout */
+    private static int aiOut(String text, String outPath) throws Exception {
+        if (outPath != null) {
+            write(new File(outPath), text);
+            System.out.println("AI_OK -> " + outPath + " (" + text.length() + " chars)");
+        } else {
+            System.out.println(text);
+        }
+        return 0;
     }
 
     private static String need(String[] args, int i, String opt) {
@@ -533,6 +578,19 @@ public final class Cli {
         System.out.println("      加固厂商识别（360/腾讯乐固/梆梆/爱加密/百度/阿里等）+ 处理建议");
         System.out.println("  --bench <输入> [-o 报告]");
         System.out.println("      三引擎质量对拍：反编译→回编译，统计可编译率与耗时");
+        System.out.println("  ---- v3.0.0 AI 专用任务工具（输出结构化文本，-o 可写文件）----");
+        System.out.println("  --explain <输入> <类名> [-o 文件]");
+        System.out.println("      类解读：声明/注解/字段/方法/外部调用/字符串常量 + 反编译源码");
+        System.out.println("  --entries <输入> [-o 文件]");
+        System.out.println("      入口分析：main / Spring Bean / Servlet / Android 组件 / SPI");
+        System.out.println("  --usage <输入> <类/方法片段> [--limit n] [-o 文件]");
+        System.out.println("      API 用法：某类/方法在包内被哪些类调用（字节码级，快）");
+        System.out.println("  --strings <输入> <关键字> [--limit n] [-o 文件]");
+        System.out.println("      字符串引用：关键字出现在哪些类的字符串常量里");
+        System.out.println("  --hints <输入> [-o 文件]");
+        System.out.println("      安全线索：硬编码 URL/口令字面量/加密 API/反射/动态加载/命令执行");
+        System.out.println("  --bytecode <输入> <类名> [-o 文件]");
+        System.out.println("      字节码视图（javap -p -c，需要 JDK 环境）");
         System.out.println("  --version / --help");
     }
 }

@@ -30,6 +30,9 @@ jobs:
           javac -encoding UTF-8 -source 1.8 -target 1.8 -g -nowarn -cp lib/rsyntaxtextarea.jar -d build @build/sources.txt
           mkdir -p build/res
           cp icons/claude_chan_*.png build/res/ || true
+          # v3.0.0 多语言资源打进 jar
+          mkdir -p build/res/i18n
+          cp res/i18n/*.properties build/res/i18n/
           ( cd build && jar xf ../lib/rsyntaxtextarea.jar )
           jar cfe dist/ClaudeChan.jar cn.wxr.decompiler.Main -C build .
           cp lib/cfr-bcv.jar lib/dex2jar-bcv.jar dist/lib/

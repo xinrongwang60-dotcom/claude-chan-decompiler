@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import cn.wxr.decompiler.core.Project;
 
 import javax.swing.BorderFactory;
@@ -54,7 +56,7 @@ public final class NewFileDialog extends JDialog {
 
     private static List<Type> types() {
         List<Type> t = new ArrayList<Type>();
-        t.add(new Type("Java 源码 (*.java)", ".java", "java"));
+        t.add(new Type(I18n.t("NewFileDialog.s475"), ".java", "java"));
         t.add(new Type("XML (*.xml)", ".xml", "xml"));
         t.add(new Type("HTML (*.html)", ".html", "html"));
         t.add(new Type("JSON (*.json)", ".json", "json"));
@@ -68,9 +70,9 @@ public final class NewFileDialog extends JDialog {
         t.add(new Type("Python (*.py)", ".py", "py"));
         t.add(new Type("Kotlin (*.kt)", ".kt", "js"));
         t.add(new Type("Go (*.go)", ".go", "go"));
-        t.add(new Type("批处理 (*.bat)", ".bat", "bat"));
+        t.add(new Type(I18n.t("NewFileDialog.s476"), ".bat", "bat"));
         t.add(new Type("Shell (*.sh)", ".sh", "sh"));
-        t.add(new Type("纯文本 (*.txt)", ".txt", "txt"));
+        t.add(new Type(I18n.t("NewFileDialog.s477"), ".txt", "txt"));
         return t;
     }
 
@@ -85,7 +87,7 @@ public final class NewFileDialog extends JDialog {
 
     public NewFileDialog(MainFrame owner, Project project, File defaultDir, boolean archiveProject,
                          Created listener) {
-        super(owner, "新建文件", true);
+        super(owner, I18n.t("NewFileDialog.s478"), true);
         this.project = project;
         this.archiveProject = archiveProject;
         this.listener = listener;
@@ -96,7 +98,7 @@ public final class NewFileDialog extends JDialog {
         nameField.setFont(new Font("Microsoft YaHei UI", Font.PLAIN, 13));
         dirField.setEditable(false);
         dirField.setText(dir.getAbsolutePath());
-        dirField.setToolTipText("保存目录（不可直接编辑，点浏览修改）");
+        dirField.setToolTipText(I18n.t("NewFileDialog.s479"));
 
         JPanel form = new JPanel(new GridBagLayout());
         form.setBorder(BorderFactory.createEmptyBorder(12, 14, 4, 14));
@@ -106,13 +108,13 @@ public final class NewFileDialog extends JDialog {
         c.gridx = 0;
         c.gridy = 0;
         c.weightx = 0;
-        form.add(new JLabel("文件名:"), c);
+        form.add(new JLabel(I18n.t("NewFileDialog.s480")), c);
         c.gridx = 1;
         c.weightx = 1;
         form.add(nameField, c);
         c.gridx = 2;
         c.weightx = 0;
-        form.add(new JLabel("类型:"), c);
+        form.add(new JLabel(I18n.t("NewFileDialog.s481")), c);
         c.gridx = 3;
         c.weightx = 0;
         typeBox.setPreferredSize(new Dimension(190, 26));
@@ -121,7 +123,7 @@ public final class NewFileDialog extends JDialog {
         c.gridx = 0;
         c.gridy = 1;
         c.weightx = 0;
-        form.add(new JLabel("位置:"), c);
+        form.add(new JLabel(I18n.t("NewFileDialog.s482")), c);
         c.gridx = 1;
         c.gridwidth = 2;
         c.weightx = 1;
@@ -129,12 +131,12 @@ public final class NewFileDialog extends JDialog {
         c.gridx = 3;
         c.gridwidth = 1;
         c.weightx = 0;
-        JButton browse = new JButton("浏览…");
+        JButton browse = new JButton(I18n.t("DiffDialog.s431"));
         form.add(browse, c);
 
         String noteText = archiveProject
-                ? "写入解包缓存目录，不会回写原 jar/apk。"
-                : project != null ? "保存到当前项目目录（磁盘文件）。" : "保存到磁盘目录。";
+                ? I18n.t("NewFileDialog.s483")
+                : project != null ? I18n.t("NewFileDialog.s484") : I18n.t("NewFileDialog.s485");
         JLabel note = new JLabel(noteText);
         note.setFont(new Font("Microsoft YaHei UI", Font.PLAIN, 12));
         note.setForeground(ModernUI.MUTED);
@@ -146,8 +148,8 @@ public final class NewFileDialog extends JDialog {
 
         add(form, BorderLayout.CENTER);
         JPanel bottom = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
-        JButton ok = new JButton("创建");
-        JButton cancel = new JButton("取消");
+        JButton ok = new JButton(I18n.t("NewFileDialog.s486"));
+        JButton cancel = new JButton(I18n.t("MainFrame.s25"));
         bottom.add(ok);
         bottom.add(cancel);
         add(bottom, BorderLayout.SOUTH);
@@ -161,7 +163,7 @@ public final class NewFileDialog extends JDialog {
             public void actionPerformed(ActionEvent e) {
                 JFileChooser fc = new JFileChooser(dir);
                 fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-                fc.setDialogTitle("选择保存目录");
+                fc.setDialogTitle(I18n.t("NewFileDialog.s487"));
                 if (fc.showOpenDialog(NewFileDialog.this) == JFileChooser.APPROVE_OPTION) {
                     dir = fc.getSelectedFile();
                     dirField.setText(dir.getAbsolutePath());
@@ -211,27 +213,27 @@ public final class NewFileDialog extends JDialog {
         if (t == null) return;
         String name = nameField.getText().trim();
         if (name.isEmpty()) {
-            warn("请输入文件名。");
+            warn(I18n.t("NewFileDialog.s488"));
             return;
         }
         if (name.equals(".") || name.equals("..") || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0
                 || containsIllegal(name)) {
-            warn("文件名不能包含 \\ / : * ? \" < > | 等字符。");
+            warn(I18n.t("NewFileDialog.s489"));
             return;
         }
         if (!name.toLowerCase(Locale.ROOT).endsWith(t.ext)) name += t.ext;
         File target = new File(dir, name);
         if (target.isDirectory()) {
-            warn("同名目录已存在：\n" + target.getAbsolutePath());
+            warn(I18n.t("NewFileDialog.s490") + target.getAbsolutePath());
             return;
         }
         if (target.exists()) {
-            warn("文件已存在，换一个名字：\n" + target.getAbsolutePath());
+            warn(I18n.t("NewFileDialog.s491") + target.getAbsolutePath());
             return;
         }
         File parent = target.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-            warn("无法创建目录：\n" + parent);
+            warn(I18n.t("NewFileDialog.s492") + parent);
             return;
         }
         String text = template(t.kind, name, packageFor(target));
@@ -243,7 +245,7 @@ public final class NewFileDialog extends JDialog {
                 w.close();
             }
         } catch (Exception ex) {
-            warn("创建失败：" + ex.getMessage());
+            warn(I18n.t("NewFileDialog.s493") + ex.getMessage());
             return;
         }
         String rel = relOf(target);
@@ -281,7 +283,7 @@ public final class NewFileDialog extends JDialog {
     }
 
     private void warn(String msg) {
-        JOptionPane.showMessageDialog(this, msg, "新建文件", JOptionPane.WARNING_MESSAGE);
+        JOptionPane.showMessageDialog(this, msg, I18n.t("NewFileDialog.s478"), JOptionPane.WARNING_MESSAGE);
     }
 
     /** 由目标目录反推 Java 包名：优先去掉 src/main/java、src/ 前缀 */

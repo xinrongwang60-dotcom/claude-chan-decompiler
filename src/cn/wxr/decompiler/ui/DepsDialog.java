@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import cn.wxr.decompiler.core.DependencyAnalyzer;
 import cn.wxr.decompiler.core.Descriptors;
 import cn.wxr.decompiler.core.Project;
@@ -47,7 +49,7 @@ import java.util.List;
 public class DepsDialog extends JDialog {
     private final Project project;
     private DependencyAnalyzer analyzer;
-    private final JLabel status = new JLabel("正在扫描 class…");
+    private final JLabel status = new JLabel(I18n.t("DepsDialog.s403"));
     private final JProgressBar bar = new JProgressBar();
     private final JTextArea overview = area();
     private final DefaultListModel<String> pkgModel = new DefaultListModel<String>();
@@ -65,7 +67,7 @@ public class DepsDialog extends JDialog {
     private final List<String> entryKeys = new ArrayList<String>();
 
     public DepsDialog(MainFrame owner, Project project) {
-        super(owner, "依赖与调用图", true);
+        super(owner, I18n.t("DepsDialog.s404"), true);
         this.project = project;
         setLayout(new BorderLayout(6, 6));
         JPanel north = new JPanel(new BorderLayout(6, 0));
@@ -77,15 +79,15 @@ public class DepsDialog extends JDialog {
         add(north, BorderLayout.NORTH);
 
         JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("概览", new JScrollPane(overview));
-        tabs.addTab("包依赖", buildPackageTab());
-        tabs.addTab("类依赖", buildClassTab());
-        tabs.addTab("调用链", buildCallTab());
+        tabs.addTab(I18n.t("ApkInfoDialog.s398"), new JScrollPane(overview));
+        tabs.addTab(I18n.t("DepsDialog.s405"), buildPackageTab());
+        tabs.addTab(I18n.t("DepsDialog.s406"), buildClassTab());
+        tabs.addTab(I18n.t("DepsDialog.s407"), buildCallTab());
         add(tabs, BorderLayout.CENTER);
 
         JPanel south = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 6));
-        JButton dot = new JButton("导出 DOT / 报告…");
-        JButton close = new JButton("关闭");
+        JButton dot = new JButton(I18n.t("DepsDialog.s408"));
+        JButton close = new JButton(I18n.t("ApkInfoDialog.s402"));
         dot.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 exportFiles();
@@ -157,7 +159,7 @@ public class DepsDialog extends JDialog {
             }
         });
         JPanel top = new JPanel(new BorderLayout(6, 0));
-        top.add(new JLabel("过滤:"), BorderLayout.WEST);
+        top.add(new JLabel(I18n.t("DepsDialog.s409")), BorderLayout.WEST);
         top.add(classFilter, BorderLayout.CENTER);
         JSplitPane sp = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
                 new JScrollPane(classList), new JScrollPane(classDetail));
@@ -170,12 +172,12 @@ public class DepsDialog extends JDialog {
 
     private JPanel buildCallTab() {
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
-        top.add(new JLabel("入口方法:"));
+        top.add(new JLabel(I18n.t("DepsDialog.s410")));
         entryCombo.setPreferredSize(new Dimension(520, 26));
         top.add(entryCombo);
-        top.add(new JLabel("深度:"));
+        top.add(new JLabel(I18n.t("DepsDialog.s411")));
         top.add(depthSpinner);
-        JButton build = new JButton("生成调用链");
+        JButton build = new JButton(I18n.t("DepsDialog.s412"));
         build.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 buildCallTree();
@@ -207,17 +209,17 @@ public class DepsDialog extends JDialog {
                 try {
                     analyzer = get();
                     if (analyzer == null) throw new Exception(err);
-                    status.setText("类 " + analyzer.classes.size() + " / 包 " + analyzer.packages().size()
-                            + " / 内部包依赖边 " + analyzer.packageEdges().size());
+                    status.setText(I18n.t("MainFrame.s178") + analyzer.classes.size() + I18n.t("DepsDialog.s413") + analyzer.packages().size()
+                            + I18n.t("DepsDialog.s414") + analyzer.packageEdges().size());
                     overview.setText(analyzer.report());
                     overview.setCaretPosition(0);
                     fillPackages();
                     fillClasses();
                     fillEntries();
                 } catch (Exception e) {
-                    status.setText("分析失败: " + e.getMessage());
-                    JOptionPane.showMessageDialog(DepsDialog.this, "分析失败：\n" + e.getMessage(),
-                            "依赖分析", JOptionPane.ERROR_MESSAGE);
+                    status.setText(I18n.t("DepsDialog.s415") + e.getMessage());
+                    JOptionPane.showMessageDialog(DepsDialog.this, I18n.t("DepsDialog.s416") + e.getMessage(),
+                            I18n.t("DepsDialog.s417"), JOptionPane.ERROR_MESSAGE);
                 }
             }
         }.execute();
@@ -228,7 +230,7 @@ public class DepsDialog extends JDialog {
         pkgKeys.clear();
         for (String p : analyzer.packages()) {
             pkgKeys.add(p);
-            pkgModel.addElement(p.isEmpty() ? "(默认包)" : Descriptors.javaName(p));
+            pkgModel.addElement(p.isEmpty() ? I18n.t("DepsDialog.s418") : Descriptors.javaName(p));
         }
         if (!pkgModel.isEmpty()) pkgList.setSelectedIndex(0);
     }
@@ -247,7 +249,7 @@ public class DepsDialog extends JDialog {
             if (classModel.size() >= 5000) break;
         }
         if (!classModel.isEmpty()) classList.setSelectedIndex(0);
-        else classDetail.setText("（无匹配类）");
+        else classDetail.setText(I18n.t("DepsDialog.s419"));
     }
 
     private void fillEntries() {
@@ -258,14 +260,14 @@ public class DepsDialog extends JDialog {
             entryCombo.addItem(DependencyAnalyzer.displayMethodKey(key));
         }
         if (entryKeys.isEmpty()) {
-            entryCombo.addItem("（未发现 main / Android 生命周期等入口）");
+            entryCombo.addItem(I18n.t("DepsDialog.s420"));
         }
     }
 
     private void buildCallTree() {
         int i = entryCombo.getSelectedIndex();
         if (analyzer == null || i < 0 || i >= entryKeys.size()) {
-            callText.setText("请先选择入口方法");
+            callText.setText(I18n.t("DepsDialog.s421"));
             return;
         }
         int depth = ((Number) depthSpinner.getValue()).intValue();
@@ -275,22 +277,22 @@ public class DepsDialog extends JDialog {
 
     private void exportFiles() {
         if (analyzer == null) {
-            JOptionPane.showMessageDialog(this, "分析尚未完成", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("DepsDialog.s422"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         JFileChooser fc = new JFileChooser();
         fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        fc.setDialogTitle("选择导出目录（生成 packages.dot / classes.dot / deps-report.txt）");
+        fc.setDialogTitle(I18n.t("DepsDialog.s423"));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         File dir = fc.getSelectedFile();
         try {
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new Exception("无法创建目录");
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new Exception(I18n.t("DepsDialog.s424"));
             write(new File(dir, "packages.dot"), analyzer.dotPackage());
             write(new File(dir, "classes.dot"), analyzer.dotClass());
             write(new File(dir, "deps-report.txt"), analyzer.report());
-            status.setText("已导出: " + dir.getAbsolutePath());
+            status.setText(I18n.t("MainFrame.s245") + dir.getAbsolutePath());
         } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "导出失败: " + e.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s246") + e.getMessage(), I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
         }
     }
 

@@ -5,7 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/** class 文件轻量摘要：类名/父类/接口/方法签名/字段签名/字符串常量（版本对比用） */
+/** class 文件轻量摘要：类名/父类/接口/方法签名/字段签名/字符串常量/运行时注解（版本对比与 AI 分析用） */
 public final class ClassSummary {
     public final String name;              // 内部名 a/b/C
     public final String superName;         // 可空
@@ -14,6 +14,7 @@ public final class ClassSummary {
     public final Set<String> methods = new LinkedHashSet<String>();   // "name desc"
     public final Set<String> fields = new LinkedHashSet<String>();    // "name desc"
     public final Set<String> strings = new LinkedHashSet<String>();   // CONSTANT_String 值
+    public final Set<String> annotations = new LinkedHashSet<String>(); // 运行时注解全名（v3.0.0 AI 入口分析用）
 
     private ClassSummary(String name, String superName, int major) {
         this.name = name;
@@ -95,8 +96,8 @@ public final class ClassSummary {
                 if (in != null) cs.interfaces.add(in);
                 pos += 2;
             }
-            pos = fieldsOrMethods(b, pos, tag, a, utf8, cs.fields);
-            pos = fieldsOrMethods(b, pos, tag, a, utf8, cs.methods);
+            pos = fieldsOrMethods(b, pos, tag, a, utf8, cs.fields, cs.annotations);
+            pos = fieldsOrMethods(b, pos, tag, a, utf8, cs.methods, cs.annotations);
             if (pos + 2 <= b.length) {
                 int attrCount = u2(b, pos);
                 pos += 2;
@@ -105,8 +106,12 @@ public final class ClassSummary {
                     long len = u4(b, pos + 2);
                     pos += 6;
                     if (len < 0 || pos + len > b.length) break;
-                    if (utf8Name(nameIdx, utf8) != null && len < 16L * 1024 * 1024) {
-                        // 类级属性无需解析
+                    String attrName = utf8Name(nameIdx, utf8);
+                    if (attrName != null && len < 16L * 1024 * 1024) {
+                        // 类级 RuntimeVisibleAnnotations：收集注解类型（AI 入口分析用）
+                        if ("RuntimeVisibleAnnotations".equals(attrName)) {
+                            readAnnotations(b, pos, pos + (int) len, utf8, cs.annotations);
+                        }
                     }
                     pos += (int) len;
                 }
@@ -124,7 +129,8 @@ public final class ClassSummary {
         }
     }
 
-    private static int fieldsOrMethods(byte[] b, int pos, int[] tag, int[] a, String[] utf8, Set<String> out) {
+    private static int fieldsOrMethods(byte[] b, int pos, int[] tag, int[] a, String[] utf8,
+                                       Set<String> out, Set<String> annOut) {
         if (pos + 2 > b.length) return b.length;
         int count = u2(b, pos);
         pos += 2;
@@ -138,13 +144,76 @@ public final class ClassSummary {
             int attr = u2(b, pos);
             pos += 2;
             for (int k = 0; k < attr && pos + 6 <= b.length; k++) {
+                int anIdx = u2(b, pos);
                 long len = u4(b, pos + 2);
                 pos += 6;
                 if (len < 0 || pos + len > b.length) return b.length;
+                String attrName = utf8Name(anIdx, utf8);
+                if (attrName != null && "RuntimeVisibleAnnotations".equals(attrName) && len < 4L * 1024 * 1024) {
+                    readAnnotations(b, pos, pos + (int) len, utf8, annOut);
+                }
                 pos += (int) len;
             }
         }
         return pos;
+    }
+
+    /** 解析 RuntimeVisibleAnnotations 属性体：只取注解类型名，跳过元素值（AI 入口分析用） */
+    private static void readAnnotations(byte[] b, int pos, int end, String[] utf8, Set<String> out) {
+        try {
+            if (pos + 2 > end) return;
+            int num = u2(b, pos);
+            pos += 2;
+            for (int i = 0; i < num && pos + 4 <= end; i++) {
+                int typeIdx = u2(b, pos);
+                pos += 2;
+                String d = utf8Name(typeIdx, utf8);   // 形如 Lorg/springframework/stereotype/Component;
+                if (d != null && d.length() > 2 && d.charAt(0) == 'L' && d.endsWith(";")) {
+                    out.add(Descriptors.javaName(d.substring(1, d.length() - 1)));
+                }
+                int pairs = u2(b, pos);
+                pos += 2;
+                pos = skipElementPairs(b, pos, end, pairs);
+            }
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** 跳过注解元素值对（element_value_pairs），只推进位置 */
+    private static int skipElementPairs(byte[] b, int pos, int end, int pairs) {
+        for (int i = 0; i < pairs && pos + 2 <= end; i++) {
+            pos += 2; // element_name_index
+            pos = skipElementValue(b, pos, end);
+        }
+        return pos;
+    }
+
+    /** 跳过一个 element_value 结构，返回新位置 */
+    private static int skipElementValue(byte[] b, int pos, int end) {
+        if (pos + 1 > end) return end;
+        char tag = (char) (b[pos] & 0xFF);
+        pos++;
+        switch (tag) {
+            case 'B': case 'C': case 'D': case 'F': case 'I':
+            case 'J': case 'S': case 'Z': case 's': case 'c':
+                return pos + 2;
+            case 'e':
+                return pos + 4;
+            case '@':
+                if (pos + 4 > end) return end;
+                pos += 2;
+                int pairs = u2(b, pos);
+                pos += 2;
+                return skipElementPairs(b, pos, end, pairs);
+            case '[':
+                if (pos + 2 > end) return end;
+                int n = u2(b, pos);
+                pos += 2;
+                for (int i = 0; i < n; i++) pos = skipElementValue(b, pos, end);
+                return pos;
+            default:
+                return end;
+        }
     }
 
     private static String className(int[] tag, int[] a, String[] utf8, int idx) {

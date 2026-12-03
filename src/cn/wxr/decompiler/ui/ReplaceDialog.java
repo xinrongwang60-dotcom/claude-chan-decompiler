@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import cn.wxr.decompiler.core.EditTool;
 import cn.wxr.decompiler.core.Project;
 
@@ -26,38 +28,38 @@ public class ReplaceDialog extends JDialog {
     private final MainFrame main;
     private final JTextField find = new JTextField(24);
     private final JTextField repl = new JTextField(24);
-    private final JCheckBox regex = new JCheckBox("正则");
-    private final JCheckBox ignoreCase = new JCheckBox("忽略大小写", true);
-    private final JCheckBox fuzzy = new JCheckBox("模糊(仅搜索)");
-    private final JRadioButton scopeAll = new JRadioButton("全部源码", true);
-    private final JRadioButton scopeCur = new JRadioButton("当前文件", false);
+    private final JCheckBox regex = new JCheckBox(I18n.t("ReplaceDialog.s495"));
+    private final JCheckBox ignoreCase = new JCheckBox(I18n.t("ReplaceDialog.s496"), true);
+    private final JCheckBox fuzzy = new JCheckBox(I18n.t("ReplaceDialog.s497"));
+    private final JRadioButton scopeAll = new JRadioButton(I18n.t("ReplaceDialog.s498"), true);
+    private final JRadioButton scopeCur = new JRadioButton(I18n.t("ReplaceDialog.s499"), false);
     private final JTextArea preview = new JTextArea(16, 90);
-    private final JLabel status = new JLabel("输入查找/替换内容后先预览");
-    private final JButton doBtn = new JButton("执行替换");
+    private final JLabel status = new JLabel(I18n.t("ReplaceDialog.s500"));
+    private final JButton doBtn = new JButton(I18n.t("ReplaceDialog.s501"));
     private String currentRel;
 
     public ReplaceDialog(MainFrame main) {
-        super(main, "全局查找替换（自动备份）", true);
+        super(main, I18n.t("ReplaceDialog.s502"), true);
         this.main = main;
         currentRel = main.activeJavaRel();
         Project p = main.getProject();
         if (p == null) {
-            JOptionPane.showMessageDialog(main, "请先打开文件", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(main, I18n.t("MainFrame.s230"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             dispose();
             return;
         }
         setLayout(new BorderLayout(6, 6));
         JPanel form = new JPanel(new BorderLayout(0, 4));
         JPanel r1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        r1.add(new JLabel("查找:"));
+        r1.add(new JLabel(I18n.t("CodeView.s376")));
         r1.add(find);
-        r1.add(new JLabel("替换为:"));
+        r1.add(new JLabel(I18n.t("ReplaceDialog.s503")));
         r1.add(repl);
         JPanel r2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
         r2.add(regex);
         r2.add(ignoreCase);
         r2.add(fuzzy);
-        r2.add(new JLabel("范围:"));
+        r2.add(new JLabel(I18n.t("ReplaceDialog.s504")));
         r2.add(scopeAll);
         r2.add(scopeCur);
         javax.swing.ButtonGroup bg = new javax.swing.ButtonGroup();
@@ -65,9 +67,9 @@ public class ReplaceDialog extends JDialog {
         bg.add(scopeCur);
         if (currentRel == null) {
             scopeCur.setEnabled(false);
-            scopeCur.setText("当前文件（未打开 Java 源码）");
+            scopeCur.setText(I18n.t("ReplaceDialog.s505"));
         } else {
-            scopeCur.setText("当前文件: " + currentRel);
+            scopeCur.setText(I18n.t("ReplaceDialog.s506") + currentRel);
         }
         form.add(r1, BorderLayout.NORTH);
         form.add(r2, BorderLayout.SOUTH);
@@ -82,8 +84,8 @@ public class ReplaceDialog extends JDialog {
         bottom.setBorder(BorderFactory.createEmptyBorder(2, 10, 8, 10));
         bottom.add(status, BorderLayout.CENTER);
         JPanel bs = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        JButton pv = new JButton("预览差异");
-        JButton close = new JButton("关闭");
+        JButton pv = new JButton(I18n.t("ReplaceDialog.s507"));
+        JButton close = new JButton(I18n.t("ApkInfoDialog.s402"));
         bs.add(pv);
         bs.add(doBtn);
         bs.add(close);
@@ -116,18 +118,18 @@ public class ReplaceDialog extends JDialog {
 
     private boolean validateInput() {
         if (find.getText().isEmpty()) {
-            status.setText("请输入查找内容");
+            status.setText(I18n.t("ReplaceDialog.s508"));
             return false;
         }
         if (fuzzy.isSelected()) {
-            status.setText("模糊匹配只用于搜索，替换请关闭「模糊」");
+            status.setText(I18n.t("ReplaceDialog.s509"));
             return false;
         }
         if (regex.isSelected()) {
             try {
                 java.util.regex.Pattern.compile(find.getText());
             } catch (Exception ex) {
-                status.setText("正则无效: " + ex.getMessage());
+                status.setText(I18n.t("ReplaceDialog.s510") + ex.getMessage());
                 return false;
             }
         }
@@ -141,7 +143,7 @@ public class ReplaceDialog extends JDialog {
         final String f = find.getText(), r = repl.getText();
         final boolean re = regex.isSelected(), ic = ignoreCase.isSelected();
         final String only = scopeRel();
-        status.setText("预览中…");
+        status.setText(I18n.t("ReplaceDialog.s511"));
         main.progressIndeterminate(true);
         new SwingWorker<EditTool.Preview, Void>() {
             protected EditTool.Preview doInBackground() throws Exception {
@@ -158,15 +160,15 @@ public class ReplaceDialog extends JDialog {
                 try {
                     EditTool.Preview pv = get();
                     StringBuilder sb = new StringBuilder();
-                    sb.append("命中 ").append(pv.total).append(" 处，涉及 ").append(pv.changes.size()).append(" 个文件\n\n");
+                    sb.append(I18n.t("ReplaceDialog.s512")).append(pv.total).append(I18n.t("ReplaceDialog.s513")).append(pv.changes.size()).append(I18n.t("ReplaceDialog.s514"));
                     for (EditTool.Change c : pv.changes) sb.append(c.rel).append("  ×").append(c.count).append('\n');
-                    sb.append("\n--- 样例 ---\n");
+                    sb.append(I18n.t("ReplaceDialog.s515"));
                     for (String s : pv.samples) sb.append(s).append('\n');
                     preview.setText(sb.toString());
                     preview.setCaretPosition(0);
-                    status.setText(pv.total == 0 ? "没有匹配" : "预览完成：共 " + pv.total + " 处");
+                    status.setText(pv.total == 0 ? I18n.t("ReplaceDialog.s516") : I18n.t("ReplaceDialog.s517") + pv.total + I18n.t("CodeView.s387"));
                 } catch (Exception ex) {
-                    status.setText("预览失败: " + ex.getMessage());
+                    status.setText(I18n.t("ReplaceDialog.s518") + ex.getMessage());
                 }
             }
         }.execute();
@@ -180,9 +182,9 @@ public class ReplaceDialog extends JDialog {
         final boolean re = regex.isSelected(), ic = ignoreCase.isSelected();
         final String only = scopeRel();
         if (JOptionPane.showConfirmDialog(this,
-                "将对" + (only == null ? "全部反编译源码" : "当前文件") + "执行替换。\n执行前会自动快照到工程历史目录，可随时还原。\n继续？",
-                "确认替换", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
-        status.setText("替换中…");
+                I18n.t("ReplaceDialog.s519") + (only == null ? I18n.t("ReplaceDialog.s520") : I18n.t("ReplaceDialog.s499")) + I18n.t("ReplaceDialog.s521"),
+                I18n.t("ReplaceDialog.s522"), JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        status.setText(I18n.t("ReplaceDialog.s523"));
         main.progressIndeterminate(true);
         new SwingWorker<String, Void>() {
             protected String doInBackground() throws Exception {
@@ -200,19 +202,19 @@ public class ReplaceDialog extends JDialog {
                 try {
                     String id = get();
                     if (id == null) {
-                        status.setText("没有需要替换的内容");
+                        status.setText(I18n.t("ReplaceDialog.s524"));
                         return;
                     }
                     main.refreshAfterEdit(only);
-                    status.setText("替换完成，历史记录: " + id);
-                    preview.setText("替换完成。\n历史记录: " + id + "\n快照目录: " + new java.io.File(p.workDir, "history/" + id)
-                            + "\n\n可到【搜索-改动历史】查看 diff 或一键还原。");
-                    if (JOptionPane.showConfirmDialog(ReplaceDialog.this, "替换完成，查看改动历史？", "完成",
+                    status.setText(I18n.t("ReplaceDialog.s525") + id);
+                    preview.setText(I18n.t("ReplaceDialog.s526") + id + I18n.t("ReplaceDialog.s527") + new java.io.File(p.workDir, "history/" + id)
+                            + I18n.t("ReplaceDialog.s528"));
+                    if (JOptionPane.showConfirmDialog(ReplaceDialog.this, I18n.t("ReplaceDialog.s529"), I18n.t("HistoryDialog.s472"),
                             JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
                         main.showHistoryDialog();
                 } catch (Exception ex) {
-                    status.setText("替换失败: " + ex.getMessage());
-                    JOptionPane.showMessageDialog(ReplaceDialog.this, "替换失败：\n" + ex.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+                    status.setText(I18n.t("ReplaceDialog.s530") + ex.getMessage());
+                    JOptionPane.showMessageDialog(ReplaceDialog.this, I18n.t("ReplaceDialog.s531") + ex.getMessage(), I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
                 }
             }
         }.execute();

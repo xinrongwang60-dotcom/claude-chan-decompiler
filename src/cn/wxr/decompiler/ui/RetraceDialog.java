@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import cn.wxr.decompiler.core.MappingFile;
 
 import javax.swing.JButton;
@@ -26,7 +28,7 @@ public class RetraceDialog extends JDialog {
     private final JLabel status = new JLabel(" ");
 
     public RetraceDialog(MainFrame main) {
-        super(main, "还原混淆堆栈", false);
+        super(main, I18n.t("RetraceDialog.s532"), false);
         this.main = main;
         setLayout(new BorderLayout(8, 8));
 
@@ -37,11 +39,11 @@ public class RetraceDialog extends JDialog {
         output.setEditable(false);
 
         JPanel top = new JPanel(new BorderLayout(0, 4));
-        top.add(new JLabel("粘贴混淆后的堆栈（形如 at a.b.c.a(SourceFile:12)）："), BorderLayout.NORTH);
+        top.add(new JLabel(I18n.t("RetraceDialog.s533")), BorderLayout.NORTH);
         top.add(new JScrollPane(input), BorderLayout.CENTER);
 
         JPanel bottom = new JPanel(new BorderLayout(0, 4));
-        bottom.add(new JLabel("还原结果："), BorderLayout.NORTH);
+        bottom.add(new JLabel(I18n.t("RetraceDialog.s534")), BorderLayout.NORTH);
         bottom.add(new JScrollPane(output), BorderLayout.CENTER);
         bottom.add(status, BorderLayout.SOUTH);
 
@@ -51,29 +53,29 @@ public class RetraceDialog extends JDialog {
         add(split, BorderLayout.CENTER);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 6));
-        JButton bMap = new JButton("载入映射…");
+        JButton bMap = new JButton(I18n.t("RetraceDialog.s535"));
         bMap.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 updateStatus(main.chooseMapping(false));
             }
         });
-        JButton bRun = new JButton("还原");
+        JButton bRun = new JButton(I18n.t("RetraceDialog.s536"));
         bRun.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 runRetrace();
             }
         });
-        JButton bCopy = new JButton("复制结果");
+        JButton bCopy = new JButton(I18n.t("RetraceDialog.s537"));
         bCopy.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 String s = output.getText();
                 if (s == null || s.isEmpty()) return;
                 Toolkit.getDefaultToolkit().getSystemClipboard()
                         .setContents(new StringSelection(s), null);
-                status.setText("已复制还原结果");
+                status.setText(I18n.t("RetraceDialog.s538"));
             }
         });
-        JButton bClose = new JButton("关闭");
+        JButton bClose = new JButton(I18n.t("ApkInfoDialog.s402"));
         bClose.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 dispose();
@@ -97,26 +99,26 @@ public class RetraceDialog extends JDialog {
         MappingFile mf = main.getMapping();
         if (mf == null) mf = main.chooseMapping(false);
         if (mf == null) {
-            status.setText("未载入映射，先点「载入映射…」选择 mapping.txt");
+            status.setText(I18n.t("RetraceDialog.s539"));
             return;
         }
         String src = input.getText();
         if (src == null || src.trim().isEmpty()) {
-            status.setText("请先粘贴混淆堆栈");
+            status.setText(I18n.t("RetraceDialog.s540"));
             return;
         }
         output.setText(mf.retrace(src));
         output.setCaretPosition(0);
         updateStatus(mf);
-        status.setText(status.getText() + " — 还原完成");
+        status.setText(status.getText() + I18n.t("RetraceDialog.s541"));
     }
 
     private void updateStatus(MappingFile mf) {
         if (mf == null) {
-            status.setText("当前映射：无（点「载入映射…」选择 mapping.txt）");
+            status.setText(I18n.t("RetraceDialog.s542"));
         } else {
-            status.setText("当前映射：" + mf.file.getName() + "（类 " + mf.classCount
-                    + " / 方法 " + mf.methodCount + " / 字段 " + mf.fieldCount + "）");
+            status.setText(I18n.t("RetraceDialog.s543") + mf.file.getName() + I18n.t("MainFrame.s327") + mf.classCount
+                    + I18n.t("MainFrame.s328") + mf.methodCount + I18n.t("MainFrame.s329") + mf.fieldCount + "）");
         }
     }
 }

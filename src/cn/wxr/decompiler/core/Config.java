@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "2.9.5";
+    public static final String VERSION = "3.0.0";
 
     private static final Config INSTANCE = new Config();
 
@@ -42,6 +42,8 @@ public final class Config {
     public volatile int historyBudgetMB = 500;
     /** v2.9.5 历史组过期天数（距最近活动） */
     public volatile int historyExpireDays = 30;
+    /** v3.0.0 界面语言：zh/en/ja/ko（切换后重启生效） */
+    public volatile String uiLanguage = "zh";
 
     private File propFile;
     private Integer engineMajorCache;
@@ -93,6 +95,10 @@ public final class Config {
         historyKeep = intProp(p, "historyKeep", 10);
         historyBudgetMB = intProp(p, "historyBudgetMB", 500);
         historyExpireDays = intProp(p, "historyExpireDays", 30);
+        String lang = p.getProperty("uiLanguage");
+        uiLanguage = (lang == null || lang.trim().isEmpty()) ? "zh" : lang.trim().toLowerCase();
+        if (!"zh".equals(uiLanguage) && !"en".equals(uiLanguage) && !"ja".equals(uiLanguage) && !"ko".equals(uiLanguage))
+            uiLanguage = "zh";
         theme = p.getProperty("theme");
         if (theme == null || theme.trim().isEmpty()) {
             theme = "aurora";
@@ -130,6 +136,7 @@ public final class Config {
         p.setProperty("historyKeep", String.valueOf(historyKeep));
         p.setProperty("historyBudgetMB", String.valueOf(historyBudgetMB));
         p.setProperty("historyExpireDays", String.valueOf(historyExpireDays));
+        p.setProperty("uiLanguage", uiLanguage == null ? "zh" : uiLanguage);
         p.setProperty("codeDark", codeDark ? "true" : "false");
         p.setProperty("theme", theme == null ? "aurora" : theme);
         p.setProperty("uiPreset29", uiPreset29 ? "true" : "false");

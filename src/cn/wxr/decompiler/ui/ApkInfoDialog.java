@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import cn.wxr.decompiler.core.ApkInfo;
 
 import javax.swing.JButton;
@@ -34,18 +36,18 @@ public class ApkInfoDialog extends JDialog {
         cn.wxr.decompiler.core.HardeningDetect.Report hd = cn.wxr.decompiler.core.HardeningDetect.detectZip(apk);
         if (hd.vendor.isEmpty()) return "";
         StringBuilder sb = new StringBuilder();
-        sb.append("=== 加固识别 ===\n");
-        sb.append("厂商: ").append(hd.name).append('\n');
+        sb.append(I18n.t("ApkInfoDialog.s391"));
+        sb.append(I18n.t("ApkInfoDialog.s392")).append(hd.name).append('\n');
         for (int i = 0; i < hd.indicators.size() && i < 8; i++)
-            sb.append("  特征: ").append(hd.indicators.get(i)).append('\n');
+            sb.append(I18n.t("ApkInfoDialog.s393")).append(hd.indicators.get(i)).append('\n');
         if (hd.indicators.size() > 8)
-            sb.append("  …共 ").append(hd.indicators.size()).append(" 个特征\n");
-        sb.append("建议: ").append(hd.advice).append("\n\n");
+            sb.append(I18n.t("ApkInfoDialog.s394")).append(hd.indicators.size()).append(I18n.t("ApkInfoDialog.s395"));
+        sb.append(I18n.t("ApkInfoDialog.s396")).append(hd.advice).append("\n\n");
         return sb.toString();
     }
 
     public ApkInfoDialog(MainFrame main, File apk) {
-        super(main, "APK 信息 — " + apk.getName(), true);
+        super(main, I18n.t("ApkInfoDialog.s397") + apk.getName(), true);
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         ApkInfo info = ApkInfo.parse(apk);
         setCursor(Cursor.getDefaultCursor());
@@ -54,15 +56,15 @@ public class ApkInfoDialog extends JDialog {
         manifest.setText(info.manifestXml.isEmpty() ? info.error : info.manifestXml);
         signature.setText(info.signatureText());
         arsc.setText(info.arscSummary);
-        tabs.addTab("概览", new JScrollPane(overview));
+        tabs.addTab(I18n.t("ApkInfoDialog.s398"), new JScrollPane(overview));
         tabs.addTab("Manifest XML", new JScrollPane(manifest));
-        tabs.addTab("签名", new JScrollPane(signature));
-        tabs.addTab("资源表", new JScrollPane(arsc));
+        tabs.addTab(I18n.t("ApkInfoDialog.s399"), new JScrollPane(signature));
+        tabs.addTab(I18n.t("ApkInfoDialog.s400"), new JScrollPane(arsc));
 
         setLayout(new BorderLayout(8, 8));
         add(tabs, BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 6));
-        JButton bCopy = new JButton("复制当前页");
+        JButton bCopy = new JButton(I18n.t("ApkInfoDialog.s401"));
         bCopy.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 int i = tabs.getSelectedIndex();
@@ -71,7 +73,7 @@ public class ApkInfoDialog extends JDialog {
                         .setContents(new StringSelection(a.getText()), null);
             }
         });
-        JButton bClose = new JButton("关闭");
+        JButton bClose = new JButton(I18n.t("ApkInfoDialog.s402"));
         bClose.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 dispose();

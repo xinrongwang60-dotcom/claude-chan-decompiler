@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import cn.wxr.decompiler.core.Config;
 import cn.wxr.decompiler.core.MiniJson;
 
@@ -64,22 +66,22 @@ public final class ThemeManager {
 
     static {
         // v2.9 新默认主题：极光系（靛蓝强调 + 石墨底），旧珊瑚系保留可随时切回
-        BUILTINS.add(new Palette("aurora", "极光 · 昼", false,
+        BUILTINS.add(new Palette("aurora", I18n.t("ThemeManager.s570"), false,
                 c(0xF3F5FA), c(0xFFFFFF), c(0xE9EDF6), c(0xD5DCEA), c(0x1B2431), c(0x6B7686),
                 c(0x4F6BED), c(0xE3E9FF), c(0xE3E9FF), c(0xFFFFFF), c(0xC8D4FF)));
-        BUILTINS.add(new Palette("aurora-night", "极光 · 夜", true,
+        BUILTINS.add(new Palette("aurora-night", I18n.t("ThemeManager.s571"), true,
                 c(0x0D1117), c(0x161B22), c(0x1F2630), c(0x30363D), c(0xE6EDF3), c(0x8B949E),
                 c(0x58A6FF), c(0x1C3A5E), c(0x223047), c(0x0D1117), c(0x264F78)));
-        BUILTINS.add(new Palette("coral-dark", "Claude 珊瑚 · 夜", true,
+        BUILTINS.add(new Palette("coral-dark", I18n.t("ThemeManager.s572"), true,
                 c(0x16181D), c(0x1F2228), c(0x272B33), c(0x353A44), c(0xE6E8EC), c(0x9AA1AC),
                 c(0xE07B5F), c(0x4A2F28), c(0x3A332E), c(0x17191F), c(0x5A3A30)));
-        BUILTINS.add(new Palette("coral-light", "Claude 珊瑚 · 昼", false,
+        BUILTINS.add(new Palette("coral-light", I18n.t("ThemeManager.s573"), false,
                 c(0xF6F4F1), c(0xFFFFFF), c(0xF0EDE8), c(0xE2DDD6), c(0x24262B), c(0x7A7F88),
                 c(0xD96C4B), c(0xFBEAE3), c(0xFBEAE3), c(0xFFFFFF), c(0xF3D3C7)));
-        BUILTINS.add(new Palette("sakura", "樱粉 · 昼", false,
+        BUILTINS.add(new Palette("sakura", I18n.t("ThemeManager.s574"), false,
                 c(0xFBF3F5), c(0xFFFFFF), c(0xF7E9EE), c(0xEAD3DB), c(0x33262B), c(0x8C737D),
                 c(0xD96A8C), c(0xFBDEE8), c(0xF7D9E3), c(0xFFFDFE), c(0xF7CFDC)));
-        BUILTINS.add(new Palette("teal", "青蓝 · 夜", true,
+        BUILTINS.add(new Palette("teal", I18n.t("ThemeManager.s575"), true,
                 c(0x0F1719), c(0x162125), c(0x1C2A2F), c(0x2C3E44), c(0xE3EDEF), c(0x8FA3A8),
                 c(0x4FB3C6), c(0x1E3A41), c(0x21424A), c(0x101A1D), c(0x244852)));
     }
@@ -176,15 +178,15 @@ public final class ThemeManager {
         try {
             text = readText(f);
         } catch (IOException e) {
-            throw new IOException("读取失败：" + e.getMessage());
+            throw new IOException(I18n.t("ThemeManager.s576") + e.getMessage());
         }
         Object rootObj;
         try {
             rootObj = MiniJson.parse(text);
         } catch (RuntimeException e) {
-            throw new IOException("不是有效的 JSON：" + e.getMessage());
+            throw new IOException(I18n.t("ThemeManager.s577") + e.getMessage());
         }
-        if (!(rootObj instanceof Map)) throw new IOException("JSON 根节点不是对象");
+        if (!(rootObj instanceof Map)) throw new IOException(I18n.t("ThemeManager.s578"));
         Map<?, ?> root = (Map<?, ?>) rootObj;
         Object darkObj = root.get("dark");
         boolean explicitDark = darkObj instanceof Boolean && ((Boolean) darkObj).booleanValue();
@@ -295,8 +297,8 @@ public final class ThemeManager {
     }
 
     private static String readText(File f) throws IOException {
-        if (!f.isFile()) throw new IOException("文件不存在：" + f);
-        if (f.length() > 8L * 1024 * 1024) throw new IOException("文件过大（>8MB）");
+        if (!f.isFile()) throw new IOException(I18n.t("ThemeManager.s579") + f);
+        if (f.length() > 8L * 1024 * 1024) throw new IOException(I18n.t("ThemeManager.s580"));
         StringBuilder b = new StringBuilder();
         Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8);
         try {

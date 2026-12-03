@@ -8,7 +8,7 @@ jar/apk/dex 反编译、源码读取、全文搜索、Gradle 工程导出等能�
 - 运行需要：Python 3.8+ 和 Java 8+（自动探测 java；找不到时设环境变量 `CLAUDECHAN_JAVA` 指向 java.exe）
 - 可选环境变量：`CLAUDECHAN_JAR` 指定 jar 路径（默认自动定位）
 
-## 暴露的 9 个工具
+## 暴露的 15 个工具（v3.0.0：按任务拆分的 AI 专用工具）
 
 | 工具 | 作用 |
 |---|---|
@@ -21,6 +21,14 @@ jar/apk/dex 反编译、源码读取、全文搜索、Gradle 工程导出等能�
 | diff_versions | 两个 jar/apk 版本差异对比 |
 | deps_callgraph | 包依赖 / 类引用 / 入口调用链 |
 | engine_status | java/jar 环境自检（排障第一步） |
+| **explain_class** | AI 任务·类解读：声明/注解/字段/方法/外部调用/字符串常量 + 反编译源码 |
+| **find_entries** | AI 任务·入口分析：main / Spring Bean / Servlet / Android 组件 / SPI |
+| **api_usage** | AI 任务·API 用法：某类/方法被哪些类调用（字节码级，快） |
+| **string_refs** | AI 任务·字符串引用：关键字在哪些类的常量池里（找 URL/配置/密钥） |
+| **security_hints** | AI 任务·安全线索：硬编码 URL/口令/加密/反射/动态加载/命令执行 |
+| **bytecode_view** | AI 任务·字节码视图：javap -p -c（需 JDK） |
+
+典型 AI 工作流：`engine_status` → `list_entries` 探路 → `find_entries` 找入口 → `explain_class` 逐类解读 → `api_usage`/`string_refs` 追踪调用与数据 → `security_hints` 扫可疑行为 → `read_class_source` 深读源码。
 
 ## 各家 Agent 接入配置
 

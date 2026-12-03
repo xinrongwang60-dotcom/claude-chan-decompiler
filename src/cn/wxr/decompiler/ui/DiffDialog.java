@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import cn.wxr.decompiler.core.VersionDiff;
 
 import javax.swing.BorderFactory;
@@ -30,17 +32,17 @@ public class DiffDialog extends JDialog {
     private final JTextField tfA = new JTextField(46);
     private final JTextField tfB = new JTextField(46);
     private final JTextArea report = new JTextArea();
-    private final JLabel summary = new JLabel("选择两个版本后开始对比");
-    private final JButton startBtn = new JButton("开始对比");
+    private final JLabel summary = new JLabel(I18n.t("DiffDialog.s425"));
+    private final JButton startBtn = new JButton(I18n.t("DiffDialog.s426"));
     private SwingWorker<VersionDiff.Result, Void> worker;
 
     public DiffDialog(MainFrame owner) {
-        super(owner, "版本对比", true);
+        super(owner, I18n.t("DiffDialog.s427"), true);
         setLayout(new BorderLayout(8, 8));
         JPanel top = new JPanel(new BorderLayout(0, 6));
         top.setBorder(BorderFactory.createEmptyBorder(10, 12, 0, 12));
-        top.add(row("版本 A:", tfA), BorderLayout.NORTH);
-        top.add(row("版本 B:", tfB), BorderLayout.CENTER);
+        top.add(row(I18n.t("DiffDialog.s428"), tfA), BorderLayout.NORTH);
+        top.add(row(I18n.t("DiffDialog.s429"), tfB), BorderLayout.CENTER);
         add(top, BorderLayout.NORTH);
 
         report.setEditable(false);
@@ -53,8 +55,8 @@ public class DiffDialog extends JDialog {
 
         JPanel south = new JPanel(new BorderLayout(8, 4));
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 6));
-        JButton save = new JButton("保存报告…");
-        JButton close = new JButton("关闭");
+        JButton save = new JButton(I18n.t("DiffDialog.s430"));
+        JButton close = new JButton(I18n.t("ApkInfoDialog.s402"));
         buttons.add(summary);
         buttons.add(startBtn);
         buttons.add(save);
@@ -106,12 +108,12 @@ public class DiffDialog extends JDialog {
         l.setPreferredSize(new Dimension(60, l.getPreferredSize().height));
         p.add(l, BorderLayout.WEST);
         p.add(tf, BorderLayout.CENTER);
-        JButton browse = new JButton("浏览…");
+        JButton browse = new JButton(I18n.t("DiffDialog.s431"));
         browse.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 JFileChooser fc = new JFileChooser();
                 fc.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
-                fc.setDialogTitle("选择 jar / apk / class / 目录");
+                fc.setDialogTitle(I18n.t("DiffDialog.s432"));
                 File cur = new File(tf.getText().trim());
                 if (cur.getParentFile() != null && cur.getParentFile().isDirectory())
                     fc.setCurrentDirectory(cur.getParentFile());
@@ -125,18 +127,18 @@ public class DiffDialog extends JDialog {
 
     private void start() {
         if (tfA.getText().trim().isEmpty() || tfB.getText().trim().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "请填写两个版本的文件/目录", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("DiffDialog.s433"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         File a = new File(tfA.getText().trim());
         File b = new File(tfB.getText().trim());
         if (!a.exists() || !b.exists()) {
-            JOptionPane.showMessageDialog(this, "请选择两个存在的文件/目录", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("DiffDialog.s434"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         if (worker != null && !worker.isDone()) return;
         startBtn.setEnabled(false);
-        summary.setText("正在扫描 class…");
+        summary.setText(I18n.t("DepsDialog.s403"));
         report.setText("");
         worker = new SwingWorker<VersionDiff.Result, Void>() {
             private String err;
@@ -159,11 +161,11 @@ public class DiffDialog extends JDialog {
                     report.setCaretPosition(0);
                     summary.setText(r.summary());
                 } catch (java.util.concurrent.CancellationException ce) {
-                    summary.setText("已取消");
+                    summary.setText(I18n.t("MainFrame.s235"));
                 } catch (Exception ex) {
-                    summary.setText("对比失败");
-                    JOptionPane.showMessageDialog(DiffDialog.this, "对比失败：\n" + ex.getMessage(),
-                            "版本对比", JOptionPane.ERROR_MESSAGE);
+                    summary.setText(I18n.t("DiffDialog.s435"));
+                    JOptionPane.showMessageDialog(DiffDialog.this, I18n.t("DiffDialog.s436") + ex.getMessage(),
+                            I18n.t("DiffDialog.s427"), JOptionPane.ERROR_MESSAGE);
                 }
             }
         };
@@ -173,7 +175,7 @@ public class DiffDialog extends JDialog {
     private void saveReport() {
         String txt = report.getText();
         if (txt.trim().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "还没有可保存的报告", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("DiffDialog.s437"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         JFileChooser fc = new JFileChooser();
@@ -187,9 +189,9 @@ public class DiffDialog extends JDialog {
             } finally {
                 w.close();
             }
-            summary.setText("报告已保存: " + f.getAbsolutePath());
+            summary.setText(I18n.t("DiffDialog.s438") + f.getAbsolutePath());
         } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "保存失败: " + e.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("DiffDialog.s439") + e.getMessage(), I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
         }
     }
 }

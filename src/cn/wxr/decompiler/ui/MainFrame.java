@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import cn.wxr.decompiler.core.ArchiveOpener;
 import cn.wxr.decompiler.core.ApkInfo;
 import cn.wxr.decompiler.core.AxmlDecoder;
@@ -113,7 +115,7 @@ import java.util.regex.Pattern;
 public class MainFrame extends JFrame {
 
     private static final String[] ENCODINGS = {
-            "自动检测", "UTF-8", "GBK", "GB18030", "UTF-16", "UTF-16BE", "UTF-16LE", "ISO-8859-1"};
+            I18n.t("MainFrame.s1"), "UTF-8", "GBK", "GB18030", "UTF-16", "UTF-16BE", "UTF-16LE", "ISO-8859-1"};
 
     private static final Set<String> BINARY_EXTS = new HashSet<String>(Arrays.asList(
             "png", "jpg", "jpeg", "gif", "bmp", "ico", "webp", "tif", "tiff", "woff", "woff2",
@@ -201,7 +203,7 @@ public class MainFrame extends JFrame {
     private static MainFrame current;
     private static File lastInput;
 
-    private final JTree tree = new JTree(new DefaultMutableTreeNode("（未打开）"));
+    private final JTree tree = new JTree(new DefaultMutableTreeNode(I18n.t("MainFrame.s2")));
     private final JTabbedPane tabs = new JTabbedPane(JTabbedPane.SCROLL_TAB_LAYOUT);
     private final JTabbedPane leftTabs = new JTabbedPane(JTabbedPane.BOTTOM);
     private final Map<Component, TabRec> recs = new HashMap<Component, TabRec>();
@@ -209,7 +211,7 @@ public class MainFrame extends JFrame {
     private final JList<OutEntry> outlineList = new JList<OutEntry>(outlineModel);
     private final java.util.List<OutEntry> outlineAll = new java.util.ArrayList<OutEntry>();
 
-    private final JLabel statusLabel = new JLabel("就绪 —— 拖入或打开文件（class / jar / war / zip / apk / dex / 任意文本）");
+    private final JLabel statusLabel = new JLabel(I18n.t("MainFrame.s3"));
     private final JLabel posLabel = new JLabel(" ");
     private final JLabel mapLabel = new JLabel(" ");
     private final JLabel engineLabel = new JLabel(" ");
@@ -218,8 +220,8 @@ public class MainFrame extends JFrame {
     private final JComboBox<String> encCombo = new JComboBox<String>(ENCODINGS);
     private final JTextField filterField = new JTextField();
 
-    private final JCheckBoxMenuItem miInner = new JCheckBoxMenuItem("显示内部类（Xxx$Yyy）");
-    private final JCheckBoxMenuItem miWrap = new JCheckBoxMenuItem("自动换行");
+    private final JCheckBoxMenuItem miInner = new JCheckBoxMenuItem(I18n.t("MainFrame.s4"));
+    private final JCheckBoxMenuItem miWrap = new JCheckBoxMenuItem(I18n.t("MainFrame.s5"));
     private final SearchPanel searchPanel;
     private JRadioButtonMenuItem rbFern, rbCfr, rbJadx;
     private final DefaultListModel<UserData.Bookmark> bookmarkModel = new DefaultListModel<UserData.Bookmark>();
@@ -312,7 +314,7 @@ public class MainFrame extends JFrame {
             }
         });
         filterTimer.setRepeats(false);
-        filterField.setToolTipText("按类名/文件名过滤左侧树（回车立即应用）");
+        filterField.setToolTipText(I18n.t("MainFrame.s6"));
         filterField.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 filterTimer.stop();
@@ -339,11 +341,11 @@ public class MainFrame extends JFrame {
         cp.add(buildToolbar(), BorderLayout.NORTH);
         JPanel center = new JPanel(new BorderLayout());
         // 左侧模块 dock：文件 / 大纲 / 搜索
-        leftTabs.addTab("文件", new JScrollPane(tree));
-        leftTabs.addTab("大纲", buildOutlinePane());
-        leftTabs.addTab("搜索", searchPanel);
-        leftTabs.addTab("书签", buildBookmarkPane());
-        leftTabs.addTab("历史", buildHistoryPane());
+        leftTabs.addTab(I18n.t("MainFrame.s7"), new JScrollPane(tree));
+        leftTabs.addTab(I18n.t("MainFrame.s8"), buildOutlinePane());
+        leftTabs.addTab(I18n.t("MainFrame.s9"), searchPanel);
+        leftTabs.addTab(I18n.t("MainFrame.s10"), buildBookmarkPane());
+        leftTabs.addTab(I18n.t("MainFrame.s11"), buildHistoryPane());
         // 切到「历史」页时自动刷新（index 4）
         leftTabs.addChangeListener(new javax.swing.event.ChangeListener() {
             public void stateChanged(javax.swing.event.ChangeEvent e) {
@@ -352,7 +354,7 @@ public class MainFrame extends JFrame {
         });
         reloadBookmarks();
         outlineList.setToolTipText(null);
-        outlineModel.addElement(new OutEntry(0, "（打开 Java 源码后显示结构）"));
+        outlineModel.addElement(new OutEntry(0, I18n.t("MainFrame.s12")));
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftTabs, tabs);
         split.setResizeWeight(0.26);
         split.setDividerLocation(300);
@@ -408,7 +410,7 @@ public class MainFrame extends JFrame {
     // ---------- v2.9.5 左侧「历史」页：文件版本备份树（HistoryStore） ----------
 
     private final javax.swing.tree.DefaultMutableTreeNode historyRoot =
-            new javax.swing.tree.DefaultMutableTreeNode("历史备份");
+            new javax.swing.tree.DefaultMutableTreeNode(I18n.t("MainFrame.s13"));
     private final javax.swing.tree.DefaultTreeModel historyModel =
             new javax.swing.tree.DefaultTreeModel(historyRoot);
     private final JTree historyTree = new JTree(historyModel);
@@ -420,9 +422,9 @@ public class MainFrame extends JFrame {
     private Container buildHistoryPane() {
         JPanel p = new JPanel(new BorderLayout(4, 4));
         JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        JButton refresh = new JButton("刷新");
-        JButton openDir = new JButton("打开目录");
-        JButton clean = new JButton("立即清理");
+        JButton refresh = new JButton(I18n.t("MainFrame.s14"));
+        JButton openDir = new JButton(I18n.t("MainFrame.s15"));
+        JButton clean = new JButton(I18n.t("MainFrame.s16"));
         tools.add(refresh);
         tools.add(openDir);
         tools.add(clean);
@@ -444,7 +446,7 @@ public class MainFrame extends JFrame {
                 Timer t = new Timer(800, new ActionListener() {
                     public void actionPerformed(ActionEvent ev) {
                         reloadHistory();
-                        statusLabel.setText("历史备份清理已执行");
+                        statusLabel.setText(I18n.t("MainFrame.s17"));
                     }
                 });
                 t.setRepeats(false);
@@ -463,7 +465,7 @@ public class MainFrame extends JFrame {
                     openHistoryVersion((HistoryVersion) u);
                 } else if (u instanceof HistoryGroup) {
                     HistoryGroup g = (HistoryGroup) u;
-                    statusLabel.setText("源文件: " + g.group.source);
+                    statusLabel.setText(I18n.t("MainFrame.s18") + g.group.source);
                 }
             }
 
@@ -490,7 +492,7 @@ public class MainFrame extends JFrame {
 
         public String toString() {
             String name = new File(group.source).getName();
-            return name + "（" + group.versions.size() + " 版 · " + group.lastTs() + "）";
+            return name + "（" + group.versions.size() + I18n.t("MainFrame.s19") + group.lastTs() + "）";
         }
     }
 
@@ -524,43 +526,43 @@ public class MainFrame extends JFrame {
         }
         historyModel.reload();
         if (gs.isEmpty())
-            statusLabel.setText("暂无历史备份（拖入文件/保存修改后自动生成）");
+            statusLabel.setText(I18n.t("MainFrame.s20"));
     }
 
     /** 双击版本：还原 / 删除 / 打开所在位置 / 取消 */
     private void openHistoryVersion(HistoryVersion hv) {
         final cn.wxr.decompiler.core.HistoryStore.Version v = hv.version;
         if ("record".equals(v.type)) {
-            statusLabel.setText("记录: " + v.note);
+            statusLabel.setText(I18n.t("MainFrame.s21") + v.note);
             return;
         }
-        String[] opts = {"还原此版本", "删除此版本", "打开所在位置", "取消"};
+        String[] opts = {I18n.t("MainFrame.s22"), I18n.t("MainFrame.s23"), I18n.t("MainFrame.s24"), I18n.t("MainFrame.s25")};
         int r = JOptionPane.showOptionDialog(this,
-                "版本: " + v.ts + "\n大小: " + v.display() + "\n源文件: " + hv.group.source
-                        + "\n\n还原会把当前内容先备份一版，再覆盖源文件。",
-                "历史版本", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
+                I18n.t("MainFrame.s26") + v.ts + I18n.t("MainFrame.s27") + v.display() + I18n.t("MainFrame.s28") + hv.group.source
+                        + I18n.t("MainFrame.s29"),
+                I18n.t("MainFrame.s30"), JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
                 null, opts, opts[3]);
         if (r == 0) {
             try {
                 String source = cn.wxr.decompiler.core.HistoryStore.restore(hv.group.dir, v);
                 reloadHistory();
-                statusLabel.setText("已还原: " + source);
+                statusLabel.setText(I18n.t("MainFrame.s31") + source);
                 // 还原的是当前打开的输入文件 → 提示重开
                 if (lastInput != null && source.equals(lastInput.getAbsolutePath()))
-                    JOptionPane.showMessageDialog(this, "源文件已还原，建议重新拖入打开。\n" + source,
-                            "还原完成", JOptionPane.INFORMATION_MESSAGE);
+                    JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s32") + source,
+                            I18n.t("MainFrame.s33"), JOptionPane.INFORMATION_MESSAGE);
             } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, "还原失败：\n" + ex.getMessage(),
-                        "错误", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s34") + ex.getMessage(),
+                        I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
             }
         } else if (r == 1) {
             File f = new File(hv.group.dir, v.file);
             if (f.delete()) {
                 cn.wxr.decompiler.core.HistoryStore.cleanupAsync();
                 reloadHistory();
-                statusLabel.setText("已删除版本: " + v.file);
+                statusLabel.setText(I18n.t("MainFrame.s36") + v.file);
             } else {
-                statusLabel.setText("删除失败: " + v.file);
+                statusLabel.setText(I18n.t("MainFrame.s37") + v.file);
             }
         } else if (r == 2) {
             openFileLocation(hv.group.dir);
@@ -577,23 +579,23 @@ public class MainFrame extends JFrame {
         JPopupMenu pop = new JPopupMenu();
         if (u instanceof HistoryVersion) {
             final HistoryVersion hv = (HistoryVersion) u;
-            JMenuItem miRestore = new JMenuItem("还原此版本");
+            JMenuItem miRestore = new JMenuItem(I18n.t("MainFrame.s22"));
             miRestore.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent ev) {
                     openHistoryVersion(hv);
                 }
             });
-            JMenuItem miDel = new JMenuItem("删除此版本");
+            JMenuItem miDel = new JMenuItem(I18n.t("MainFrame.s23"));
             miDel.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent ev) {
                     File f = new File(hv.group.dir, hv.version.file);
                     if (f.delete()) {
                         reloadHistory();
-                        statusLabel.setText("已删除版本: " + hv.version.file);
+                        statusLabel.setText(I18n.t("MainFrame.s36") + hv.version.file);
                     }
                 }
             });
-            JMenuItem miLoc = new JMenuItem("打开所在位置");
+            JMenuItem miLoc = new JMenuItem(I18n.t("MainFrame.s24"));
             miLoc.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent ev) {
                     openFileLocation(hv.group.dir);
@@ -605,7 +607,7 @@ public class MainFrame extends JFrame {
             pop.add(miLoc);
         } else if (u instanceof HistoryGroup) {
             final HistoryGroup hg = (HistoryGroup) u;
-            JMenuItem miLoc = new JMenuItem("打开源文件所在位置");
+            JMenuItem miLoc = new JMenuItem(I18n.t("MainFrame.s38"));
             miLoc.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent ev) {
                     openFileLocation(new File(hg.group.source));
@@ -622,8 +624,8 @@ public class MainFrame extends JFrame {
     private Container buildBookmarkPane() {
         JPanel p = new JPanel(new BorderLayout(4, 4));
         JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        JButton add = new JButton("添加当前行");
-        JButton del = new JButton("删除");
+        JButton add = new JButton(I18n.t("MainFrame.s39"));
+        JButton del = new JButton(I18n.t("MainFrame.s40"));
         tools.add(add);
         tools.add(del);
         add.addActionListener(new ActionListener() {
@@ -676,7 +678,7 @@ public class MainFrame extends JFrame {
         if (i < 0 || !bookmarkList.getCellBounds(i, i).contains(e.getPoint())) return;
         bookmarkList.setSelectedIndex(i);
         JPopupMenu pop = new JPopupMenu();
-        JMenuItem miDel = new JMenuItem("删除书签");
+        JMenuItem miDel = new JMenuItem(I18n.t("MainFrame.s41"));
         miDel.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent ev) {
                 deleteBookmark();
@@ -696,12 +698,12 @@ public class MainFrame extends JFrame {
         TabRec r = activeRec();
         CodeView cv = activeCode();
         if (project == null || r == null || cv == null || !r.isJava) {
-            statusLabel.setText("请先打开一个 Java 反编译标签，再添加书签");
+            statusLabel.setText(I18n.t("MainFrame.s42"));
             return;
         }
         int line = cv.caretLine();
         String note = JOptionPane.showInputDialog(this,
-                "书签：" + r.rel + ":" + line + "\n备注（可留空，取消则不添加）：", "");
+                I18n.t("MainFrame.s43") + r.rel + ":" + line + I18n.t("MainFrame.s44"), "");
         if (note == null) return;
         UserData.Bookmark b = new UserData.Bookmark();
         b.input = project.input.getAbsolutePath();
@@ -711,17 +713,17 @@ public class MainFrame extends JFrame {
         b.note = note.trim();
         UserData.addBookmark(b);
         reloadBookmarks();
-        statusLabel.setText("已添加书签: " + r.rel + ":" + line);
+        statusLabel.setText(I18n.t("MainFrame.s45") + r.rel + ":" + line);
     }
 
     private void deleteBookmark() {
         UserData.Bookmark b = bookmarkList.getSelectedValue();
         if (b == null || !UserData.removeBookmark(b)) {
-            statusLabel.setText("请先选择书签");
+            statusLabel.setText(I18n.t("MainFrame.s46"));
             return;
         }
         reloadBookmarks();
-        statusLabel.setText("已删除书签");
+        statusLabel.setText(I18n.t("MainFrame.s47"));
     }
 
     private void openBookmark(final UserData.Bookmark b) {
@@ -734,8 +736,8 @@ public class MainFrame extends JFrame {
         File input = new File(b.input);
         if (!input.exists()) {
             pendingBookmark = null;
-            JOptionPane.showMessageDialog(this, "书签对应的文件不存在：\n" + b.input,
-                    "打开书签", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s48") + b.input,
+                    I18n.t("MainFrame.s49"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         openInput(input);
@@ -748,7 +750,7 @@ public class MainFrame extends JFrame {
             String classRel = javaRel.substring(0, javaRel.length() - 5) + ".class";
             StringBuilder msg = new StringBuilder();
             if (project.ensureDecompiled(classRel, msg) == null) {
-                statusLabel.setText("书签打开失败: " + msg);
+                statusLabel.setText(I18n.t("MainFrame.s50") + msg);
                 return;
             }
         }
@@ -756,71 +758,71 @@ public class MainFrame extends JFrame {
     }
 
     private void openWelcomeTab() {
-        String s = "欢迎使用 Claude 大小姐反编译工坊\n\n"
-                + "支持打开：class / jar / war / ear / zip / apk / dex / 文件夹，以及任意普通文件\n"
-                + "  ·  class 自动反编译（Fernflower / CFR / jadx 三引擎，引擎菜单切换）\n"
-                + "  ·  apk / dex 先用 dex2jar 转成 class 再反编译（APK 资源同时可浏览）\n"
-                + "  ·  文本类全部可看可改：java xml json yml properties sql js css md bat log…（多语言着色）\n"
-                + "  ·  二进制文件给十六进制预览\n"
-                + "  ·  中文文件名 / GBK 编码自动兼容\n\n"
-                + "编辑与快捷键\n"
-                + "  ·  Ctrl+N 新建文件：可选 Java/XML/JSON/YAML/SQL/Markdown 等类型，自动套模板\n"
-                + "  ·  Ctrl+S 保存当前文件；Ctrl+Alt+S 保存全部；Ctrl+Shift+S 另存为；标题 * 表示未保存\n"
-                + "  ·  Ctrl+Z / Ctrl+Y 撤销、重做；Ctrl+F 当前文件查找（全部命中淡色高亮）；Ctrl+H 当前文件查找替换\n"
-                + "  ·  F3 / Shift+F3 查找下一个/上一个；Ctrl+G 跳转到行\n"
-                + "  ·  Ctrl+Shift+F 跨全部源码全文搜索；Ctrl+Shift+H 全局查找替换（反编译产物）\n"
-                + "  ·  Ctrl+D 添加书签（当前 Java 行）；Ctrl+W 关闭当前标签\n"
-                + "  ·  jar/apk 里新建或修改的文件写入解包缓存，不会回写原包；保存时可导出\n\n"
-                + "操作\n"
-                + "  ·  左侧「文件」树单击打开；顶部多标签，标签可关闭；关闭/退出前会提示保存未保存修改\n"
-                + "  ·  左侧「大纲」显示当前 Java 类的结构（类/字段/方法），点击跳行\n"
-                + "  ·  左侧「搜索」跨全部反编译源码全文检索：支持正则、模糊关键字、模糊文件名、按类型过滤\n"
-                + "  ·  搜索 → 全局查找替换：预览差异后全局/单文件替换，自动快照，可到改动历史还原\n"
-                + "  ·  右键类名或代码选中词：查找引用；右键包/类：导出此包/此类\n"
-                + "  ·  Ctrl+滚轮 缩放代码字号；视图菜单切主题/自动换行\n"
-                + "  ·  状态栏可切换当前文件编码（UTF-8 / GBK / UTF-16…），保存按所选编码写回\n"
-                + "  ·  文件 → 一键导出反编译工程（Ctrl+Shift+E）：全量反编译 + Gradle 工程，IDEA 直接打开\n"
-                + "  ·  工具 → 版本对比（两个 jar/apk 的类、方法签名、字符串差异）\n"
-                + "  ·  工具 → 依赖与调用图（包依赖 / 类引用 / 入口方法调用链，可导出 DOT）\n"
-                + "  ·  工具 → 导入 mapping.txt 后：还原混淆堆栈、代码区右键查询混淆原名\n"
-                + "  ·  左侧「书签」跨会话保存类/行与备注；搜索面板支持历史与保存结果\n\n"
-                + "将文件拖进窗口即可开始。";
-        openTab("welcome", null, false, false, Syntax.Mode.PLAIN, "欢迎使用", s);
+        String s = I18n.t("MainFrame.s51")
+                + I18n.t("MainFrame.s52")
+                + I18n.t("MainFrame.s53")
+                + I18n.t("MainFrame.s54")
+                + I18n.t("MainFrame.s55")
+                + I18n.t("MainFrame.s56")
+                + I18n.t("MainFrame.s57")
+                + I18n.t("MainFrame.s58")
+                + I18n.t("MainFrame.s59")
+                + I18n.t("MainFrame.s60")
+                + I18n.t("MainFrame.s61")
+                + I18n.t("MainFrame.s62")
+                + I18n.t("MainFrame.s63")
+                + I18n.t("MainFrame.s64")
+                + I18n.t("MainFrame.s65")
+                + I18n.t("MainFrame.s66")
+                + I18n.t("MainFrame.s67")
+                + I18n.t("MainFrame.s68")
+                + I18n.t("MainFrame.s69")
+                + I18n.t("MainFrame.s70")
+                + I18n.t("MainFrame.s71")
+                + I18n.t("MainFrame.s72")
+                + I18n.t("MainFrame.s73")
+                + I18n.t("MainFrame.s74")
+                + I18n.t("MainFrame.s75")
+                + I18n.t("MainFrame.s76")
+                + I18n.t("MainFrame.s77")
+                + I18n.t("MainFrame.s78")
+                + I18n.t("MainFrame.s79");
+        openTab("welcome", null, false, false, Syntax.Mode.PLAIN, I18n.t("MainFrame.s80"), s);
     }
 
     private JMenuBar buildMenu() {
         JMenuBar mb = new JMenuBar();
 
-        JMenu mFile = new JMenu("文件(F)");
+        JMenu mFile = new JMenu(I18n.t("MainFrame.s81"));
         mFile.setMnemonic(KeyEvent.VK_F);
-        JMenuItem miNew = new JMenuItem("新建文件…");
+        JMenuItem miNew = new JMenuItem(I18n.t("MainFrame.s82"));
         miNew.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_N, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miNew.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 newFile();
             }
         });
-        JMenuItem miOpen = new JMenuItem("打开文件…");
+        JMenuItem miOpen = new JMenuItem(I18n.t("MainFrame.s83"));
         miOpen.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_O, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miOpen.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 openFile();
             }
         });
-        JMenuItem miOpenDir = new JMenuItem("打开文件夹…");
+        JMenuItem miOpenDir = new JMenuItem(I18n.t("MainFrame.s84"));
         miOpenDir.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 openDir();
             }
         });
-        JMenuItem miSave = new JMenuItem("保存");
+        JMenuItem miSave = new JMenuItem(I18n.t("MainFrame.s85"));
         miSave.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miSave.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 saveActive(false);
             }
         });
-        JMenuItem miSaveAs = new JMenuItem("另存为…");
+        JMenuItem miSaveAs = new JMenuItem(I18n.t("MainFrame.s86"));
         miSaveAs.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S,
                 java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
         miSaveAs.addActionListener(new ActionListener() {
@@ -828,13 +830,13 @@ public class MainFrame extends JFrame {
                 saveActive(true);
             }
         });
-        JMenuItem miOpenExternal = new JMenuItem("用外部编辑器打开当前文件（Notepad++ 等）");
+        JMenuItem miOpenExternal = new JMenuItem(I18n.t("MainFrame.s87"));
         miOpenExternal.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 openActiveExternal();
             }
         });
-        JMenuItem miSaveAll = new JMenuItem("保存全部");
+        JMenuItem miSaveAll = new JMenuItem(I18n.t("MainFrame.s88"));
         miSaveAll.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S,
                 java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.ALT_DOWN_MASK));
         miSaveAll.addActionListener(new ActionListener() {
@@ -842,33 +844,33 @@ public class MainFrame extends JFrame {
                 saveAll();
             }
         });
-        JMenuItem miClose = new JMenuItem("关闭当前标签");
+        JMenuItem miClose = new JMenuItem(I18n.t("MainFrame.s89"));
         miClose.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_W, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miClose.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 closeActiveTab();
             }
         });
-        JMenuItem miCloseAll = new JMenuItem("关闭全部标签");
+        JMenuItem miCloseAll = new JMenuItem(I18n.t("MainFrame.s90"));
         miCloseAll.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 closeAllTabs();
             }
         });
-        JMenuItem miExportAll = new JMenuItem("导出全部源码…");
+        JMenuItem miExportAll = new JMenuItem(I18n.t("MainFrame.s91"));
         miExportAll.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_E, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miExportAll.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 exportAll();
             }
         });
-        JMenuItem miExportCur = new JMenuItem("导出当前文件…");
+        JMenuItem miExportCur = new JMenuItem(I18n.t("MainFrame.s92"));
         miExportCur.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 exportCurrent();
             }
         });
-        JMenuItem miGradle = new JMenuItem("一键导出反编译工程…（完整反编译 → Gradle 工程）");
+        JMenuItem miGradle = new JMenuItem(I18n.t("MainFrame.s93"));
         miGradle.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_E,
                 java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
         miGradle.addActionListener(new ActionListener() {
@@ -876,19 +878,19 @@ public class MainFrame extends JFrame {
                 exportGradle();
             }
         });
-        JMenuItem miPatch = new JMenuItem("编译修改并打补丁…（改过的源码 → javac → 新 jar）");
+        JMenuItem miPatch = new JMenuItem(I18n.t("MainFrame.s94"));
         miPatch.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 patchEdited();
             }
         });
-        JMenuItem miExit = new JMenuItem("退出");
+        JMenuItem miExit = new JMenuItem(I18n.t("MainFrame.s95"));
         miExit.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 if (confirmExit()) System.exit(0);
             }
         });
-        final JMenu miRecent = new JMenu("最近打开");
+        final JMenu miRecent = new JMenu(I18n.t("MainFrame.s96"));
         miRecent.addMenuListener(new MenuListener() {
             public void menuSelected(MenuEvent e) {
                 rebuildRecentMenu(miRecent);
@@ -920,9 +922,9 @@ public class MainFrame extends JFrame {
         mFile.addSeparator();
         mFile.add(miExit);
 
-        JMenu mEdit = new JMenu("编辑(E)");
+        JMenu mEdit = new JMenu(I18n.t("MainFrame.s97"));
         mEdit.setMnemonic(KeyEvent.VK_E);
-        JMenuItem miUndo = new JMenuItem("撤销");
+        JMenuItem miUndo = new JMenuItem(I18n.t("MainFrame.s98"));
         miUndo.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_Z, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miUndo.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
@@ -930,7 +932,7 @@ public class MainFrame extends JFrame {
                 if (cv != null) cv.undoEdit();
             }
         });
-        JMenuItem miRedo = new JMenuItem("重做");
+        JMenuItem miRedo = new JMenuItem(I18n.t("MainFrame.s99"));
         miRedo.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_Y, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miRedo.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
@@ -938,7 +940,7 @@ public class MainFrame extends JFrame {
                 if (cv != null) cv.redoEdit();
             }
         });
-        JMenuItem miCopy = new JMenuItem("复制");
+        JMenuItem miCopy = new JMenuItem(I18n.t("MainFrame.s100"));
         miCopy.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_C, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miCopy.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
@@ -946,7 +948,7 @@ public class MainFrame extends JFrame {
                 if (cv != null) cv.copy();
             }
         });
-        JMenuItem miSelAll = new JMenuItem("全选");
+        JMenuItem miSelAll = new JMenuItem(I18n.t("MainFrame.s101"));
         miSelAll.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_A, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miSelAll.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
@@ -960,15 +962,15 @@ public class MainFrame extends JFrame {
         mEdit.add(miCopy);
         mEdit.add(miSelAll);
 
-        JMenu mView = new JMenu("视图(V)");
+        JMenu mView = new JMenu(I18n.t("MainFrame.s102"));
         mView.setMnemonic(KeyEvent.VK_V);
-        JMenuItem miExp = new JMenuItem("展开全部");
+        JMenuItem miExp = new JMenuItem(I18n.t("MainFrame.s103"));
         miExp.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 for (int i = 0; i < tree.getRowCount(); i++) tree.expandRow(i);
             }
         });
-        JMenuItem miCol = new JMenuItem("折叠全部");
+        JMenuItem miCol = new JMenuItem(I18n.t("MainFrame.s104"));
         miCol.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 for (int i = tree.getRowCount() - 1; i >= 0; i--) tree.collapseRow(i);
@@ -996,9 +998,9 @@ public class MainFrame extends JFrame {
         mView.addSeparator();
         mView.add(buildThemeMenu());
 
-        JMenu mSearch = new JMenu("搜索(S)");
+        JMenu mSearch = new JMenu(I18n.t("MainFrame.s105"));
         mSearch.setMnemonic(KeyEvent.VK_S);
-        JMenuItem miSearch = new JMenuItem("全文搜索…");
+        JMenuItem miSearch = new JMenuItem(I18n.t("MainFrame.s106"));
         miSearch.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F,
                 java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
         miSearch.addActionListener(new ActionListener() {
@@ -1007,20 +1009,20 @@ public class MainFrame extends JFrame {
                 searchPanel.focusInput();
             }
         });
-        JMenuItem miFindCur = new JMenuItem("当前文件查找…");
+        JMenuItem miFindCur = new JMenuItem(I18n.t("MainFrame.s107"));
         miFindCur.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miFindCur.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 CodeView cv = activeCode();
                 if (cv == null) return;
                 if (!cv.isEditable()) {
-                    statusLabel.setText("当前标签为只读内容，不能查找编辑");
+                    statusLabel.setText(I18n.t("MainFrame.s108"));
                     return;
                 }
                 cv.showFind(false);
             }
         });
-        JMenuItem miFindNext = new JMenuItem("查找下一个");
+        JMenuItem miFindNext = new JMenuItem(I18n.t("MainFrame.s109"));
         miFindNext.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F3, 0));
         miFindNext.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
@@ -1028,7 +1030,7 @@ public class MainFrame extends JFrame {
                 if (cv != null) cv.findNextOrShow();
             }
         });
-        JMenuItem miFindPrev = new JMenuItem("查找上一个");
+        JMenuItem miFindPrev = new JMenuItem(I18n.t("MainFrame.s110"));
         miFindPrev.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F3, java.awt.event.InputEvent.SHIFT_DOWN_MASK));
         miFindPrev.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
@@ -1036,33 +1038,33 @@ public class MainFrame extends JFrame {
                 if (cv != null) cv.findPrev();
             }
         });
-        JMenuItem miGoto = new JMenuItem("跳转到行…");
+        JMenuItem miGoto = new JMenuItem(I18n.t("MainFrame.s111"));
         miGoto.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_G, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miGoto.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 gotoLine();
             }
         });
-        JMenuItem miClearFilter = new JMenuItem("清除文件过滤");
+        JMenuItem miClearFilter = new JMenuItem(I18n.t("MainFrame.s112"));
         miClearFilter.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 filterField.setText("");
             }
         });
-        JMenuItem miReplace = new JMenuItem("当前文件查找替换…");
+        JMenuItem miReplace = new JMenuItem(I18n.t("MainFrame.s113"));
         miReplace.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_H, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miReplace.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 CodeView cv = activeCode();
                 if (cv == null) return;
                 if (!cv.isEditable()) {
-                    statusLabel.setText("当前标签为只读内容，不能查找替换");
+                    statusLabel.setText(I18n.t("MainFrame.s114"));
                     return;
                 }
                 cv.showFind(true);
             }
         });
-        JMenuItem miReplaceAllFiles = new JMenuItem("全局查找替换…（反编译源码）");
+        JMenuItem miReplaceAllFiles = new JMenuItem(I18n.t("MainFrame.s115"));
         miReplaceAllFiles.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_H,
                 java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
         miReplaceAllFiles.addActionListener(new ActionListener() {
@@ -1070,13 +1072,13 @@ public class MainFrame extends JFrame {
                 new ReplaceDialog(MainFrame.this).setVisible(true);
             }
         });
-        JMenuItem miHistory = new JMenuItem("改动历史…");
+        JMenuItem miHistory = new JMenuItem(I18n.t("MainFrame.s116"));
         miHistory.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 showHistoryDialog();
             }
         });
-        JMenuItem miBookmark = new JMenuItem("添加书签（当前 Java 行）");
+        JMenuItem miBookmark = new JMenuItem(I18n.t("MainFrame.s117"));
         miBookmark.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_D, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         miBookmark.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
@@ -1095,48 +1097,48 @@ public class MainFrame extends JFrame {
         mSearch.add(miBookmark);
         mSearch.add(miClearFilter);
 
-        JMenu mTools = new JMenu("工具(T)");
+        JMenu mTools = new JMenu(I18n.t("MainFrame.s118"));
         mTools.setMnemonic(KeyEvent.VK_T);
-        JMenuItem miApkInfo = new JMenuItem("APK 信息…（清单/签名/资源表）");
+        JMenuItem miApkInfo = new JMenuItem(I18n.t("MainFrame.s119"));
         miApkInfo.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 openApkInfo();
             }
         });
-        JMenuItem miImportMap = new JMenuItem("导入混淆映射（mapping.txt）…");
+        JMenuItem miImportMap = new JMenuItem(I18n.t("MainFrame.s120"));
         miImportMap.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 chooseMapping(true);
             }
         });
-        JMenuItem miRetrace = new JMenuItem("还原混淆堆栈…");
+        JMenuItem miRetrace = new JMenuItem(I18n.t("MainFrame.s121"));
         miRetrace.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 new RetraceDialog(MainFrame.this).setVisible(true);
             }
         });
-        final JMenuItem miClearMap = new JMenuItem("清除混淆映射");
+        final JMenuItem miClearMap = new JMenuItem(I18n.t("MainFrame.s122"));
         miClearMap.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 mapping = null;
                 mappingFile = null;
                 updateMapLabel();
-                statusLabel.setText("已清除混淆映射");
+                statusLabel.setText(I18n.t("MainFrame.s123"));
             }
         });
-        JMenuItem miDiff = new JMenuItem("版本对比…（两个 jar/apk 的类与签名差异）");
+        JMenuItem miDiff = new JMenuItem(I18n.t("MainFrame.s124"));
         miDiff.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 openDiffDialog();
             }
         });
-        JMenuItem miDeps = new JMenuItem("依赖与调用图…（包依赖 / 类引用 / 调用链）");
+        JMenuItem miDeps = new JMenuItem(I18n.t("MainFrame.s125"));
         miDeps.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 openDepsDialog();
             }
         });
-        JMenuItem miBench = new JMenuItem("引擎质量对拍…（三引擎 反编译→回编译 统计）");
+        JMenuItem miBench = new JMenuItem(I18n.t("MainFrame.s126"));
         miBench.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 runBench();
@@ -1151,11 +1153,12 @@ public class MainFrame extends JFrame {
         mTools.add(miRetrace);
         mTools.addSeparator();
         mTools.add(miClearMap);
+        mTools.add(buildLanguageMenu());
         mTools.addMenuListener(new MenuListener() {
             public void menuSelected(MenuEvent e) {
                 miClearMap.setEnabled(mapping != null);
-                miClearMap.setText(mapping == null ? "清除混淆映射（当前：无）"
-                        : "清除混淆映射（当前：" + mappingFile.getName() + "）");
+                miClearMap.setText(mapping == null ? I18n.t("MainFrame.s127")
+                        : I18n.t("MainFrame.s128") + mappingFile.getName() + "）");
             }
 
             public void menuDeselected(MenuEvent e) {
@@ -1165,7 +1168,7 @@ public class MainFrame extends JFrame {
             }
         });
 
-        JMenu mEngine = new JMenu("引擎(G)");
+        JMenu mEngine = new JMenu(I18n.t("MainFrame.s129"));
         mEngine.setMnemonic(KeyEvent.VK_G);
         rbFern = new JRadioButtonMenuItem();
         rbCfr = new JRadioButtonMenuItem();
@@ -1192,7 +1195,7 @@ public class MainFrame extends JFrame {
         bg.add(rbFern);
         bg.add(rbCfr);
         bg.add(rbJadx);
-        JMenuItem miEngSet = new JMenuItem("引擎设置…");
+        JMenuItem miEngSet = new JMenuItem(I18n.t("MainFrame.s130"));
         miEngSet.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 new EngineDialog(MainFrame.this).setVisible(true);
@@ -1204,16 +1207,16 @@ public class MainFrame extends JFrame {
         mEngine.addSeparator();
         mEngine.add(miEngSet);
 
-        JMenu mHelp = new JMenu("帮助(H)");
+        JMenu mHelp = new JMenu(I18n.t("MainFrame.s131"));
         mHelp.setMnemonic(KeyEvent.VK_H);
-        JMenuItem miHelp = new JMenuItem("使用说明");
+        JMenuItem miHelp = new JMenuItem(I18n.t("MainFrame.s132"));
         miHelp.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0));
         miHelp.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 showHelp();
             }
         });
-        JMenuItem miAbout = new JMenuItem("关于");
+        JMenuItem miAbout = new JMenuItem(I18n.t("MainFrame.s133"));
         miAbout.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 showAbout();
@@ -1236,7 +1239,7 @@ public class MainFrame extends JFrame {
 
     /** 视图 → 主题：内置 + 已导入的 IDEA 主题，选中即保存并重建窗口 */
     private JMenu buildThemeMenu() {
-        JMenu m = new JMenu("主题");
+        JMenu m = new JMenu(I18n.t("MainFrame.s134"));
         final String cur = ThemeManager.currentId();
         for (final ThemeManager.Palette p : ThemeManager.allThemes()) {
             // 用普通菜单项而不是单选菜单项：自绘菜单下 JRadioButtonMenuItem 的
@@ -1250,19 +1253,19 @@ public class MainFrame extends JFrame {
             m.add(mi);
         }
         m.addSeparator();
-        JMenuItem miImport = new JMenuItem("导入 IDEA 主题 JSON…");
+        JMenuItem miImport = new JMenuItem(I18n.t("MainFrame.s135"));
         miImport.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 importIdeaTheme();
             }
         });
-        JMenuItem miDir = new JMenuItem("打开主题目录");
+        JMenuItem miDir = new JMenuItem(I18n.t("MainFrame.s136"));
         miDir.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 try {
                     java.awt.Desktop.getDesktop().open(ThemeManager.themeDir());
                 } catch (Exception ex) {
-                    statusLabel.setText("主题目录：" + ThemeManager.themeDir().getAbsolutePath());
+                    statusLabel.setText(I18n.t("MainFrame.s137") + ThemeManager.themeDir().getAbsolutePath());
                 }
             }
         });
@@ -1273,9 +1276,9 @@ public class MainFrame extends JFrame {
 
     private void importIdeaTheme() {
         javax.swing.JFileChooser fc = new javax.swing.JFileChooser();
-        fc.setDialogTitle("导入 IDEA 主题（.theme.json）");
+        fc.setDialogTitle(I18n.t("MainFrame.s138"));
         fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
-                "IntelliJ 主题 (*.theme.json, *.json)", "json"));
+                I18n.t("MainFrame.s139"), "json"));
         if (fc.showOpenDialog(this) != javax.swing.JFileChooser.APPROVE_OPTION) return;
         final File src = fc.getSelectedFile();
         ThemeManager.Palette p;
@@ -1284,13 +1287,54 @@ public class MainFrame extends JFrame {
             ThemeManager.saveCustom(p);
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(this,
-                    "导入失败：" + ex.getMessage()
-                            + "\n\n只支持 IntelliJ 系颜色主题 JSON（.theme.json / .json）。"
-                            + "\n插件 jar 里的主题不是颜色文件，无法直接使用。",
-                    "导入 IDEA 主题", JOptionPane.WARNING_MESSAGE);
+                    I18n.t("MainFrame.s140") + ex.getMessage()
+                            + I18n.t("MainFrame.s141")
+                            + I18n.t("MainFrame.s142"),
+                    I18n.t("MainFrame.s143"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         restartWithTheme(p.id);
+    }
+
+    /** v3.0.0 语言切换子菜单（工具 → 语言）：菜单项固定显示各语言自称，当前语言打勾 */
+    private JMenu buildLanguageMenu() {
+        JMenu m = new JMenu(I18n.t("MainFrame.lang.menu"));
+        String[][] langs = {{"zh", "简体中文"}, {"en", "English"}, {"ja", "日本語"}, {"ko", "한국어"}};
+        final String cur = I18n.lang();
+        for (final String[] l : langs) {
+            JMenuItem mi = new JMenuItem((l[0].equals(cur) ? "✓  " : "    ") + l[1]);
+            mi.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    restartWithLanguage(l[0]);
+                }
+            });
+            m.add(mi);
+        }
+        return m;
+    }
+
+    /** 切换界面语言：写配置 → 重载文案包 → 重建主窗口（与主题切换同款热重建，无需重启进程） */
+    private void restartWithLanguage(final String lang) {
+        if (lang.equals(I18n.lang())) return;
+        Config cfg = Config.get();
+        cfg.uiLanguage = lang;
+        try {
+            cfg.save();
+        } catch (IOException ignored) {
+        }
+        I18n.reload();
+        javax.swing.MenuSelectionManager.defaultManager().clearSelectedPath();
+        final File reopen = lastInput;
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                current.dispose();
+                ThemeManager.applyStartup();
+                MainFrame f = new MainFrame();
+                current = f;
+                f.setVisible(true);
+                if (reopen != null && lastInput == null) f.openInput(reopen);
+            }
+        });
     }
 
     private JToolBar buildToolbar() {
@@ -1300,31 +1344,31 @@ public class MainFrame extends JFrame {
         tb.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 1, 0, UIManager.getColor("Separator.foreground")),
                 BorderFactory.createEmptyBorder(3, 6, 3, 4)));
-        addBtn(tb, "打开", "打开文件（Ctrl+O）", new ActionListener() {
+        addBtn(tb, I18n.t("MainFrame.s144"), I18n.t("MainFrame.s145"), new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 openFile();
             }
         });
         Component last = tb.getComponent(tb.getComponentCount() - 1);
         if (last instanceof JButton) ((JButton) last).putClientProperty("modern.accent", true);
-        addBtn(tb, "导出全部源码", "全量反编译并按包结构导出（Ctrl+E）", new ActionListener() {
+        addBtn(tb, I18n.t("MainFrame.s146"), I18n.t("MainFrame.s147"), new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 exportAll();
             }
         });
-        addBtn(tb, "导出工程", "一键反编译全部并导出 Gradle 工程（Ctrl+Shift+E）", new ActionListener() {
+        addBtn(tb, I18n.t("MainFrame.s148"), I18n.t("MainFrame.s149"), new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 exportGradle();
             }
         });
-        addBtn(tb, "全文搜索", "跨全部反编译源码搜索（Ctrl+Shift+F）", new ActionListener() {
+        addBtn(tb, I18n.t("MainFrame.s150"), I18n.t("MainFrame.s151"), new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 leftTabs.setSelectedIndex(2);
                 searchPanel.focusInput();
             }
         });
         tb.addSeparator();
-        tb.add(new JLabel(" 过滤:"));
+        tb.add(new JLabel(I18n.t("MainFrame.s152")));
         filterField.setPreferredSize(new Dimension(190, 27));
         filterField.setMaximumSize(new Dimension(260, 27));
         tb.add(filterField);
@@ -1360,7 +1404,7 @@ public class MainFrame extends JFrame {
                 applyEncoding();
             }
         });
-        encCombo.setToolTipText("切换当前文件编码");
+        encCombo.setToolTipText(I18n.t("MainFrame.s153"));
         right.add(encCombo);
         right.add(mapLabel);
         right.add(engineLabel);
@@ -1384,8 +1428,8 @@ public class MainFrame extends JFrame {
                 if (files.isEmpty()) return false;
                 openInput(files.get(0));
                 if (files.size() > 1)
-                    statusLabel.setText("已打开第一个文件: " + files.get(0).getName()
-                            + "（本次拖入 " + files.size() + " 个，其余未打开）");
+                    statusLabel.setText(I18n.t("MainFrame.s154") + files.get(0).getName()
+                            + I18n.t("MainFrame.s155") + files.size() + I18n.t("MainFrame.s156"));
                 return true;
             }
         };
@@ -1454,7 +1498,7 @@ public class MainFrame extends JFrame {
 
     private void openFile() {
         JFileChooser fc = new JFileChooser();
-        fc.setDialogTitle("打开文件（jar / war / zip / apk / xapk / ipa / gz / tar / class / dex / 任意文件）");
+        fc.setDialogTitle(I18n.t("MainFrame.s157"));
         if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION)
             openInput(fc.getSelectedFile());
     }
@@ -1462,14 +1506,14 @@ public class MainFrame extends JFrame {
     private void openDir() {
         JFileChooser fc = new JFileChooser();
         fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        fc.setDialogTitle("打开文件夹");
+        fc.setDialogTitle(I18n.t("MainFrame.s158"));
         if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION)
             openInput(fc.getSelectedFile());
     }
 
     public void openInput(final File f) {
         if (f == null || !f.exists()) {
-            JOptionPane.showMessageDialog(this, "路径不存在: " + f, "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s159") + f, I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         lastInput = f.getAbsoluteFile();
@@ -1477,18 +1521,18 @@ public class MainFrame extends JFrame {
         // v2.9.5 文件历史备份：首次打开留原版（后台），防改坏无底可回
         try { cn.wxr.decompiler.core.HistoryStore.onOpen(f); } catch (Exception ignored) {}
         final int seq = openSeq.incrementAndGet();
-        statusLabel.setText("正在解析: " + f.getName() + " …");
+        statusLabel.setText(I18n.t("MainFrame.s161") + f.getName() + " …");
         progressBar.setIndeterminate(true);
         final Engine eng = engine;
         final FormatDetect.Info fi = FormatDetect.detect(f);
         final java.util.concurrent.atomic.AtomicBoolean cancelled =
                 new java.util.concurrent.atomic.AtomicBoolean(false);
         // 立即弹出非模态进度框：拖入大包 UI 秒响应，解包进度可见、可取消
-        final ProgressDialog dlg = new ProgressDialog(this, "正在打开 " + f.getName(), false);
+        final ProgressDialog dlg = new ProgressDialog(this, I18n.t("MainFrame.s162") + f.getName(), false);
         dlg.setCancelAction(new Runnable() {
             public void run() {
                 cancelled.set(true);
-                statusLabel.setText("正在取消: " + f.getName() + " …");
+                statusLabel.setText(I18n.t("MainFrame.s163") + f.getName() + " …");
             }
         });
         final Project.Progress prog = new Project.Progress() {
@@ -1523,7 +1567,7 @@ public class MainFrame extends JFrame {
                 if (seq != openSeq.get()) return;
                 progressBar.setIndeterminate(false);
                 if (cancelled.get()) {
-                    statusLabel.setText("已取消打开");
+                    statusLabel.setText(I18n.t("MainFrame.s164"));
                     return;
                 }
                 try {
@@ -1532,16 +1576,16 @@ public class MainFrame extends JFrame {
                     project = p;
                     autoDetectMapping(p);
                     rebuildTreeAsync(p, seq);
-                    statusLabel.setText("已打开: " + p.input.getName() + " — " + fi.label
-                            + " — class " + p.classCount() + " 个 / 文件 " + p.relFiles().size() + " 个"
-                            + (mapping == null ? "" : " — 映射 " + mapping.classCount + " 类（" + mappingFile.getName() + "）")
-                            + (fi.kind == FormatDetect.Kind.APK ? " — 工具 → APK 信息" : ""));
+                    statusLabel.setText(I18n.t("MainFrame.s165") + p.input.getName() + " — " + fi.label
+                            + " — class " + p.classCount() + I18n.t("MainFrame.s166") + p.relFiles().size() + I18n.t("MainFrame.s167")
+                            + (mapping == null ? "" : I18n.t("MainFrame.s168") + mapping.classCount + I18n.t("MainFrame.s169") + mappingFile.getName() + "）")
+                            + (fi.kind == FormatDetect.Kind.APK ? I18n.t("MainFrame.s170") : ""));
                     if (!p.warnings.isEmpty()) {
-                        StringBuilder sb = new StringBuilder("解析时出现以下警告：\n");
+                        StringBuilder sb = new StringBuilder(I18n.t("MainFrame.s171"));
                         for (int i = 0; i < p.warnings.size() && i < 15; i++)
                             sb.append("· ").append(p.warnings.get(i)).append('\n');
-                        if (p.warnings.size() > 15) sb.append("…共 ").append(p.warnings.size()).append(" 条");
-                        JOptionPane.showMessageDialog(MainFrame.this, sb.toString(), "警告", JOptionPane.WARNING_MESSAGE);
+                        if (p.warnings.size() > 15) sb.append(I18n.t("MainFrame.s172")).append(p.warnings.size()).append(I18n.t("MainFrame.s173"));
+                        JOptionPane.showMessageDialog(MainFrame.this, sb.toString(), I18n.t("MainFrame.s174"), JOptionPane.WARNING_MESSAGE);
                     }
                     if (p.relFiles().size() == 1) selectFirstNodeAny();
                     if (pendingBookmark != null && p.input.getAbsolutePath().equals(pendingBookmark.input)) {
@@ -1554,8 +1598,8 @@ public class MainFrame extends JFrame {
                         });
                     }
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(MainFrame.this, "打开失败：\n" + ex.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
-                    statusLabel.setText("打开失败");
+                    JOptionPane.showMessageDialog(MainFrame.this, I18n.t("MainFrame.s175") + ex.getMessage(), I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
+                    statusLabel.setText(I18n.t("MainFrame.s176"));
                 }
             }
         }.execute();
@@ -1583,7 +1627,7 @@ public class MainFrame extends JFrame {
             rebuildTree();
             return;
         }
-        countLabel.setText("构建树中…");
+        countLabel.setText(I18n.t("MainFrame.s177"));
         new Thread(new Runnable() {
             public void run() {
                 final Object[] m = buildTreeModel(p);
@@ -1636,7 +1680,7 @@ public class MainFrame extends JFrame {
             }
             parent.add(new DefaultMutableTreeNode(leaf));
         }
-        return new Object[]{new DefaultTreeModel(root), "类 " + classCount + " 文件 " + fileCount};
+        return new Object[]{new DefaultTreeModel(root), I18n.t("MainFrame.s178") + classCount + I18n.t("MainFrame.s179") + fileCount};
     }
 
     private static int classify(String rel) {
@@ -1661,7 +1705,7 @@ public class MainFrame extends JFrame {
         if (!(u instanceof FileNode) || project == null) return;
         FileNode fn = (FileNode) u;
         if (fn.type == 0) {
-            statusLabel.setText("目录: " + (fn.rel.isEmpty() ? "/" : fn.rel));
+            statusLabel.setText(I18n.t("MainFrame.s180") + (fn.rel.isEmpty() ? "/" : fn.rel));
             return;
         }
         openRel(fn.rel, fn.type);
@@ -1694,7 +1738,7 @@ public class MainFrame extends JFrame {
         final File f = p.fileInUnpacked(rel);
         final int seq = openFileSeq.incrementAndGet();
         final String title = rel.substring(rel.lastIndexOf('/') + 1);
-        statusLabel.setText("正在打开: " + title + " …");
+        statusLabel.setText(I18n.t("MainFrame.s181") + title + " …");
         new SwingWorker<String, Void>() {
             protected String doInBackground() {
                 return TextLoader.readText(f, TEXT_PREVIEW_MAX);
@@ -1706,14 +1750,14 @@ public class MainFrame extends JFrame {
                     String txt = get();
                     if (txt == null) {
                         openHexTab(rel);
-                        statusLabel.setText("疑似二进制文件，已用十六进制预览: " + title);
+                        statusLabel.setText(I18n.t("MainFrame.s182") + title);
                     } else {
                         openTextTab(rel, txt);
-                        statusLabel.setText("已打开: " + title);
+                        statusLabel.setText(I18n.t("MainFrame.s165") + title);
                     }
                 } catch (Exception e) {
                     openHexTab(rel);
-                    statusLabel.setText("读取失败，已用十六进制预览: " + title);
+                    statusLabel.setText(I18n.t("MainFrame.s183") + title);
                 }
             }
         }.execute();
@@ -1735,10 +1779,10 @@ public class MainFrame extends JFrame {
             AxmlDecoder.Element root = AxmlDecoder.decode(b);
             String xml = AxmlDecoder.toXml(root);
             openTab("axml:" + rel, f, false, false, Syntax.of(".xml"),
-                    "AndroidManifest.xml（解码）", xml);
+                    I18n.t("MainFrame.s184"), xml);
             return true;
         } catch (Exception e) {
-            statusLabel.setText("AndroidManifest 解码失败: " + e.getMessage());
+            statusLabel.setText(I18n.t("MainFrame.s185") + e.getMessage());
             return false;
         }
     }
@@ -1749,7 +1793,7 @@ public class MainFrame extends JFrame {
             apk = project.input;
         if (apk == null) {
             JFileChooser fc = new JFileChooser();
-            fc.setDialogTitle("选择 APK");
+            fc.setDialogTitle(I18n.t("MainFrame.s186"));
             if (project != null && project.input.getParentFile() != null)
                 fc.setCurrentDirectory(project.input.getParentFile());
             if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
@@ -1763,8 +1807,8 @@ public class MainFrame extends JFrame {
         byte[] b = TextLoader.head(f, 64 * 1024);
         String title = rel.substring(rel.lastIndexOf('/') + 1);
         StringBuilder sb = new StringBuilder();
-        sb.append("【十六进制预览 — ").append(f.getName()).append("，共 ")
-                .append(f.length()).append(" 字节，显示前 ").append(b.length).append(" 字节】\n\n");
+        sb.append(I18n.t("MainFrame.s187")).append(f.getName()).append(I18n.t("MainFrame.s188"))
+                .append(f.length()).append(I18n.t("MainFrame.s189")).append(b.length).append(I18n.t("MainFrame.s190"));
         for (int i = 0; i < b.length; i += 16) {
             sb.append(String.format("%08X  ", i));
             for (int j = 0; j < 16; j++) {
@@ -1788,7 +1832,7 @@ public class MainFrame extends JFrame {
         final String outer = Project.outerRel(rel);
         final int seq = clickSeq.incrementAndGet();
         final String name = outer.substring(outer.lastIndexOf('/') + 1);
-        statusLabel.setText("正在反编译: " + name + " …");
+        statusLabel.setText(I18n.t("MainFrame.s191") + name + " …");
         progressBar.setIndeterminate(true);
         clickExecutor.submit(new Runnable() {
             public void run() {
@@ -1805,11 +1849,11 @@ public class MainFrame extends JFrame {
                             CodeView cv = openTab(javaRel, java, true, false, Syntax.Mode.JAVA, java.getName(), txt);
                             ClassInfo ci = ClassInfo.parse(p.fileInUnpacked(outer));
                             String ver = ci == null ? "" : " — " + ClassInfo.javaVersionOf(ci.major);
-                            statusLabel.setText("完成: " + name + ver + " — " + engine.name());
+                            statusLabel.setText(I18n.t("MainFrame.s192") + name + ver + " — " + engine.name());
                         } else {
                             openTab("fail:" + rel, null, false, false, Syntax.Mode.PLAIN, name,
                                     "// 反编译失败\n// " + msg);
-                            statusLabel.setText("失败: " + msg);
+                            statusLabel.setText(I18n.t("MainFrame.s193") + msg);
                         }
                     }
                 });
@@ -1880,7 +1924,7 @@ public class MainFrame extends JFrame {
         cv.setPosListener(new CodeView.PosListener() {
             public void onPos(int line, int col) {
                 if (tabs.getSelectedComponent() == cv)
-                    posLabel.setText("行 " + line + "，列 " + col);
+                    posLabel.setText(I18n.t("MainFrame.s194") + line + I18n.t("MainFrame.s195") + col);
             }
         });
         cv.showText(text, mode);
@@ -1928,7 +1972,7 @@ public class MainFrame extends JFrame {
             x.setFocusable(false);
             x.setBorderPainted(false);
             x.setOpaque(false);
-            x.setToolTipText("关闭标签");
+            x.setToolTipText(I18n.t("MainFrame.s196"));
             x.putClientProperty("modern.flat", true);
             x.setUI(new ModernUI.RoundedButtonUI());
             x.setBorder(BorderFactory.createEmptyBorder());
@@ -1981,7 +2025,7 @@ public class MainFrame extends JFrame {
         TabRec r = recs.get(cv);
         if (r == null || !r.dirty) return true;
         int o = JOptionPane.showConfirmDialog(this,
-                "「" + r.title + "」有未保存的修改。\n是否保存？", "关闭标签",
+                "「" + r.title + I18n.t("MainFrame.s197"), I18n.t("MainFrame.s196"),
                 JOptionPane.YES_NO_CANCEL_OPTION);
         if (o == JOptionPane.YES_OPTION) return saveTab(cv, false);
         if (o == JOptionPane.NO_OPTION) return true;
@@ -1997,7 +2041,7 @@ public class MainFrame extends JFrame {
             if (r == null || !r.dirty) continue;
             tabs.setSelectedIndex(i);
             int o = JOptionPane.showConfirmDialog(this,
-                    "「" + r.title + "」有未保存的修改，退出前是否保存？", "退出",
+                    "「" + r.title + I18n.t("MainFrame.s198"), I18n.t("MainFrame.s95"),
                     JOptionPane.YES_NO_CANCEL_OPTION);
             if (o == JOptionPane.YES_OPTION) {
                 if (!saveTab(cv, false)) return false;
@@ -2013,7 +2057,7 @@ public class MainFrame extends JFrame {
     private boolean saveActive(boolean saveAs) {
         CodeView cv = activeCode();
         if (cv == null) {
-            statusLabel.setText("没有可保存的标签");
+            statusLabel.setText(I18n.t("MainFrame.s199"));
             return false;
         }
         return saveTab(cv, saveAs);
@@ -2030,9 +2074,9 @@ public class MainFrame extends JFrame {
             else failed++;
         }
         if (active >= 0 && active < tabs.getTabCount()) tabs.setSelectedIndex(active);
-        if (failed > 0) statusLabel.setText("保存全部：成功 " + saved + " 个，失败 " + failed + " 个");
-        else if (saved == 0) statusLabel.setText("没有未保存的修改");
-        else statusLabel.setText("已保存 " + saved + " 个文件（" + saveCharset().name() + "）");
+        if (failed > 0) statusLabel.setText(I18n.t("MainFrame.s200") + saved + I18n.t("MainFrame.s201") + failed + I18n.t("MainFrame.s167"));
+        else if (saved == 0) statusLabel.setText(I18n.t("MainFrame.s202"));
+        else statusLabel.setText(I18n.t("MainFrame.s203") + saved + I18n.t("MainFrame.s204") + saveCharset().name() + "）");
     }
 
     private boolean saveTab(CodeView cv, boolean saveAs) {
@@ -2041,18 +2085,18 @@ public class MainFrame extends JFrame {
         if (!cv.isEditable() || r.file == null || r.binary
                 || r.rel.startsWith("axml:") || r.rel.startsWith("hex:")
                 || r.rel.startsWith("fail:") || r.rel.equals("welcome")) {
-            statusLabel.setText("此标签为只读内容，不能保存");
+            statusLabel.setText(I18n.t("MainFrame.s205"));
             return false;
         }
         File target = r.file;
         if (saveAs) {
             JFileChooser fc = new JFileChooser(target.getParentFile());
             fc.setSelectedFile(target);
-            fc.setDialogTitle("另存为");
+            fc.setDialogTitle(I18n.t("MainFrame.s206"));
             if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return false;
             target = fc.getSelectedFile();
             if (target.exists() && !target.equals(r.file)
-                    && JOptionPane.showConfirmDialog(this, "文件已存在，覆盖？", "另存为",
+                    && JOptionPane.showConfirmDialog(this, I18n.t("MainFrame.s207"), I18n.t("MainFrame.s206"),
                     JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return false;
         }
         Charset cs = saveCharset();
@@ -2066,7 +2110,7 @@ public class MainFrame extends JFrame {
             }
             File parent = target.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs())
-                throw new IOException("无法创建目录: " + parent);
+                throw new IOException(I18n.t("MainFrame.s208") + parent);
             Writer w = new OutputStreamWriter(new FileOutputStream(target), cs);
             try {
                 w.write(text);
@@ -2074,7 +2118,7 @@ public class MainFrame extends JFrame {
                 w.close();
             }
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, "保存失败：\n" + ex.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s209") + ex.getMessage(), I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
             return false;
         }
         boolean newTarget = !target.equals(r.file);
@@ -2094,7 +2138,7 @@ public class MainFrame extends JFrame {
             project.addRel(r.rel);
             rebuildTree();
         }
-        statusLabel.setText("已保存（" + cs.name() + "）: " + target.getAbsolutePath());
+        statusLabel.setText(I18n.t("MainFrame.s210") + cs.name() + "）: " + target.getAbsolutePath());
         return true;
     }
 
@@ -2146,7 +2190,7 @@ public class MainFrame extends JFrame {
             IoUtil.copyFile(f, snap);
             StringBuilder mf = new StringBuilder();
             mf.append("time=").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(now)).append('\n');
-            mf.append("find=（手动编辑保存）\n");
+            mf.append(I18n.t("MainFrame.s211"));
             mf.append("replace=\n");
             mf.append("scope=").append(rel).append('\n');
             mf.append(rel).append("\t1\n");
@@ -2161,7 +2205,7 @@ public class MainFrame extends JFrame {
             Writer d = new OutputStreamWriter(new FileOutputStream(new File(opDir, "changes.diff")),
                     StandardCharsets.UTF_8);
             try {
-                d.write("--- " + rel + "\n+++ " + rel + "\n（手动编辑保存，旧内容见快照文件）\n");
+                d.write("--- " + rel + "\n+++ " + rel + I18n.t("MainFrame.s212"));
             } finally {
                 d.close();
             }
@@ -2173,12 +2217,12 @@ public class MainFrame extends JFrame {
         CodeView cv = activeCode();
         if (cv == null) return;
         String s = JOptionPane.showInputDialog(this,
-                "跳转到行（1 - " + cv.lineCount() + "）：", String.valueOf(cv.caretLine()));
+                I18n.t("MainFrame.s213") + cv.lineCount() + "）：", String.valueOf(cv.caretLine()));
         if (s == null) return;
         try {
             cv.showLine(Integer.parseInt(s.trim()));
         } catch (Exception e) {
-            statusLabel.setText("行号无效: " + s);
+            statusLabel.setText(I18n.t("MainFrame.s214") + s);
         }
     }
 
@@ -2217,7 +2261,7 @@ public class MainFrame extends JFrame {
         String txt = TextLoader.readText(f, TEXT_PREVIEW_MAX);
         String tabRel = rel == null || rel.isEmpty() ? f.getAbsolutePath() : rel;
         openTab(tabRel, f, false, false, Syntax.of(f.getName()), f.getName(), txt == null ? "" : txt);
-        statusLabel.setText("已新建: " + f.getAbsolutePath());
+        statusLabel.setText(I18n.t("MainFrame.s215") + f.getAbsolutePath());
     }
 
     private void activeTabChanged() {
@@ -2228,7 +2272,7 @@ public class MainFrame extends JFrame {
             if (cv != null) buildOutline(cv.getPlainText());
         } else {
             outlineModel.clear();
-            outlineModel.addElement(new OutEntry(0, "（当前非 Java 源码）"));
+            outlineModel.addElement(new OutEntry(0, I18n.t("MainFrame.s216")));
         }
         posLabel.setText(" ");
         encCombo.setSelectedIndex(r.binary ? 0 : encCombo.getSelectedIndex());
@@ -2238,7 +2282,7 @@ public class MainFrame extends JFrame {
         outlineModel.clear();
         outlineAll.clear();
         if (src == null || src.isEmpty()) {
-            outlineModel.addElement(new OutEntry(0, "（无内容）"));
+            outlineModel.addElement(new OutEntry(0, I18n.t("MainFrame.s217")));
             return;
         }
         Pattern pType = Pattern.compile(
@@ -2252,7 +2296,7 @@ public class MainFrame extends JFrame {
             if (t.isEmpty() || t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) continue;
             Matcher m = pType.matcher(t);
             if (m.find()) {
-                String kind = m.group(1).equals("@interface") ? "注解" : m.group(1);
+                String kind = m.group(1).equals("@interface") ? I18n.t("MainFrame.s218") : m.group(1);
                 String kw = m.group(1).equals("@interface") ? "@interface" : m.group(1);
                 outlineModel.addElement(new OutEntry(i + 1, "◈ " + kind + "  " + m.group(2)));
                 continue;
@@ -2275,7 +2319,7 @@ public class MainFrame extends JFrame {
                 outlineModel.addElement(new OutEntry(i + 1, "  " + s));
             }
         }
-        if (outlineModel.isEmpty()) outlineModel.addElement(new OutEntry(0, "（未识别到结构）"));
+        if (outlineModel.isEmpty()) outlineModel.addElement(new OutEntry(0, I18n.t("MainFrame.s219")));
     }
 
     // ---------- 编码 ----------
@@ -2286,24 +2330,24 @@ public class MainFrame extends JFrame {
         if (r == null || cv == null) return;
         if (r.rel.startsWith("axml:") || r.rel.startsWith("hex:")
                 || r.rel.startsWith("fail:") || r.rel.equals("welcome")) {
-            statusLabel.setText("此标签内容不是原始文本，不支持切换编码");
+            statusLabel.setText(I18n.t("MainFrame.s220"));
             return;
         }
         if (r.binary) {
-            statusLabel.setText("二进制文件不支持切换编码");
+            statusLabel.setText(I18n.t("MainFrame.s221"));
             return;
         }
         if (r.dirty) {
-            statusLabel.setText("当前标签有未保存修改，切换编码前请先保存（Ctrl+S）");
+            statusLabel.setText(I18n.t("MainFrame.s222"));
             return;
         }
         if (r.file == null || !r.file.isFile()) return;
         int sel = encCombo.getSelectedIndex();
         Charset cs = sel <= 0 ? null : Charset.forName(ENCODINGS[sel]);
         String txt = TextLoader.readText(r.file, TEXT_PREVIEW_MAX, cs);
-        if (txt == null) txt = "（该编码下无法解码）";
+        if (txt == null) txt = I18n.t("MainFrame.s223");
         cv.showText(txt, r.mode);
-        statusLabel.setText("已按 " + (cs == null ? "自动检测" : cs.name()) + " 重新载入: " + r.title);
+        statusLabel.setText(I18n.t("MainFrame.s224") + (cs == null ? I18n.t("MainFrame.s1") : cs.name()) + I18n.t("MainFrame.s225") + r.title);
     }
 
     // ---------- 导出 ----------
@@ -2318,9 +2362,9 @@ public class MainFrame extends JFrame {
             else if (f.isDirectory())
                 java.awt.Desktop.getDesktop().open(f);
             else
-                statusLabel.setText("文件不存在: " + f.getAbsolutePath());
+                statusLabel.setText(I18n.t("MainFrame.s226") + f.getAbsolutePath());
         } catch (Exception e) {
-            statusLabel.setText("打开位置失败: " + e.getMessage());
+            statusLabel.setText(I18n.t("MainFrame.s227") + e.getMessage());
         }
     }
 
@@ -2330,7 +2374,7 @@ public class MainFrame extends JFrame {
         if (cv == null) return;
         TabRec r = recs.get(cv);
         if (r == null || r.file == null) {
-            statusLabel.setText("当前标签不是文件（反编译预览请在解包后使用）");
+            statusLabel.setText(I18n.t("MainFrame.s228"));
             return;
         }
         cn.wxr.decompiler.core.ExternalEditor.open(this, r.file.getAbsolutePath(), cv.caretLine());
@@ -2340,27 +2384,27 @@ public class MainFrame extends JFrame {
         if (f == null) return;
         Toolkit.getDefaultToolkit().getSystemClipboard()
                 .setContents(new StringSelection(f.getAbsolutePath()), null);
-        statusLabel.setText("已复制路径: " + f.getAbsolutePath());
+        statusLabel.setText(I18n.t("MainFrame.s229") + f.getAbsolutePath());
     }
 
     private void exportAll() {
         if (project == null) {
-            JOptionPane.showMessageDialog(this, "请先打开文件", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s230"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         if (engine == null || !engine.available()) {
-            JOptionPane.showMessageDialog(this, engine == null ? "未选择引擎" : engine.unavailableReason(),
-                    "引擎不可用", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, engine == null ? I18n.t("MainFrame.s231") : engine.unavailableReason(),
+                    I18n.t("MainFrame.s232"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         JFileChooser fc = new JFileChooser();
         fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        fc.setDialogTitle("选择导出目录（源码按包结构导出到该目录下）");
+        fc.setDialogTitle(I18n.t("MainFrame.s233"));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         final File target = fc.getSelectedFile();
         final Project p = project;
         final Engine eng = engine;
-        final ProgressDialog dlg = new ProgressDialog(this, "正在导出全部源码");
+        final ProgressDialog dlg = new ProgressDialog(this, I18n.t("MainFrame.s234"));
         final SwingWorker<Integer, String> w = new SwingWorker<Integer, String>() {
             protected Integer doInBackground() throws Exception {
                 cn.wxr.decompiler.engine.EngineLog log = new cn.wxr.decompiler.engine.EngineLog() {
@@ -2369,8 +2413,8 @@ public class MainFrame extends JFrame {
                     }
                 };
                 p.ensureFullDecompiled(log);
-                if (isCancelled()) throw new Exception("已取消");
-                publish("正在复制文件 …");
+                if (isCancelled()) throw new Exception(I18n.t("MainFrame.s235"));
+                publish(I18n.t("MainFrame.s236"));
                 return IoUtil.copyDir(p.decompiledDir, target);
             }
 
@@ -2383,12 +2427,12 @@ public class MainFrame extends JFrame {
                 try {
                     int n = get();
                     JOptionPane.showMessageDialog(MainFrame.this,
-                            "导出完成：共 " + n + " 个文件\n位置：" + target, "导出全部源码", JOptionPane.INFORMATION_MESSAGE);
-                    statusLabel.setText("导出完成: " + target + "（" + n + " 文件）");
+                            I18n.t("MainFrame.s237") + n + I18n.t("MainFrame.s238") + target, I18n.t("MainFrame.s146"), JOptionPane.INFORMATION_MESSAGE);
+                    statusLabel.setText(I18n.t("MainFrame.s239") + target + "（" + n + I18n.t("MainFrame.s240"));
                 } catch (java.util.concurrent.CancellationException ce) {
-                    statusLabel.setText("已取消导出");
+                    statusLabel.setText(I18n.t("MainFrame.s241"));
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(MainFrame.this, "导出失败：\n" + ex.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(MainFrame.this, I18n.t("MainFrame.s242") + ex.getMessage(), I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
                 }
             }
         };
@@ -2406,7 +2450,7 @@ public class MainFrame extends JFrame {
         CodeView cv = activeCode();
         TabRec r = activeRec();
         if (cv == null || r == null) {
-            JOptionPane.showMessageDialog(this, "当前没有可导出的内容", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s243"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         String txt = cv.getPlainText();
@@ -2414,7 +2458,7 @@ public class MainFrame extends JFrame {
         fc.setSelectedFile(new File(r.title.endsWith(".java") ? r.title : r.title + ".txt"));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         File f = fc.getSelectedFile();
-        if (f.exists() && JOptionPane.showConfirmDialog(this, "文件已存在，覆盖？", "确认", JOptionPane.YES_NO_OPTION)
+        if (f.exists() && JOptionPane.showConfirmDialog(this, I18n.t("MainFrame.s207"), I18n.t("MainFrame.s244"), JOptionPane.YES_NO_OPTION)
                 != JOptionPane.YES_OPTION) return;
         try {
             Writer w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8);
@@ -2423,9 +2467,9 @@ public class MainFrame extends JFrame {
             } finally {
                 w.close();
             }
-            statusLabel.setText("已导出: " + f.getAbsolutePath());
+            statusLabel.setText(I18n.t("MainFrame.s245") + f.getAbsolutePath());
         } catch (IOException ex) {
-            JOptionPane.showMessageDialog(this, "导出失败: " + ex.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s246") + ex.getMessage(), I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -2437,11 +2481,11 @@ public class MainFrame extends JFrame {
 
     private void openDepsDialog() {
         if (project == null) {
-            JOptionPane.showMessageDialog(this, "请先打开文件", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s230"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         if (project.classCount() == 0) {
-            JOptionPane.showMessageDialog(this, "当前输入没有 class，无法分析依赖", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s247"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         new DepsDialog(this, project).setVisible(true);
@@ -2455,9 +2499,9 @@ public class MainFrame extends JFrame {
         int dot = base.lastIndexOf('.');
         if (dot > 0) base = base.substring(0, dot);
         if (base.isEmpty()) base = "decompiled";
-        File d = new File(parent, base + "_反编译工程");
+        File d = new File(parent, base + I18n.t("MainFrame.s248"));
         int n = 2;
-        while (d.exists() && n < 100) d = new File(parent, base + "_反编译工程_" + n++);
+        while (d.exists() && n < 100) d = new File(parent, base + I18n.t("MainFrame.s249") + n++);
         return d;
     }
 
@@ -2466,14 +2510,14 @@ public class MainFrame extends JFrame {
         m.removeAll();
         java.util.List<String> recents = UserData.recents();
         if (recents.isEmpty()) {
-            JMenuItem none = new JMenuItem("（空）");
+            JMenuItem none = new JMenuItem(I18n.t("MainFrame.s250"));
             none.setEnabled(false);
             m.add(none);
             return;
         }
         for (final String path : recents) {
             File f = new File(path);
-            JMenuItem it = new JMenuItem(f.getName() + (f.isFile() ? "" : "  （文件不存在）"));
+            JMenuItem it = new JMenuItem(f.getName() + (f.isFile() ? "" : I18n.t("MainFrame.s251")));
             it.setEnabled(f.exists());
             it.setToolTipText(path);
             it.addActionListener(new ActionListener() {
@@ -2484,11 +2528,11 @@ public class MainFrame extends JFrame {
             m.add(it);
         }
         m.addSeparator();
-        JMenuItem clear = new JMenuItem("清空最近打开");
+        JMenuItem clear = new JMenuItem(I18n.t("MainFrame.s252"));
         clear.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 UserData.clearRecents();
-                statusLabel.setText("已清空最近打开");
+                statusLabel.setText(I18n.t("MainFrame.s253"));
             }
         });
         m.add(clear);
@@ -2497,34 +2541,34 @@ public class MainFrame extends JFrame {
     /** 热修补：把 GUI 里修改保存过的源码 javac 编译回 class，重打进 jar 生成补丁包 */
     private void patchEdited() {
         if (project == null) {
-            JOptionPane.showMessageDialog(this, "请先打开文件", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s230"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         final Project p = project;
         if (p.singleFile || p.input.isDirectory()) {
-            JOptionPane.showMessageDialog(this, "热修补只支持归档输入（jar/war/zip 等），文件夹请直接用 javac。",
-                    "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s254"),
+                    I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         final java.util.List<String> rels = p.editedRels();
         if (rels.isEmpty()) {
             JOptionPane.showMessageDialog(this,
-                    "还没有修改并保存过源码。\n在代码区编辑后 Ctrl+S 保存，即可在这里一键编译成补丁 jar。",
-                    "编译修改并打补丁", JOptionPane.INFORMATION_MESSAGE);
+                    I18n.t("MainFrame.s255"),
+                    I18n.t("MainFrame.s256"), JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        StringBuilder list = new StringBuilder("将编译以下 ").append(rels.size()).append(" 个修改过的源码文件：\n");
+        StringBuilder list = new StringBuilder(I18n.t("MainFrame.s257")).append(rels.size()).append(I18n.t("MainFrame.s258"));
         for (int i = 0; i < rels.size() && i < 12; i++) list.append("· ").append(rels.get(i)).append('\n');
-        if (rels.size() > 12) list.append("…共 ").append(rels.size()).append(" 个\n");
-        list.append("\n原文件不动，生成 <原名>_patched.jar（可在下一步选择输出位置）。继续？");
-        int ok = JOptionPane.showConfirmDialog(this, list.toString(), "编译修改并打补丁",
+        if (rels.size() > 12) list.append(I18n.t("MainFrame.s172")).append(rels.size()).append(I18n.t("MainFrame.s259"));
+        list.append(I18n.t("MainFrame.s260"));
+        int ok = JOptionPane.showConfirmDialog(this, list.toString(), I18n.t("MainFrame.s256"),
                 JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
         if (ok != JOptionPane.YES_OPTION) return;
-        final ProgressDialog dlg = new ProgressDialog(this, "正在编译补丁");
+        final ProgressDialog dlg = new ProgressDialog(this, I18n.t("MainFrame.s261"));
         final Object[] out = new Object[1]; // Recompiler.Result
         final SwingWorker<Object, String> w = new SwingWorker<Object, String>() {
             protected Object doInBackground() {
-                publish("定位 javac / 组 classpath …");
+                publish(I18n.t("MainFrame.s262"));
                 StringBuilder msg = new StringBuilder();
                 Recompiler.Result r = Recompiler.patchJar(p, rels,
                         new File(p.input.getAbsolutePath()), msg);
@@ -2541,34 +2585,34 @@ public class MainFrame extends JFrame {
                 try {
                     Recompiler.Result r = (Recompiler.Result) get();
                     if (!r.errors.isEmpty()) {
-                        StringBuilder sb = new StringBuilder("javac 编译失败（未生成补丁）：\n");
+                        StringBuilder sb = new StringBuilder(I18n.t("MainFrame.s263"));
                         for (int i = 0; i < r.errors.size() && i < 15; i++)
                             sb.append("· ").append(r.errors.get(i)).append('\n');
-                        if (r.errors.size() > 15) sb.append("…共 ").append(r.errors.size()).append(" 条");
-                        sb.append("\n提示：反编译产物不保证 100% 可直接编译，个别报错可手工修好后再补丁。");
+                        if (r.errors.size() > 15) sb.append(I18n.t("MainFrame.s172")).append(r.errors.size()).append(I18n.t("MainFrame.s173"));
+                        sb.append(I18n.t("MainFrame.s264"));
                         JOptionPane.showMessageDialog(MainFrame.this, sb.toString(),
-                                "编译失败", JOptionPane.ERROR_MESSAGE);
-                        statusLabel.setText("热修补编译失败");
+                                I18n.t("MainFrame.s265"), JOptionPane.ERROR_MESSAGE);
+                        statusLabel.setText(I18n.t("MainFrame.s266"));
                         return;
                     }
-                    StringBuilder sb = new StringBuilder("补丁 jar 已生成\n位置：")
+                    StringBuilder sb = new StringBuilder(I18n.t("MainFrame.s267"))
                             .append(r.outJar.getAbsolutePath())
-                            .append("\n耗时 ").append(r.ms).append(" ms\n替换/新增条目：\n");
+                            .append(I18n.t("MainFrame.s268")).append(r.ms).append(I18n.t("MainFrame.s269"));
                     for (int i = 0; i < r.replaced.size() && i < 15; i++)
                         sb.append("· ").append(r.replaced.get(i)).append('\n');
                     if (r.replaced.size() > 15)
-                        sb.append("…共 ").append(r.replaced.size()).append(" 个\n");
+                        sb.append(I18n.t("MainFrame.s172")).append(r.replaced.size()).append(I18n.t("MainFrame.s259"));
                     JOptionPane.showMessageDialog(MainFrame.this, sb.toString(),
-                            "热修补完成", JOptionPane.INFORMATION_MESSAGE);
-                    statusLabel.setText("补丁已生成: " + r.outJar.getAbsolutePath());
+                            I18n.t("MainFrame.s270"), JOptionPane.INFORMATION_MESSAGE);
+                    statusLabel.setText(I18n.t("MainFrame.s271") + r.outJar.getAbsolutePath());
                     // v2.9.5 历史记录：补丁产物位置写进源文件的历史 manifest，方便回溯
                     try { cn.wxr.decompiler.core.HistoryStore.record(p.input,
-                            "record", "热修补 → " + r.outJar.getName()); } catch (Exception ignored) {}
+                            "record", I18n.t("MainFrame.s272") + r.outJar.getName()); } catch (Exception ignored) {}
                 } catch (java.util.concurrent.CancellationException ce) {
-                    statusLabel.setText("已取消热修补");
+                    statusLabel.setText(I18n.t("MainFrame.s273"));
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(MainFrame.this, "热修补失败：\n" + ex.getMessage(),
-                            "错误", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(MainFrame.this, I18n.t("MainFrame.s274") + ex.getMessage(),
+                            I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
                 }
             }
         };
@@ -2584,16 +2628,16 @@ public class MainFrame extends JFrame {
     /** 三引擎质量对拍：后台跑完出报告，以文本标签页打开 */
     private void runBench() {
         if (project == null) {
-            JOptionPane.showMessageDialog(this, "请先打开文件", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s230"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         final File input = project.input;
         int ok = JOptionPane.showConfirmDialog(this,
-                "将用 Fernflower / CFR / jadx 依次反编译并 javac 编译回来，统计可编译率。\n"
-                        + "大包可能需要数分钟。继续？",
-                "引擎质量对拍", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+                I18n.t("MainFrame.s275")
+                        + I18n.t("MainFrame.s276"),
+                I18n.t("MainFrame.s277"), JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
         if (ok != JOptionPane.YES_OPTION) return;
-        final ProgressDialog dlg = new ProgressDialog(this, "正在对拍三引擎");
+        final ProgressDialog dlg = new ProgressDialog(this, I18n.t("MainFrame.s278"));
         final SwingWorker<QualityBench.Report, String> w = new SwingWorker<QualityBench.Report, String>() {
             protected QualityBench.Report doInBackground() throws Exception {
                 cn.wxr.decompiler.engine.EngineLog log = new cn.wxr.decompiler.engine.EngineLog() {
@@ -2614,7 +2658,7 @@ public class MainFrame extends JFrame {
                 try {
                     QualityBench.Report rep = get();
                     File out = new File(input.getParentFile(),
-                            input.getName().replaceAll("\\.[^.]+$", "") + "_对拍报告.txt");
+                            input.getName().replaceAll("\\.[^.]+$", "") + I18n.t("MainFrame.s279"));
                     Writer wr = new OutputStreamWriter(new FileOutputStream(out),
                             java.nio.charset.StandardCharsets.UTF_8);
                     try {
@@ -2623,12 +2667,12 @@ public class MainFrame extends JFrame {
                         wr.close();
                     }
                     openInput(out);
-                    statusLabel.setText("对拍完成: " + out.getAbsolutePath());
+                    statusLabel.setText(I18n.t("MainFrame.s280") + out.getAbsolutePath());
                 } catch (java.util.concurrent.CancellationException ce) {
-                    statusLabel.setText("已取消对拍");
+                    statusLabel.setText(I18n.t("MainFrame.s281"));
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(MainFrame.this, "对拍失败：\n" + ex.getMessage(),
-                            "错误", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(MainFrame.this, I18n.t("MainFrame.s282") + ex.getMessage(),
+                            I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
                 }
             }
         };
@@ -2643,24 +2687,24 @@ public class MainFrame extends JFrame {
 
     private void exportGradle() {
         if (project == null) {
-            JOptionPane.showMessageDialog(this, "请先打开文件", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s230"), I18n.t("MainFrame.s160"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         if (engine == null || !engine.available()) {
-            JOptionPane.showMessageDialog(this, engine == null ? "未选择引擎" : engine.unavailableReason(),
-                    "引擎不可用", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, engine == null ? I18n.t("MainFrame.s231") : engine.unavailableReason(),
+                    I18n.t("MainFrame.s232"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         JFileChooser fc = new JFileChooser();
         fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        fc.setDialogTitle("一键导出反编译工程（默认在源文件旁，可改）");
+        fc.setDialogTitle(I18n.t("MainFrame.s283"));
         File sug = suggestExportDir(project);
         if (sug != null) fc.setSelectedFile(sug);
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         final File target = fc.getSelectedFile();
         final Project p = project;
         final Engine eng = engine;
-        final ProgressDialog dlg = new ProgressDialog(this, "正在导出 Gradle 工程");
+        final ProgressDialog dlg = new ProgressDialog(this, I18n.t("MainFrame.s284"));
         final SwingWorker<GradleExporter.Result, String> w = new SwingWorker<GradleExporter.Result, String>() {
             protected GradleExporter.Result doInBackground() throws Exception {
                 cn.wxr.decompiler.engine.EngineLog log = new cn.wxr.decompiler.engine.EngineLog() {
@@ -2680,23 +2724,23 @@ public class MainFrame extends JFrame {
                 try {
                     GradleExporter.Result r = get();
                     StringBuilder sb = new StringBuilder();
-                    sb.append("Gradle 工程已导出（").append(r.android ? "Android" : "普通 Java").append("）\n");
-                    sb.append("位置：").append(r.root.getAbsolutePath()).append('\n');
-                    sb.append("源码 ").append(r.javaFiles).append(" 个，资源 ").append(r.resFiles).append(" 个\n");
-                    sb.append("推断依赖 ").append(r.deps.size()).append(" 个");
+                    sb.append(I18n.t("MainFrame.s285")).append(r.android ? "Android" : I18n.t("MainFrame.s286")).append("）\n");
+                    sb.append(I18n.t("MainFrame.s287")).append(r.root.getAbsolutePath()).append('\n');
+                    sb.append(I18n.t("MainFrame.s288")).append(r.javaFiles).append(I18n.t("MainFrame.s289")).append(r.resFiles).append(I18n.t("MainFrame.s259"));
+                    sb.append(I18n.t("MainFrame.s290")).append(r.deps.size()).append(I18n.t("MainFrame.s167"));
                     if (!r.deps.isEmpty()) sb.append("：\n");
                     for (int i = 0; i < r.deps.size() && i < 12; i++)
                         sb.append("  · ").append(r.deps.get(i)).append('\n');
                     if (r.deps.size() > 12) sb.append("  …\n");
-                    sb.append("\n依赖为自动推断，可能不完整；详见 README.md。");
-                    JOptionPane.showMessageDialog(MainFrame.this, sb.toString(), "导出 Gradle 工程",
+                    sb.append(I18n.t("MainFrame.s291"));
+                    JOptionPane.showMessageDialog(MainFrame.this, sb.toString(), I18n.t("MainFrame.s292"),
                             JOptionPane.INFORMATION_MESSAGE);
-                    statusLabel.setText("Gradle 工程已导出: " + r.root.getAbsolutePath());
+                    statusLabel.setText(I18n.t("MainFrame.s293") + r.root.getAbsolutePath());
                 } catch (java.util.concurrent.CancellationException ce) {
-                    statusLabel.setText("已取消 Gradle 导出");
+                    statusLabel.setText(I18n.t("MainFrame.s294"));
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(MainFrame.this, "导出失败：\n" + ex.getMessage(),
-                            "错误", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(MainFrame.this, I18n.t("MainFrame.s242") + ex.getMessage(),
+                            I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
                 }
             }
         };
@@ -2726,24 +2770,24 @@ public class MainFrame extends JFrame {
         if (fn.type == 1) {
             final String word = fn.label.indexOf('$') > 0
                     ? fn.label.substring(0, fn.label.indexOf('$')) : fn.label;
-            JMenuItem miRef = new JMenuItem("查找引用「" + word + "」");
+            JMenuItem miRef = new JMenuItem(I18n.t("MainFrame.s295") + word + "」");
             miRef.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent e) {
                     findReferences(word, 1);
                 }
             });
-            JMenuItem miExport = new JMenuItem("导出此类…");
+            JMenuItem miExport = new JMenuItem(I18n.t("MainFrame.s296"));
             miExport.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent e) {
                     exportClass(fn);
                 }
             });
-            JMenuItem miCopyName = new JMenuItem("复制类名");
+            JMenuItem miCopyName = new JMenuItem(I18n.t("MainFrame.s297"));
             miCopyName.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent e) {
                     Toolkit.getDefaultToolkit().getSystemClipboard()
                             .setContents(new StringSelection(fn.label), null);
-                    statusLabel.setText("已复制类名: " + fn.label);
+                    statusLabel.setText(I18n.t("MainFrame.s298") + fn.label);
                 }
             });
             pop.add(miRef);
@@ -2751,7 +2795,7 @@ public class MainFrame extends JFrame {
             pop.addSeparator();
             pop.add(miCopyName);
         } else if (fn.type == 0) {
-            JMenuItem miExport = new JMenuItem("导出此包（含子包）…");
+            JMenuItem miExport = new JMenuItem(I18n.t("MainFrame.s299"));
             miExport.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent e) {
                     exportPackage(fn.rel);
@@ -2761,13 +2805,13 @@ public class MainFrame extends JFrame {
         }
         if (fn.type == 0) {
             pop.addSeparator();
-            JMenuItem miOpenDir = new JMenuItem("打开此目录");
+            JMenuItem miOpenDir = new JMenuItem(I18n.t("MainFrame.s300"));
             miOpenDir.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent e) {
                     openFileLocation(project.fileInUnpacked(fn.rel));
                 }
             });
-            JMenuItem miCopyDir = new JMenuItem("复制目录路径");
+            JMenuItem miCopyDir = new JMenuItem(I18n.t("MainFrame.s301"));
             miCopyDir.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent e) {
                     copyFilePath(project.fileInUnpacked(fn.rel));
@@ -2778,13 +2822,13 @@ public class MainFrame extends JFrame {
         } else {
             final File src = project.fileInUnpacked(fn.rel);
             pop.addSeparator();
-            JMenuItem miOpen = new JMenuItem("打开文件所在位置");
+            JMenuItem miOpen = new JMenuItem(I18n.t("MainFrame.s302"));
             miOpen.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent e) {
                     openFileLocation(src);
                 }
             });
-            JMenuItem miCopyPath = new JMenuItem("复制完整路径");
+            JMenuItem miCopyPath = new JMenuItem(I18n.t("MainFrame.s303"));
             miCopyPath.addActionListener(new ActionListener() {
                 public void actionPerformed(ActionEvent e) {
                     copyFilePath(src);
@@ -2802,12 +2846,12 @@ public class MainFrame extends JFrame {
     /** kind 0 自动（方法/字段） 1 类名 */
     private void findReferences(String word, int kind) {
         if (project == null) {
-            statusLabel.setText("请先打开文件");
+            statusLabel.setText(I18n.t("MainFrame.s230"));
             return;
         }
         if (engine == null || !engine.available()) {
-            JOptionPane.showMessageDialog(this, engine == null ? "未选择引擎" : engine.unavailableReason(),
-                    "引擎不可用", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, engine == null ? I18n.t("MainFrame.s231") : engine.unavailableReason(),
+                    I18n.t("MainFrame.s232"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         leftTabs.setSelectedIndex(2);
@@ -2818,17 +2862,17 @@ public class MainFrame extends JFrame {
         if (project == null) return;
         JFileChooser fc = new JFileChooser();
         fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        fc.setDialogTitle("选择导出目录（保持包结构，导出 " + (relPrefix.isEmpty() ? "全部" : relPrefix) + "）");
+        fc.setDialogTitle(I18n.t("MainFrame.s304") + (relPrefix.isEmpty() ? I18n.t("MainFrame.s305") : relPrefix) + "）");
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         final File target = fc.getSelectedFile();
         final Project p = project;
         final Engine eng = engine;
         if (eng == null || !eng.available()) {
-            JOptionPane.showMessageDialog(this, eng == null ? "未选择引擎" : eng.unavailableReason(),
-                    "引擎不可用", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, eng == null ? I18n.t("MainFrame.s231") : eng.unavailableReason(),
+                    I18n.t("MainFrame.s232"), JOptionPane.WARNING_MESSAGE);
             return;
         }
-        final ProgressDialog dlg = new ProgressDialog(this, "正在导出 " + relPrefix);
+        final ProgressDialog dlg = new ProgressDialog(this, I18n.t("MainFrame.s306") + relPrefix);
         final SwingWorker<Integer, String> w = new SwingWorker<Integer, String>() {
             protected Integer doInBackground() throws Exception {
                 cn.wxr.decompiler.engine.EngineLog log = new cn.wxr.decompiler.engine.EngineLog() {
@@ -2837,8 +2881,8 @@ public class MainFrame extends JFrame {
                     }
                 };
                 p.ensureFullDecompiled(log);
-                if (isCancelled()) throw new Exception("已取消");
-                publish("正在复制文件 …");
+                if (isCancelled()) throw new Exception(I18n.t("MainFrame.s235"));
+                publish(I18n.t("MainFrame.s236"));
                 return IoUtil.copyJavaFiltered(p.decompiledDir, target, relPrefix);
             }
 
@@ -2851,12 +2895,12 @@ public class MainFrame extends JFrame {
                 try {
                     int n = get();
                     JOptionPane.showMessageDialog(MainFrame.this,
-                            "导出完成：共 " + n + " 个 .java\n位置：" + target, "导出包", JOptionPane.INFORMATION_MESSAGE);
-                    statusLabel.setText("导出完成: " + target + "（" + n + " 文件）");
+                            I18n.t("MainFrame.s237") + n + I18n.t("MainFrame.s307") + target, I18n.t("MainFrame.s308"), JOptionPane.INFORMATION_MESSAGE);
+                    statusLabel.setText(I18n.t("MainFrame.s239") + target + "（" + n + I18n.t("MainFrame.s240"));
                 } catch (java.util.concurrent.CancellationException ce) {
-                    statusLabel.setText("已取消导出");
+                    statusLabel.setText(I18n.t("MainFrame.s241"));
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(MainFrame.this, "导出失败：\n" + ex.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(MainFrame.this, I18n.t("MainFrame.s242") + ex.getMessage(), I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
                 }
             }
         };
@@ -2874,11 +2918,11 @@ public class MainFrame extends JFrame {
         if (project == null) return;
         JFileChooser fc = new JFileChooser();
         fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        fc.setDialogTitle("选择导出目录（保持包结构）");
+        fc.setDialogTitle(I18n.t("MainFrame.s309"));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         final File target = fc.getSelectedFile();
         final Project p = project;
-        statusLabel.setText("正在导出 " + fn.label + " …");
+        statusLabel.setText(I18n.t("MainFrame.s306") + fn.label + " …");
         progressBar.setIndeterminate(true);
         new SwingWorker<File, Void>() {
             private String err;
@@ -2905,16 +2949,16 @@ public class MainFrame extends JFrame {
                 try {
                     File java = get();
                     if (java == null) {
-                        JOptionPane.showMessageDialog(MainFrame.this, "导出失败：\n" + err, "错误", JOptionPane.ERROR_MESSAGE);
-                        statusLabel.setText("导出失败");
+                        JOptionPane.showMessageDialog(MainFrame.this, I18n.t("MainFrame.s242") + err, I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
+                        statusLabel.setText(I18n.t("MainFrame.s310"));
                     } else {
-                        statusLabel.setText("已导出: " + java.getName() + " → " + target);
+                        statusLabel.setText(I18n.t("MainFrame.s245") + java.getName() + " → " + target);
                         JOptionPane.showMessageDialog(MainFrame.this,
-                                "已导出 " + java.getName() + "\n位置：" + new File(target, relUnder(p.decompiledDir, java)),
-                                "导出类", JOptionPane.INFORMATION_MESSAGE);
+                                I18n.t("MainFrame.s311") + java.getName() + I18n.t("MainFrame.s312") + new File(target, relUnder(p.decompiledDir, java)),
+                                I18n.t("MainFrame.s313"), JOptionPane.INFORMATION_MESSAGE);
                     }
                 } catch (Exception ex) {
-                    statusLabel.setText("导出失败: " + ex.getMessage());
+                    statusLabel.setText(I18n.t("MainFrame.s246") + ex.getMessage());
                 }
             }
         }.execute();
@@ -2935,13 +2979,13 @@ public class MainFrame extends JFrame {
         File f = project.javaFile(javaRel);
         String txt = TextLoader.readText(f, 16 * 1024 * 1024);
         if (txt == null) {
-            statusLabel.setText("读取失败: " + javaRel);
+            statusLabel.setText(I18n.t("MainFrame.s314") + javaRel);
             return;
         }
         String title = javaRel.substring(javaRel.lastIndexOf('/') + 1);
         CodeView cv = openTab(javaRel, f, true, false, Syntax.Mode.JAVA, title, txt);
         cv.showLine(Math.max(1, line));
-        statusLabel.setText("已打开: " + javaRel);
+        statusLabel.setText(I18n.t("MainFrame.s165") + javaRel);
     }
 
     // ---------- 树选择（测试/自动） ----------
@@ -3062,19 +3106,19 @@ public class MainFrame extends JFrame {
 
     private void switchEngine(Engine e) {
         if (project != null && project.isBusy() && project.engine != e) {
-            statusLabel.setText("正在反编译，请等当前任务结束后再切换引擎");
+            statusLabel.setText(I18n.t("MainFrame.s315"));
             return;
         }
         if (project != null && e != null && project.engine != e && project.fullDone()) {
             int r = JOptionPane.showConfirmDialog(this,
-                    "切换引擎会清空当前输入的反编译缓存（已打开的标签仍显示旧内容；历史快照保留）。\n继续？",
-                    "切换引擎", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+                    I18n.t("MainFrame.s316"),
+                    I18n.t("MainFrame.s317"), JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
             if (r != JOptionPane.YES_OPTION) return;
         }
         if (project != null) project.useEngine(e);
         engine = e;
         if (project != null) project.engine = e;
-        engineLabel.setText("引擎: " + (e == null ? "无" : e.name()));
+        engineLabel.setText(I18n.t("MainFrame.s318") + (e == null ? I18n.t("MainFrame.s319") : e.name()));
     }
 
     public void refreshEngines() {
@@ -3082,9 +3126,9 @@ public class MainFrame extends JFrame {
         rbFern.setEnabled(fa);
         rbCfr.setEnabled(ca);
         rbJadx.setEnabled(ja);
-        rbFern.setText(fernflower.name() + (fa ? "" : "（不可用）"));
-        rbCfr.setText(cfrEngine.name() + (ca ? "" : "（不可用）"));
-        rbJadx.setText(jadxEngine.name() + (ja ? "" : "（不可用）"));
+        rbFern.setText(fernflower.name() + (fa ? "" : I18n.t("MainFrame.s320")));
+        rbCfr.setText(cfrEngine.name() + (ca ? "" : I18n.t("MainFrame.s320")));
+        rbJadx.setText(jadxEngine.name() + (ja ? "" : I18n.t("MainFrame.s320")));
         if (engine == fernflower && !fa) engine = ca ? cfrEngine : (ja ? jadxEngine : fernflower);
         if (engine == cfrEngine && !ca) engine = fa ? fernflower : (ja ? jadxEngine : cfrEngine);
         if (engine == jadxEngine && !ja) engine = fa ? fernflower : (ca ? cfrEngine : jadxEngine);
@@ -3092,7 +3136,7 @@ public class MainFrame extends JFrame {
         rbCfr.setSelected(engine == cfrEngine);
         rbJadx.setSelected(engine == jadxEngine);
         if (project != null) project.engine = engine;
-        engineLabel.setText("引擎: " + (engine == null ? "无" : engine.name()));
+        engineLabel.setText(I18n.t("MainFrame.s318") + (engine == null ? I18n.t("MainFrame.s319") : engine.name()));
     }
 
     public Project getProject() {
@@ -3139,13 +3183,13 @@ public class MainFrame extends JFrame {
                 n++;
             }
         }
-        if (skipped > 0) statusLabel.setText("已刷新编辑结果（" + n + " 个标签，跳过 " + skipped + " 个未保存修改）");
-        else if (n > 0) statusLabel.setText("已刷新编辑结果（" + n + " 个标签）");
+        if (skipped > 0) statusLabel.setText(I18n.t("MainFrame.s321") + n + I18n.t("MainFrame.s322") + skipped + I18n.t("MainFrame.s323"));
+        else if (n > 0) statusLabel.setText(I18n.t("MainFrame.s321") + n + I18n.t("MainFrame.s324"));
     }
 
     public void showHistoryDialog() {
         if (project == null) {
-            statusLabel.setText("请先打开文件");
+            statusLabel.setText(I18n.t("MainFrame.s230"));
             return;
         }
         new HistoryDialog(this).setVisible(true);
@@ -3159,7 +3203,7 @@ public class MainFrame extends JFrame {
 
     public MappingFile chooseMapping(boolean showStats) {
         JFileChooser fc = new JFileChooser();
-        fc.setDialogTitle("选择 ProGuard/R8 mapping.txt");
+        fc.setDialogTitle(I18n.t("MainFrame.s325"));
         if (mappingFile != null && mappingFile.isFile()) fc.setSelectedFile(mappingFile);
         else if (project != null && project.input.getParentFile() != null)
             fc.setCurrentDirectory(project.input.getParentFile());
@@ -3173,16 +3217,16 @@ public class MainFrame extends JFrame {
             mapping = mf;
             mappingFile = f;
             updateMapLabel();
-            String msg = "映射已载入: " + f.getName() + "（类 " + mf.classCount
-                    + " / 方法 " + mf.methodCount + " / 字段 " + mf.fieldCount + "）";
+            String msg = I18n.t("MainFrame.s326") + f.getName() + I18n.t("MainFrame.s327") + mf.classCount
+                    + I18n.t("MainFrame.s328") + mf.methodCount + I18n.t("MainFrame.s329") + mf.fieldCount + "）";
             statusLabel.setText(msg);
             if (showStats)
                 JOptionPane.showMessageDialog(this, msg + "\n" + f.getAbsolutePath(),
-                        "混淆映射", JOptionPane.INFORMATION_MESSAGE);
+                        I18n.t("MainFrame.s330"), JOptionPane.INFORMATION_MESSAGE);
             return mf;
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, "解析 mapping 失败：\n" + ex.getMessage(),
-                    "混淆映射", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("MainFrame.s331") + ex.getMessage(),
+                    I18n.t("MainFrame.s330"), JOptionPane.ERROR_MESSAGE);
             return null;
         }
     }
@@ -3220,9 +3264,9 @@ public class MainFrame extends JFrame {
             mapLabel.setText("");
             mapLabel.setToolTipText(null);
         } else {
-            mapLabel.setText("映射: " + mappingFile.getName());
-            mapLabel.setToolTipText("类 " + mapping.classCount + " / 方法 " + mapping.methodCount
-                    + " / 字段 " + mapping.fieldCount + " — " + mappingFile.getAbsolutePath());
+            mapLabel.setText(I18n.t("MainFrame.s332") + mappingFile.getName());
+            mapLabel.setToolTipText(I18n.t("MainFrame.s178") + mapping.classCount + I18n.t("MainFrame.s328") + mapping.methodCount
+                    + I18n.t("MainFrame.s329") + mapping.fieldCount + " — " + mappingFile.getAbsolutePath());
         }
     }
 
@@ -3232,7 +3276,7 @@ public class MainFrame extends JFrame {
         if (mapping == null) {
             MappingFile mf = chooseMapping(false);
             if (mf == null) {
-                statusLabel.setText("未载入混淆映射，可在 工具 → 导入混淆映射 中载入");
+                statusLabel.setText(I18n.t("MainFrame.s333"));
                 return;
             }
         }
@@ -3247,8 +3291,8 @@ public class MainFrame extends JFrame {
         ta.setCaretColor(ModernUI.ACCENT);
         ta.setSelectionColor(ThemeManager.current().editorSelect);
         JScrollPane sp = new JScrollPane(ta);
-        statusLabel.setText("映射查询：" + word);
-        JOptionPane.showMessageDialog(this, sp, "混淆映射查询：" + word,
+        statusLabel.setText(I18n.t("MainFrame.s334") + word);
+        JOptionPane.showMessageDialog(this, sp, I18n.t("MainFrame.s335") + word,
                 JOptionPane.INFORMATION_MESSAGE);
     }
 
@@ -3406,7 +3450,7 @@ public class MainFrame extends JFrame {
                 path.add(view.getPopupMenu());
                 JMenu theme = null;
                 for (Component c : view.getPopupMenu().getComponents()) {
-                    if (c instanceof JMenu && "主题".equals(((JMenu) c).getText())) theme = (JMenu) c;
+                    if (c instanceof JMenu && I18n.t("MainFrame.s134").equals(((JMenu) c).getText())) theme = (JMenu) c;
                 }
                 if (theme != null) {
                     path.add(theme);
@@ -3437,7 +3481,7 @@ public class MainFrame extends JFrame {
                 final JMenu view = bar.getMenu(2);
                 JMenu theme = null;
                 for (Component c : view.getPopupMenu().getComponents())
-                    if (c instanceof JMenu && "主题".equals(((JMenu) c).getText())) theme = (JMenu) c;
+                    if (c instanceof JMenu && I18n.t("MainFrame.s134").equals(((JMenu) c).getText())) theme = (JMenu) c;
                 if (theme == null) return;
                 java.util.List<javax.swing.MenuElement> path =
                         new java.util.ArrayList<javax.swing.MenuElement>();
@@ -3710,7 +3754,7 @@ public class MainFrame extends JFrame {
                     if (p != null) {
                         SwingUtilities.invokeLater(new Runnable() {
                             public void run() {
-                                statusLabel.setText("正在导出 Gradle 工程到: " + target + " …");
+                                statusLabel.setText(I18n.t("MainFrame.s336") + target + " …");
                                 progressBar.setIndeterminate(true);
                                 new SwingWorker<GradleExporter.Result, Void>() {
                                     protected GradleExporter.Result doInBackground() throws Exception {
@@ -3760,7 +3804,7 @@ public class MainFrame extends JFrame {
                     if (p != null) {
                         SwingUtilities.invokeLater(new Runnable() {
                             public void run() {
-                                statusLabel.setText("正在全量反编译并导出到: " + target + " …");
+                                statusLabel.setText(I18n.t("MainFrame.s337") + target + " …");
                                 progressBar.setIndeterminate(true);
                                 new SwingWorker<Integer, Void>() {
                                     protected Integer doInBackground() throws Exception {
@@ -3803,28 +3847,28 @@ public class MainFrame extends JFrame {
     // ---------- 帮助 ----------
 
     private static final String HELP_FALLBACK =
-            "Claude 大小姐反编译工坊 使用说明\n\n"
-            + "1. 拖入或【文件-打开】：class/jar/war/ear/zip/apk/dex/文件夹，或任意普通文件\n"
-            + "2. 左侧「文件」树单击打开，顶部多标签浏览；「大纲」看类结构可跳行；「搜索」全文检索\n"
-            + "3. 【文件-新建文件 Ctrl+N】可选 Java/XML/JSON/YAML/SQL/Markdown 等类型并套模板；jar/apk 项目写入解包缓存\n"
-            + "4. 文本标签可直接编辑：Ctrl+S 保存、Ctrl+Shift+S 另存为、Ctrl+Z/Y 撤销重做；标题 * 表示未保存\n"
-            + "5. 当前文件查找：Ctrl+F；查找替换：Ctrl+H；F3 / Shift+F3 上下一个；Ctrl+G 跳行\n"
-            + "6. 搜索支持正则、忽略大小写、模糊关键字、模糊文件名，可按类声明/方法/字段/字符串/注释过滤\n"
-            + "7. 搜索 → 全局查找替换（Ctrl+Shift+H）：预览差异后替换，自动快照到历史；改动历史可看 diff、一键还原\n"
-            + "8. 右键类名：查找引用 / 导出此类 / 复制类名；右键包：导出此包（含子包）\n"
-            + "9. 代码区右键：复制 / 全选 / 查找选中词（或光标词）的引用\n"
-            + "10. 文本全格式支持（java/xml/json/yml/properties/sql/js/css/md/bat/log…自动着色）\n"
-            + "11. 二进制文件十六进制预览；状态栏可切换编码（切换前先保存）；Ctrl+滚轮缩放；视图菜单换行/主题\n"
-            + "12. 【文件-导出全部源码】按包结构导出 .java；【导出 Gradle 工程】生成 Java/Android 骨架（依赖按 import 推断）\n"
-            + "13. 引擎：Fernflower（需 JBR/Java 21+）、CFR（JDK8 可跑）或 jadx（需 Java 11+）；apk/dex 由 dex2jar 转换\n"
-            + "14. 工具 → 版本对比（jar/apk 类与方法签名、字符串差异）；工具 → 依赖与调用图（包/类依赖、调用链、DOT）\n"
-            + "15. 左侧「书签」保存当前 Java 行与备注（Ctrl+D），跨会话；搜索面板可看历史、保存搜索结果\n"
-            + "16. 命令行（无界面）：--decompile / --diff / --deps / --gradle，用法见 --help\n\n"
-            + "完整说明见程序目录下 使用说明.md";
+            I18n.t("MainFrame.s338")
+            + I18n.t("MainFrame.s339")
+            + I18n.t("MainFrame.s340")
+            + I18n.t("MainFrame.s341")
+            + I18n.t("MainFrame.s342")
+            + I18n.t("MainFrame.s343")
+            + I18n.t("MainFrame.s344")
+            + I18n.t("MainFrame.s345")
+            + I18n.t("MainFrame.s346")
+            + I18n.t("MainFrame.s347")
+            + I18n.t("MainFrame.s348")
+            + I18n.t("MainFrame.s349")
+            + I18n.t("MainFrame.s350")
+            + I18n.t("MainFrame.s351")
+            + I18n.t("MainFrame.s352")
+            + I18n.t("MainFrame.s353")
+            + I18n.t("MainFrame.s354")
+            + I18n.t("MainFrame.s355");
 
     private void showHelp() {
         String txt = null;
-        File f = new File(Config.get().appDir, "使用说明.md");
+        File f = new File(Config.get().appDir, I18n.t("MainFrame.s356"));
         if (f.isFile()) txt = TextLoader.readText(f, 512 * 1024);
         if (txt == null || txt.isEmpty()) txt = HELP_FALLBACK;
         javax.swing.JTextArea ta = new javax.swing.JTextArea(txt);
@@ -3834,23 +3878,23 @@ public class MainFrame extends JFrame {
         ta.setFont(new Font("Microsoft YaHei UI", Font.PLAIN, 13));
         ta.setColumns(72);
         ta.setRows(28);
-        JOptionPane.showMessageDialog(this, new JScrollPane(ta), "使用说明", JOptionPane.PLAIN_MESSAGE);
+        JOptionPane.showMessageDialog(this, new JScrollPane(ta), I18n.t("MainFrame.s132"), JOptionPane.PLAIN_MESSAGE);
     }
 
     private void showAbout() {
         String s = Config.APP_NAME + " v" + Config.VERSION + "\n\n"
-                + "引擎：\n  " + fernflower.name() + " — " + (fernflower.available() ? "可用" : fernflower.unavailableReason()) + "\n"
-                + "  " + cfrEngine.name() + " — " + (cfrEngine.available() ? "可用" : cfrEngine.unavailableReason()) + "\n"
-                + "  " + jadxEngine.name() + " — " + (jadxEngine.available() ? "可用" : jadxEngine.unavailableReason()) + "\n"
-                + "  apk/dex 转换：dex2jar" + (Config.get().dex2jarJar != null ? "（已就绪）" : "（未找到 lib\\dex2jar-bcv.jar）") + "\n\n"
-                + "能力：class 反编译 / jar war ear zip 解包（含嵌套）/ apk dex 转换 / 任意文本多语言着色\n"
-                + "      文本编辑与保存（撤销/重做、当前文件查找替换、跳行）/ 新建文件（多类型模板）\n"
-                + "      十六进制预览 / GBK 中文文件名与编码兼容 / 全文搜索（正则+类型）/ 查找引用\n"
-                + "      大纲导航 / 按包结构导出 / 导出单包单类 / 导出 Gradle 工程\n"
-                + "      mapping 反混淆与堆栈还原 / APK 信息视图 / 双版本对比 / 依赖与调用图\n"
-                + "      书签与搜索历史（跨会话）/ 命令行批处理\n"
-                + "      4 套内置主题 + 导入 IntelliJ IDEA .theme.json 配色\n\n"
-                + "轻量：单 exe + lib，无第三方依赖。源码随包交付，扩展点见 使用说明.md";
-        JOptionPane.showMessageDialog(this, s, "关于", JOptionPane.INFORMATION_MESSAGE);
+                + I18n.t("MainFrame.s357") + fernflower.name() + " — " + (fernflower.available() ? I18n.t("MainFrame.s358") : fernflower.unavailableReason()) + "\n"
+                + "  " + cfrEngine.name() + " — " + (cfrEngine.available() ? I18n.t("MainFrame.s358") : cfrEngine.unavailableReason()) + "\n"
+                + "  " + jadxEngine.name() + " — " + (jadxEngine.available() ? I18n.t("MainFrame.s358") : jadxEngine.unavailableReason()) + "\n"
+                + I18n.t("MainFrame.s359") + (Config.get().dex2jarJar != null ? I18n.t("MainFrame.s360") : I18n.t("MainFrame.s361")) + "\n\n"
+                + I18n.t("MainFrame.s362")
+                + I18n.t("MainFrame.s363")
+                + I18n.t("MainFrame.s364")
+                + I18n.t("MainFrame.s365")
+                + I18n.t("MainFrame.s366")
+                + I18n.t("MainFrame.s367")
+                + I18n.t("MainFrame.s368")
+                + I18n.t("MainFrame.s369");
+        JOptionPane.showMessageDialog(this, s, I18n.t("MainFrame.s133"), JOptionPane.INFORMATION_MESSAGE);
     }
 }

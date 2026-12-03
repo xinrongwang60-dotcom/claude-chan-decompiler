@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.Style;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
@@ -177,45 +179,45 @@ final class CodeView extends JPanel {
 
     private void setupPopup() {
         final JPopupMenu pop = new JPopupMenu();
-        JMenuItem miCopy = new JMenuItem("复制");
+        JMenuItem miCopy = new JMenuItem(I18n.t("MainFrame.s100"));
         miCopy.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 pane.copy();
             }
         });
-        JMenuItem miSelAll = new JMenuItem("全选");
+        JMenuItem miSelAll = new JMenuItem(I18n.t("MainFrame.s101"));
         miSelAll.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 pane.selectAll();
             }
         });
-        final JMenuItem miRef = new JMenuItem("查找引用（选中词/光标词）");
+        final JMenuItem miRef = new JMenuItem(I18n.t("CodeView.s370"));
         miRef.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 String w = selectedWord();
                 if (w != null && wordAction != null) wordAction.onWord(w);
             }
         });
-        final JMenuItem miMap = new JMenuItem("查询混淆原名（选中词）");
+        final JMenuItem miMap = new JMenuItem(I18n.t("CodeView.s371"));
         miMap.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 String w = selectedWord();
                 if (w != null && mappingAction != null) mappingAction.onWord(w);
             }
         });
-        final JMenuItem miLoc = new JMenuItem("打开文件所在位置");
+        final JMenuItem miLoc = new JMenuItem(I18n.t("MainFrame.s302"));
         miLoc.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 if (fileAction != null) fileAction.openLocation();
             }
         });
-        final JMenuItem miPath = new JMenuItem("复制完整路径");
+        final JMenuItem miPath = new JMenuItem(I18n.t("MainFrame.s303"));
         miPath.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 if (fileAction != null) fileAction.copyPath();
             }
         });
-        final JMenuItem miExt = new JMenuItem("用 Notepad++ 打开（当前行）");
+        final JMenuItem miExt = new JMenuItem(I18n.t("CodeView.s372"));
         miExt.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 if (externalAction != null) externalAction.openExternal(caretLine());
@@ -244,9 +246,9 @@ final class CodeView extends JPanel {
                 if (!e.isPopupTrigger()) return;
                 String w = selectedWord();
                 miRef.setEnabled(wordAction != null && w != null);
-                miRef.setText(w == null ? "查找引用（先选中标识符）" : "查找引用「" + w + "」");
+                miRef.setText(w == null ? I18n.t("CodeView.s373") : I18n.t("MainFrame.s295") + w + "」");
                 miMap.setEnabled(mappingAction != null && w != null);
-                miMap.setText(w == null ? "查询混淆原名（先选中标识符）" : "查询混淆原名「" + w + "」");
+                miMap.setText(w == null ? I18n.t("CodeView.s374") : I18n.t("CodeView.s375") + w + "」");
                 miLoc.setEnabled(fileAction != null);
                 miPath.setEnabled(fileAction != null);
                 miExt.setEnabled(externalAction != null);
@@ -541,19 +543,19 @@ final class CodeView extends JPanel {
         row1.setOpaque(false);
         JPanel findLeft = new JPanel(new BorderLayout(4, 0));
         findLeft.setOpaque(false);
-        findLeft.add(new JLabel("查找:"), BorderLayout.WEST);
+        findLeft.add(new JLabel(I18n.t("CodeView.s376")), BorderLayout.WEST);
         findField.setPreferredSize(new Dimension(220, 24));
-        findField.setToolTipText("回车查找下一个，Shift+回车查找上一个");
+        findField.setToolTipText(I18n.t("CodeView.s377"));
         findLeft.add(findField, BorderLayout.CENTER);
         row1.add(findLeft, BorderLayout.CENTER);
         JPanel row1Btns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         row1Btns.setOpaque(false);
-        JButton prev = smallButton("上一个");
-        JButton next = smallButton("下一个");
+        JButton prev = smallButton(I18n.t("CodeView.s378"));
+        JButton next = smallButton(I18n.t("CodeView.s379"));
         JButton close = smallButton("×");
-        close.setToolTipText("关闭查找条（Esc）");
+        close.setToolTipText(I18n.t("CodeView.s380"));
         caseBox.setOpaque(false);
-        caseBox.setToolTipText("区分大小写");
+        caseBox.setToolTipText(I18n.t("CodeView.s381"));
         row1Btns.add(prev);
         row1Btns.add(next);
         row1Btns.add(caseBox);
@@ -564,14 +566,14 @@ final class CodeView extends JPanel {
         replaceRow.setOpaque(false);
         JPanel repLeft = new JPanel(new BorderLayout(4, 0));
         repLeft.setOpaque(false);
-        repLeft.add(new JLabel("替换:"), BorderLayout.WEST);
+        repLeft.add(new JLabel(I18n.t("CodeView.s382")), BorderLayout.WEST);
         replaceField.setPreferredSize(new Dimension(220, 24));
         repLeft.add(replaceField, BorderLayout.CENTER);
         replaceRow.add(repLeft, BorderLayout.CENTER);
         JPanel repBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         repBtns.setOpaque(false);
-        JButton rep = smallButton("替换");
-        JButton repAll = smallButton("全部替换");
+        JButton rep = smallButton(I18n.t("CodeView.s383"));
+        JButton repAll = smallButton(I18n.t("CodeView.s384"));
         repBtns.add(rep);
         repBtns.add(repAll);
         replaceRow.add(repBtns, BorderLayout.EAST);
@@ -656,8 +658,8 @@ final class CodeView extends JPanel {
             return;
         }
         int total = highlightAll(needle, caseBox.isSelected(), -1, -1);
-        findInfo.setText(total == 0 ? "未找到"
-                : "共 " + (total > FIND_HL_MAX ? FIND_HL_MAX + "+" : String.valueOf(total)) + " 处");
+        findInfo.setText(total == 0 ? I18n.t("CodeView.s385")
+                : I18n.t("CodeView.s386") + (total > FIND_HL_MAX ? FIND_HL_MAX + "+" : String.valueOf(total)) + I18n.t("CodeView.s387"));
     }
 
     /** 标出全部命中；skipA/skipB 为不标出的区间（当前选区），无则传 -1 */
@@ -762,7 +764,7 @@ final class CodeView extends JPanel {
         }
         String needle = findField.getText();
         if (needle.isEmpty()) {
-            findInfo.setText("请输入关键字");
+            findInfo.setText(I18n.t("CodeView.s388"));
             findField.requestFocusInWindow();
             return;
         }
@@ -778,12 +780,12 @@ final class CodeView extends JPanel {
         if (idx < 0) idx = indexOf(hay, needle, forward ? 0 : hay.length(), forward, cs); // 回绕
         if (idx < 0) {
             clearFindHighlights();
-            findInfo.setText("未找到");
+            findInfo.setText(I18n.t("CodeView.s385"));
             return;
         }
         selectRange(idx, idx + needle.length());
         int total = highlightAll(needle, cs, idx, idx + needle.length());
-        findInfo.setText(total > FIND_HL_MAX ? "共 " + FIND_HL_MAX + "+ 处" : "共 " + total + " 处");
+        findInfo.setText(total > FIND_HL_MAX ? I18n.t("CodeView.s386") + FIND_HL_MAX + I18n.t("CodeView.s389") : I18n.t("CodeView.s386") + total + I18n.t("CodeView.s387"));
     }
 
     private static int indexOf(String hay, String needle, int from, boolean forward, boolean caseSensitive) {
@@ -821,7 +823,7 @@ final class CodeView extends JPanel {
         if (!editable) return;
         String needle = findField.getText();
         if (needle.isEmpty()) {
-            findInfo.setText("请输入关键字");
+            findInfo.setText(I18n.t("CodeView.s388"));
             return;
         }
         String sel = pane.getSelectedText();
@@ -842,7 +844,7 @@ final class CodeView extends JPanel {
         if (!editable) return;
         String needle = findField.getText();
         if (needle.isEmpty()) {
-            findInfo.setText("请输入关键字");
+            findInfo.setText(I18n.t("CodeView.s388"));
             return;
         }
         boolean cs = caseBox.isSelected();
@@ -857,7 +859,7 @@ final class CodeView extends JPanel {
             i = idx + needle.length();
         }
         if (hits.isEmpty()) {
-            findInfo.setText("未找到");
+            findInfo.setText(I18n.t("CodeView.s385"));
             return;
         }
         try {
@@ -871,7 +873,7 @@ final class CodeView extends JPanel {
         }
         findHlTimer.stop();
         highlightAll(needle, cs, -1, -1);
-        findInfo.setText("替换 " + hits.size() + " 处");
+        findInfo.setText(I18n.t("CodeView.s390") + hits.size() + I18n.t("CodeView.s387"));
     }
 
     void showText(String text, Syntax.Mode mode) {

@@ -1,5 +1,26 @@
 # 更新日志
 
+## 3.0.0（2026-12-03）
+
+### 新增
+
+- **多语言界面（i18n）**：软件支持中文 / English / 日本語 / 한국어 四语言，工具菜单新增「语言」子菜单一键切换（与主题切换同款热重建，无需重启进程）；选择持久化到 config.properties。资源位于 `res/i18n/messages*.properties`（无后缀=中文基准），缺失条目自动回落中文，用户可手改 exe 旁的 properties 自定义文案。en 为全量翻译（581 条），ja/ko 覆盖高频界面（262 条，其余回落中文）。
+- **AI 专用任务工具（按任务拆分）**：新增 `core/AiTools`，MCP 与 CLI 双通道：
+  - `--explain <输入> <类名>`（MCP: explain_class）：类解读——声明/注解/字段/方法签名/外部 API 调用/字符串常量 + 反编译源码，一次拿到分析上下文；
+  - `--entries`（find_entries）：入口分析——main / Spring & DI Bean / Servlet / Android 组件 / META-INF/services SPI（ClassSummary 新增运行时注解解析）；
+  - `--usage <pattern>`（api_usage）：API 调用点定位（字节码级，无需反编译，快）；
+  - `--strings <关键词>`（string_refs）：字符串常量引用（定位 URL/配置/密钥样字面量，纯常量池扫描）；
+  - `--hints`（security_hints）：安全线索——硬编码 URL、口令字面量、加密 API、反射、动态加载、命令执行；
+  - `--bytecode <类名>`（bytecode_view）：javap -p -c 字节码视图（自动探测 JDK javap）。
+  - MCP 工具从 9 个扩到 15 个，Server 版本 3.0.0。
+- 输出统一结构化文本 + 48KB 截断保护，防撑爆 Agent 上下文。
+
+### 说明
+
+- Splash 启动动画文案保持中文不变（用户红线）。
+- CLI 中文帮助/错误消息暂不随语言切换（面向 AI/命令行场景）。
+- 回归：HistoryStoreTest 14/14、FormatDetectTest 17/17、EditorSelfTest 34/34、I18nTest 14/14、FatJarFlowTest 全量 8.2s/428 java。
+
 ## 2.9.5（2026-12-03）
 
 ### 新增

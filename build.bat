@@ -25,6 +25,11 @@ if exist "%BASE%icons\claude_chan_256.png" copy /y "%BASE%icons\claude_chan_256.
 for %%S in (16 32 48 64 128) do (
   if exist "%BASE%icons\claude_chan_%%S.png" copy /y "%BASE%icons\claude_chan_%%S.png" "%OUT%\res\" >nul
 )
+rem v3.0.0 多语言资源打进 jar
+if exist "%BASE%res\i18n" (
+  if not exist "%OUT%\res\i18n" mkdir "%OUT%\res\i18n"
+  copy /y "%BASE%res\i18n\*.properties" "%OUT%\res\i18n\" >nul
+)
 "%JAR%" cfe "%DIST%\ClaudeChan.jar" cn.wxr.decompiler.Main -C "%OUT%" .
 if errorlevel 1 goto :fail
 if not exist "%DIST%\lib" mkdir "%DIST%\lib"

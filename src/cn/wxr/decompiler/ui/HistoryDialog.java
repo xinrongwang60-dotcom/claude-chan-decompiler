@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import cn.wxr.decompiler.core.EditTool;
 import cn.wxr.decompiler.core.Project;
 
@@ -34,7 +36,7 @@ public class HistoryDialog extends JDialog {
     private final JLabel status = new JLabel(" ");
 
     public HistoryDialog(MainFrame main) {
-        super(main, "改动历史（类似 hg 快照）", true);
+        super(main, I18n.t("HistoryDialog.s464"), true);
         this.main = main;
         this.project = main.getProject();
         this.historyRoot = project == null ? new File(System.getProperty("java.io.tmpdir"))
@@ -55,9 +57,9 @@ public class HistoryDialog extends JDialog {
         bottom.setBorder(BorderFactory.createEmptyBorder(2, 8, 8, 8));
         bottom.add(status, BorderLayout.CENTER);
         JPanel bs = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        JButton restore = new JButton("还原此条");
-        JButton refresh = new JButton("刷新");
-        JButton close = new JButton("关闭");
+        JButton restore = new JButton(I18n.t("HistoryDialog.s465"));
+        JButton refresh = new JButton(I18n.t("MainFrame.s14"));
+        JButton close = new JButton(I18n.t("ApkInfoDialog.s402"));
         bs.add(restore);
         bs.add(refresh);
         bs.add(close);
@@ -69,7 +71,7 @@ public class HistoryDialog extends JDialog {
                 if (en == null) return;
                 diff.setText(EditTool.diff(historyRoot, en.id));
                 diff.setCaretPosition(0);
-                status.setText("条目 " + en.id + "，文件 " + en.files + " 个");
+                status.setText(I18n.t("HistoryDialog.s466") + en.id + I18n.t("HistoryDialog.s467") + en.files + I18n.t("MainFrame.s167"));
             }
         });
         refresh.addActionListener(new ActionListener() {
@@ -82,16 +84,16 @@ public class HistoryDialog extends JDialog {
                 EditTool.Entry en = list.getSelectedValue();
                 if (en == null) return;
                 if (JOptionPane.showConfirmDialog(HistoryDialog.this,
-                        "将把该条目涉及的文件全部还原到替换前状态，继续？", "确认还原",
+                        I18n.t("HistoryDialog.s468"), I18n.t("HistoryDialog.s469"),
                         JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
                 try {
                     int n = EditTool.restore(historyRoot, project.decompiledDir, en.id);
                     main.refreshAfterEdit(null);
-                    status.setText("已还原 " + n + " 个文件");
-                    JOptionPane.showMessageDialog(HistoryDialog.this, "已还原 " + n + " 个文件", "完成",
+                    status.setText(I18n.t("HistoryDialog.s470") + n + I18n.t("HistoryDialog.s471"));
+                    JOptionPane.showMessageDialog(HistoryDialog.this, I18n.t("HistoryDialog.s470") + n + I18n.t("HistoryDialog.s471"), I18n.t("HistoryDialog.s472"),
                             JOptionPane.INFORMATION_MESSAGE);
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(HistoryDialog.this, "还原失败：\n" + ex.getMessage(), "错误",
+                    JOptionPane.showMessageDialog(HistoryDialog.this, I18n.t("MainFrame.s34") + ex.getMessage(), I18n.t("MainFrame.s35"),
                             JOptionPane.ERROR_MESSAGE);
                 }
             }
@@ -112,6 +114,6 @@ public class HistoryDialog extends JDialog {
         model.clear();
         java.util.List<EditTool.Entry> es = EditTool.history(historyRoot);
         for (EditTool.Entry en : es) model.addElement(en);
-        status.setText(es.isEmpty() ? "暂无改动记录（执行一次替换后自动生成）" : "共 " + es.size() + " 条改动记录");
+        status.setText(es.isEmpty() ? I18n.t("HistoryDialog.s473") : I18n.t("CodeView.s386") + es.size() + I18n.t("HistoryDialog.s474"));
     }
 }

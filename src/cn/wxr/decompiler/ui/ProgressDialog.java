@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
@@ -15,7 +17,7 @@ import java.awt.event.ActionListener;
 
 /** 模态进度框：进度条 + 说明 + 取消 */
 public class ProgressDialog extends JDialog {
-    private final JLabel note = new JLabel("准备中…");
+    private final JLabel note = new JLabel(I18n.t("ProgressDialog.s494"));
     private final JProgressBar bar = new JProgressBar();
     private Runnable cancelAction;
 
@@ -34,7 +36,7 @@ public class ProgressDialog extends JDialog {
         c.add(bar, BorderLayout.CENTER);
         c.setBorder(javax.swing.BorderFactory.createEmptyBorder(10, 12, 10, 12));
         add(c, BorderLayout.CENTER);
-        JButton cancel = new JButton("取消");
+        JButton cancel = new JButton(I18n.t("MainFrame.s25"));
         cancel.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 if (cancelAction != null) cancelAction.run();

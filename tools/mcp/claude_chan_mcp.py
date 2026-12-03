@@ -23,7 +23,7 @@ import sys
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "claudechan-decompiler"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "3.0.0"
 
 # 输出上限（字符），防止撑爆 Agent 上下文
 MAX_OUTPUT = 48000
@@ -209,6 +209,47 @@ def t_export_gradle_project(a):
     return ok, cap(out)
 
 
+# ---- v3.0.0 AI 专用任务工具（按任务拆分，结构化输出） ----
+
+
+def _ai_tool(args):
+    ok, out = run_cli(args, timeout=180)
+    return ok, cap(out)
+
+
+def t_explain_class(a):
+    """类解读：声明/注解/字段/方法/外部调用/字符串常量 + 反编译源码"""
+    args = ["--explain", a["jar_path"], a["class_name"]]
+    return _ai_tool(args)
+
+
+def t_find_entries(a):
+    """入口分析：main / Spring Bean / Servlet / Android 组件 / SPI"""
+    return _ai_tool(["--entries", a["jar_path"]])
+
+
+def t_api_usage(a):
+    """API 用法：某类/方法在包内被哪些类调用（字节码级）"""
+    args = ["--usage", a["jar_path"], a["pattern"], "--limit", str(int(a.get("limit", 20)))]
+    return _ai_tool(args)
+
+
+def t_string_refs(a):
+    """字符串引用：关键字出现在哪些类的字符串常量里"""
+    args = ["--strings", a["jar_path"], a["keyword"], "--limit", str(int(a.get("limit", 20)))]
+    return _ai_tool(args)
+
+
+def t_security_hints(a):
+    """安全线索：硬编码 URL/口令字面量/加密 API/反射/动态加载/命令执行"""
+    return _ai_tool(["--hints", a["jar_path"]])
+
+
+def t_bytecode_view(a):
+    """字节码视图（javap -p -c，需要 JDK 环境）"""
+    return _ai_tool(["--bytecode", a["jar_path"], a["class_name"]])
+
+
 def t_apk_info(a):
     """包结构概览：条目统计 + 依赖报告头部"""
     path = a["jar_path"]
@@ -216,8 +257,7 @@ def t_apk_info(a):
     if not ok:
         return False, cap(out)
     # --limit 0 时 list 只给统计行
-    head = out.splitlines()[0] if out else ""
-    ok2, deps = run_cli(["--deps", path, "-o", None or _temp_out(path, "deps.txt")], timeout=300)
+    head = out.splitlines()[0] if out else ""    ok2, deps = run_cli(["--deps", path, "-o", None or _temp_out(path, "deps.txt")], timeout=300)
     summary = head
     if ok2:
         try:
@@ -388,6 +428,80 @@ TOOLS = [
         "description": "检查运行环境：java 路径、ClaudeChan.jar 路径、CLI 版本。接入排障第一步。",
         "inputSchema": {"type": "object", "properties": {}},
         "fn": t_engine_status,
+    },
+    {
+        "name": "explain_class",
+        "description": "AI 任务·类解读：一个类的声明/注解/字段/方法签名/外部 API 调用/字符串常量 + 反编译源码。想『帮我分析这个类』时用它，一次拿到全部上下文。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string"},
+                "class_name": {"type": "string", "description": "类名：com.foo.Bar / com/foo/Bar.class / 简单名"},
+            },
+            "required": ["jar_path", "class_name"],
+        },
+        "fn": t_explain_class,
+    },
+    {
+        "name": "find_entries",
+        "description": "AI 任务·入口分析：找 main 方法、Spring/DI Bean、Servlet、Android 组件（Activity/Service 等）和 META-INF/services SPI 注册。『这个包从哪里开始执行』用它。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"jar_path": {"type": "string"}},
+            "required": ["jar_path"],
+        },
+        "fn": t_find_entries,
+    },
+    {
+        "name": "api_usage",
+        "description": "AI 任务·API 用法：某类/方法在包内被哪些类调用（字节码级，无需反编译，快）。pattern 支持类路径片段（com/foo/Bar）或方法名。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string"},
+                "pattern": {"type": "string", "description": "类路径片段 com/foo/Bar 或方法名"},
+                "limit": {"type": "integer", "description": "最多返回调用方类数，默认 20", "default": 20},
+            },
+            "required": ["jar_path", "pattern"],
+        },
+        "fn": t_api_usage,
+    },
+    {
+        "name": "string_refs",
+        "description": "AI 任务·字符串引用：关键字出现在哪些类的字符串常量里（定位 URL/配置/密钥样字面量）。比源码全文搜索更快（纯常量池扫描）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string"},
+                "keyword": {"type": "string", "description": "关键字（不区分大小写，空串=列出全部）"},
+                "limit": {"type": "integer", "description": "最多返回类数，默认 20", "default": 20},
+            },
+            "required": ["jar_path", "keyword"],
+        },
+        "fn": t_string_refs,
+    },
+    {
+        "name": "security_hints",
+        "description": "AI 任务·安全线索扫描：硬编码 http(s) URL、口令/密钥字面量、加密 API、反射（Class.forName/Method.invoke）、动态加载（ClassLoader/DexClassLoader）、命令执行（Runtime/ProcessBuilder）。『这个包有没有可疑行为』用它。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"jar_path": {"type": "string"}},
+            "required": ["jar_path"],
+        },
+        "fn": t_security_hints,
+    },
+    {
+        "name": "bytecode_view",
+        "description": "AI 任务·字节码视图：javap -p -c 输出（需要 JDK 环境）。反编译结果有歧义时用它看真实指令。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string"},
+                "class_name": {"type": "string", "description": "类名：com.foo.Bar / com/foo/Bar.class"},
+            },
+            "required": ["jar_path", "class_name"],
+        },
+        "fn": t_bytecode_view,
     },
 ]
 

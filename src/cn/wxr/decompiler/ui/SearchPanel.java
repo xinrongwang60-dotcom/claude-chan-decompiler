@@ -1,5 +1,7 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.I18n;
+
 import cn.wxr.decompiler.core.Project;
 import cn.wxr.decompiler.core.SearchHit;
 import cn.wxr.decompiler.core.UserData;
@@ -33,17 +35,17 @@ import java.util.List;
 public class SearchPanel extends JPanel {
     private final MainFrame main;
     private final JTextField kw = new JTextField(10);
-    private final JCheckBox ignoreCase = new JCheckBox("忽略大小写", true);
-    private final JCheckBox regexBox = new JCheckBox("正则", false);
-    private final JCheckBox fuzzyBox = new JCheckBox("模糊", false);
-    private final JCheckBox fuzzyNameBox = new JCheckBox("模糊文件名", false);
-    private static final String[] TYPES = {"全部", "类声明", "方法", "字段", "字符串", "注释"};
+    private final JCheckBox ignoreCase = new JCheckBox(I18n.t("ReplaceDialog.s496"), true);
+    private final JCheckBox regexBox = new JCheckBox(I18n.t("ReplaceDialog.s495"), false);
+    private final JCheckBox fuzzyBox = new JCheckBox(I18n.t("SearchPanel.s544"), false);
+    private final JCheckBox fuzzyNameBox = new JCheckBox(I18n.t("SearchPanel.s545"), false);
+    private static final String[] TYPES = {I18n.t("MainFrame.s305"), I18n.t("SearchPanel.s546"), I18n.t("SearchPanel.s547"), I18n.t("SearchPanel.s548"), I18n.t("SearchPanel.s549"), I18n.t("SearchPanel.s550")};
     private final JComboBox<String> typeCombo = new JComboBox<String>(TYPES);
-    private final JButton startBtn = new JButton("搜索");
-    private final JButton stopBtn = new JButton("停止");
-    private final JButton histBtn = new JButton("历史");
-    private final JButton saveBtn = new JButton("保存结果…");
-    private final JLabel note = new JLabel("输入关键字后回车");
+    private final JButton startBtn = new JButton(I18n.t("MainFrame.s9"));
+    private final JButton stopBtn = new JButton(I18n.t("SearchPanel.s551"));
+    private final JButton histBtn = new JButton(I18n.t("MainFrame.s11"));
+    private final JButton saveBtn = new JButton(I18n.t("SearchPanel.s552"));
+    private final JLabel note = new JLabel(I18n.t("SearchPanel.s553"));
     private final DefaultListModel<SearchHit> model = new DefaultListModel<SearchHit>();
     private final JList<SearchHit> results = new JList<SearchHit>(model);
     private SwingWorker<Void, String> worker;
@@ -53,7 +55,7 @@ public class SearchPanel extends JPanel {
         this.main = main;
         JPanel top = new JPanel(new BorderLayout());
         JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        row1.add(new JLabel("关键字:"));
+        row1.add(new JLabel(I18n.t("SearchPanel.s554")));
         kw.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 start();
@@ -65,7 +67,7 @@ public class SearchPanel extends JPanel {
         JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
         row2.add(ignoreCase);
         row2.add(regexBox);
-        row2.add(new JLabel("范围:"));
+        row2.add(new JLabel(I18n.t("ReplaceDialog.s504")));
         typeCombo.setPreferredSize(new java.awt.Dimension(92, 24));
         row2.add(typeCombo);
         JPanel row3 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
@@ -127,14 +129,14 @@ public class SearchPanel extends JPanel {
     private void cancel() {
         if (worker != null) worker.cancel(true);
         if (main.getEngine() != null) main.getEngine().destroy();
-        note.setText("已停止");
+        note.setText(I18n.t("SearchPanel.s555"));
         main.progressIndeterminate(false);
     }
 
     private void start() {
         final String needle = kw.getText().trim();
         if (needle.isEmpty()) {
-            note.setText("请输入关键字");
+            note.setText(I18n.t("CodeView.s388"));
             return;
         }
         runSearch(needle, ignoreCase.isSelected(), regexBox.isSelected(), typeCombo.getSelectedIndex(),
@@ -152,18 +154,18 @@ public class SearchPanel extends JPanel {
                            final boolean fuzzy, final boolean fuzzyName,
                            final int refKind, final String refWord) {
         if (worker != null && !worker.isDone()) {
-            note.setText("已有搜索在运行，请先停止");
+            note.setText(I18n.t("SearchPanel.s556"));
             return;
         }
         final Project p = main.getProject();
         if (p == null) {
-            note.setText("请先打开文件");
+            note.setText(I18n.t("MainFrame.s230"));
             return;
         }
         model.clear();
         startBtn.setEnabled(false);
         main.progressIndeterminate(true);
-        note.setText(refKind >= 0 ? "查找引用中…" : "搜索中…");
+        note.setText(refKind >= 0 ? I18n.t("SearchPanel.s557") : I18n.t("SearchPanel.s558"));
         worker = new SwingWorker<Void, String>() {
             private List<SearchHit> hits;
             private String fail;
@@ -198,7 +200,7 @@ public class SearchPanel extends JPanel {
                         int done = Integer.parseInt(a[1]);
                         int total = Integer.parseInt(a[2]);
                         main.progressValue(done, total);
-                        note.setText("扫描 " + done + " / " + total);
+                        note.setText(I18n.t("SearchPanel.s559") + done + " / " + total);
                     } catch (Exception ignored) {
                     }
                 } else {
@@ -210,19 +212,19 @@ public class SearchPanel extends JPanel {
                 startBtn.setEnabled(true);
                 main.progressIndeterminate(false);
                 if (isCancelled()) {
-                    note.setText("已停止（已找到 " + model.size() + " 条）");
+                    note.setText(I18n.t("SearchPanel.s560") + model.size() + I18n.t("SearchPanel.s561"));
                     return;
                 }
                 if (fail != null) {
-                    note.setText("失败: " + fail);
+                    note.setText(I18n.t("MainFrame.s193") + fail);
                     return;
                 }
                 for (SearchHit h : hits) model.addElement(h);
                 if (refKind >= 0) {
-                    note.setText("「" + refWord + "」引用 " + hits.size() + " 处"
-                            + (hits.size() >= 3000 ? "（达上限）" : ""));
+                    note.setText("「" + refWord + I18n.t("SearchPanel.s562") + hits.size() + I18n.t("CodeView.s387")
+                            + (hits.size() >= 3000 ? I18n.t("SearchPanel.s563") : ""));
                 } else {
-                    note.setText("共 " + hits.size() + " 处" + (hits.size() >= 2000 ? "（达上限）" : ""));
+                    note.setText(I18n.t("CodeView.s386") + hits.size() + I18n.t("CodeView.s387") + (hits.size() >= 2000 ? I18n.t("SearchPanel.s563") : ""));
                     UserData.addSearch(needle, flagsOf(ic, regex, type, fuzzy, fuzzyName));
                 }
             }
@@ -233,11 +235,11 @@ public class SearchPanel extends JPanel {
     private static String flagsOf(boolean ic, boolean regex, int type,
                                   boolean fuzzy, boolean fuzzyName) {
         StringBuilder b = new StringBuilder();
-        if (ic) b.append("忽略大小写 ");
-        if (regex) b.append("正则 ");
+        if (ic) b.append(I18n.t("SearchPanel.s564"));
+        if (regex) b.append(I18n.t("SearchPanel.s565"));
         if (type > 0 && type < TYPES.length) b.append(TYPES[type]).append(' ');
-        if (fuzzy) b.append("模糊 ");
-        if (fuzzyName) b.append("模糊文件名");
+        if (fuzzy) b.append(I18n.t("SearchPanel.s566"));
+        if (fuzzyName) b.append(I18n.t("SearchPanel.s545"));
         return b.toString().trim();
     }
 
@@ -245,7 +247,7 @@ public class SearchPanel extends JPanel {
         List<UserData.SearchRec> list = UserData.searches();
         JPopupMenu pop = new JPopupMenu();
         if (list.isEmpty()) {
-            JMenuItem empty = new JMenuItem("（暂无搜索历史）");
+            JMenuItem empty = new JMenuItem(I18n.t("SearchPanel.s567"));
             empty.setEnabled(false);
             pop.add(empty);
         } else {
@@ -267,7 +269,7 @@ public class SearchPanel extends JPanel {
 
     private void saveResults() {
         if (model.isEmpty()) {
-            note.setText("当前没有搜索结果");
+            note.setText(I18n.t("SearchPanel.s568"));
             return;
         }
         JFileChooser fc = new JFileChooser();
@@ -286,9 +288,9 @@ public class SearchPanel extends JPanel {
             } finally {
                 w.close();
             }
-            note.setText("结果已保存: " + f.getAbsolutePath());
+            note.setText(I18n.t("SearchPanel.s569") + f.getAbsolutePath());
         } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "保存失败: " + e.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, I18n.t("DiffDialog.s439") + e.getMessage(), I18n.t("MainFrame.s35"), JOptionPane.ERROR_MESSAGE);
         }
     }
 

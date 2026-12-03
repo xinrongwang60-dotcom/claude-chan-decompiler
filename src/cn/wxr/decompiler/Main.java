@@ -1,5 +1,6 @@
 package cn.wxr.decompiler;
 
+import cn.wxr.decompiler.core.I18n;
 import cn.wxr.decompiler.ui.MainFrame;
 
 import javax.swing.SwingUtilities;
@@ -171,7 +172,7 @@ public class Main {
                     cn.wxr.decompiler.ui.ThemeManager.setOverride(tp);
                     cn.wxr.decompiler.core.Config.get().codeDark = tp.dark;
                 } catch (Exception e) {
-                    System.err.println("主题加载失败: " + e.getMessage());
+                    System.err.println(I18n.t("Main.s581") + e.getMessage());
                     System.exit(2);
                 }
             } else {
