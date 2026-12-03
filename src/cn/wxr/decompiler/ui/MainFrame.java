@@ -1475,6 +1475,17 @@ public class MainFrame extends JFrame {
         });
     }
 
+    /**
+     * 应用代码字号到所有已开页签（wxr 2026-12-04 v3.4.1）。
+     * 设置中心保存后立即生效，无需重建窗口；新开页签在 CodeView 构造器里读配置。
+     */
+    public void applyEditorFontSize(int size) {
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            CodeView cv = tabAt(i);
+            if (cv != null) cv.applyFontSize(size);
+        }
+    }
+
     private JToolBar buildToolbar() {
         JToolBar tb = new JToolBar();
         tb.setFloatable(false);

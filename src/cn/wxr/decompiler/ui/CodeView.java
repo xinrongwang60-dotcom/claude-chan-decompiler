@@ -1,5 +1,6 @@
 package cn.wxr.decompiler.ui;
 
+import cn.wxr.decompiler.core.Config;
 import cn.wxr.decompiler.core.I18n;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
@@ -165,10 +166,24 @@ final class CodeView extends JPanel {
                 firePos();
             }
         });
+        /**
+         * 滚轮处理（wxr 2026-12-04 v3.4.1 修复滚动失效大 bug）：
+         * 实测真实滚轮事件以最深组件 pane 为源时不会冒泡到 scrollpane 的 WheelHandler，
+         * 导致代码区滚动条无反应；这里非 Ctrl 情况显式驱动滚动条（Shift=横向），
+         * Ctrl+滚轮保留字号缩放。
+         */
         pane.addMouseWheelListener(new MouseWheelListener() {
             public void mouseWheelMoved(MouseWheelEvent e) {
                 if (e.isControlDown()) {
                     setFontMono(fontSize - e.getWheelRotation());
+                    e.consume();
+                    return;
+                }
+                if (e.getScrollType() == MouseWheelEvent.WHEEL_UNIT_SCROLL) {
+                    javax.swing.JScrollBar bar = e.isShiftDown()
+                            ? scroll.getHorizontalScrollBar() : scroll.getVerticalScrollBar();
+                    int delta = e.getUnitsToScroll() * bar.getUnitIncrement();
+                    if (delta != 0) bar.setValue(bar.getValue() + delta);
                     e.consume();
                 }
             }
@@ -326,6 +341,13 @@ final class CodeView extends JPanel {
 
     int fontSize() {
         return fontSize;
+    }
+
+    /** 外部应用字号（设置中心 v3.4.1 wxr）：立即刷新正文与行号槽字体 */
+    void applyFontSize(int size) {
+        setFontMono(size);
+        pane.revalidate();
+        pane.repaint();
     }
 
     void setPosListener(PosListener l) {
@@ -982,6 +1004,11 @@ final class CodeView extends JPanel {
         clearFindHighlights();
         currentText = text == null ? "" : text;
         currentMode = mode == null ? Syntax.Mode.PLAIN : mode;
+        // v3.4.1 wxr：扩展名判不出（PLAIN）时按内容特征兜底识别，覆盖无扩展名/生僻扩展名文件
+        if (currentMode == Syntax.Mode.PLAIN && currentText.length() <= HL_LIMIT) {
+            Syntax.Mode sniffed = Syntax.sniff(currentText);
+            if (sniffed != Syntax.Mode.PLAIN) currentMode = sniffed;
+        }
         suppressDirty = true;
         try {
             render();
@@ -1012,6 +1039,7 @@ final class CodeView extends JPanel {
         if (len > HL_LIMIT) return SyntaxConstants.SYNTAX_STYLE_NONE;
         switch (m) {
             case JAVA: return SyntaxConstants.SYNTAX_STYLE_JAVA;
+            case HTML: return SyntaxConstants.SYNTAX_STYLE_HTML;
             case XML: return SyntaxConstants.SYNTAX_STYLE_XML;
             case JSON: return SyntaxConstants.SYNTAX_STYLE_JSON;
             case PROP: return SyntaxConstants.SYNTAX_STYLE_PROPERTIES_FILE;

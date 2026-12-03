@@ -12,9 +12,13 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** 多语言语法着色：Java/C 系/XML/JSON/Properties/YML/SQL/JS/CSS/Markdown/Shell 等 */
+/**
+ * 多语言语法着色：Java/C 系/XML/HTML/JSON/Properties/YML/SQL/JS/CSS/Markdown/Shell 等。
+ * v3.4.1（wxr 2026-12-04）：HTML 从 XML 拆出独立模式；新增 sniff() 内容特征兜底识别，
+ * 无扩展名/生僻扩展名的文件也能高亮分色。
+ */
 final class Syntax {
-    enum Mode {JAVA, XML, JSON, PROP, SQL, CLIKE, CSS, MD, SH, PLAIN}
+    enum Mode {JAVA, HTML, XML, JSON, PROP, SQL, CLIKE, CSS, MD, SH, PLAIN}
 
     private static final Set<String> KW_JAVA = new HashSet<String>(Arrays.asList(
             "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
@@ -92,10 +96,12 @@ final class Syntax {
         int i = n.lastIndexOf('.');
         String ext = i < 0 ? "" : n.substring(i + 1);
         if (ext.equals("java")) return Mode.JAVA;
+        // v3.4.1：html/htm/xhtml 用 RSTA 专用 HTML 分词器（此前归 XML，标签属性分色不准）
+        if (ext.equals("htm") || ext.equals("html") || ext.equals("xhtml")) return Mode.HTML;
         if (ext.equals("xml") || ext.equals("xsl") || ext.equals("xsd") || ext.equals("dtd")
-                || ext.equals("htm") || ext.equals("html") || ext.equals("jsp") || ext.equals("tld")
+                || ext.equals("jsp") || ext.equals("tld")
                 || ext.equals("tag") || ext.equals("fxml") || ext.equals("svg") || ext.equals("pom")
-                || n.equals("web.xml") || n.endsWith(".xml") || ext.equals("xhtml") || ext.equals("wsdl"))
+                || n.equals("web.xml") || n.endsWith(".xml") || ext.equals("wsdl"))
             return Mode.XML;
         if (ext.equals("json")) return Mode.JSON;
         if (ext.equals("properties") || ext.equals("ini") || ext.equals("cfg") || ext.equals("conf")
@@ -112,6 +118,59 @@ final class Syntax {
                 || ext.equals("py") || ext.equals("go") || ext.equals("rs") || ext.equals("swift")
                 || ext.equals("kt") || ext.equals("scala") || ext.equals("groovy") || ext.equals("rb"))
             return Mode.CLIKE;
+        return Mode.PLAIN;
+    }
+
+    /**
+     * 内容特征兜底识别（v3.4.1 wxr）：扩展名判不出（PLAIN）时按文件头猜格式，
+     * 无扩展名/生僻扩展名的文件也能高亮分色。识别不出仍返回 PLAIN。
+     */
+    static Mode sniff(String text) {
+        if (text == null || text.isEmpty()) return Mode.PLAIN;
+        String head = text.substring(0, Math.min(text.length(), 2048));
+        String t = head.trim();
+        if (t.isEmpty()) return Mode.PLAIN;
+        String low = t.toLowerCase(Locale.ROOT);
+        // HTML：doctype / html / head / body 标签特征
+        if (low.contains("<!doctype html") || low.startsWith("<html")
+                || (low.contains("<html") && low.contains("</html>"))
+                || low.contains("<head>") || low.contains("<body>"))
+            return Mode.HTML;
+        // XML：声明头 / svg / 命名空间 / AndroidManifest
+        if (low.startsWith("<?xml") || low.startsWith("<svg")
+                || low.contains("xmlns:") || low.startsWith("<manifest"))
+            return Mode.XML;
+        // Java：package 语句 / public class 声明 / @Override
+        if ((low.contains("package ") && low.contains(";"))
+                || low.matches("(?s)^\\s*(public\\s+)?(final\\s+|abstract\\s+)?(class|interface|enum)\\s+\\w+.*")
+                || low.contains("@override"))
+            return Mode.JAVA;
+        // JSON：以 { / [ 开头且带 "key": 形态
+        if ((t.charAt(0) == '{' || t.charAt(0) == '[')
+                && (head.contains("\":") || head.contains("\": ")))
+            return Mode.JSON;
+        // SQL：常见语句关键字开头
+        if (low.matches("(?s)^\\s*(select|insert\\s+into|update\\s+\\w+\\s+set|delete\\s+from|create\\s+(table|view|index)|alter\\s+table|drop\\s+(table|view)).*"))
+            return Mode.SQL;
+        // C 系 / 脚本：预处理指令、import 特征
+        if (low.startsWith("#include") || low.startsWith("#define"))
+            return Mode.CLIKE;
+        if (low.startsWith("import ") || (low.startsWith("from ") && low.contains(" import ")))
+            return Mode.CLIKE;
+        // Shell：shebang
+        if (low.startsWith("#!"))
+            return Mode.SH;
+        // Properties：所有非空行都是注释 / 节 / key=value 形态
+        boolean propLike = true, anyLine = false;
+        for (String ln : head.split("\r\n|\n|\r")) {
+            String s = ln.trim();
+            if (s.isEmpty()) continue;
+            anyLine = true;
+            if (!(s.startsWith("#") || s.startsWith("!") || s.startsWith("[")
+                    || s.matches("[\\w.\\-/]+\\s*[=:].*")))
+                { propLike = false; break; }
+        }
+        if (anyLine && propLike) return Mode.PROP;
         return Mode.PLAIN;
     }
 
@@ -145,7 +204,8 @@ final class Syntax {
         switch (m) {
             case JAVA:
             case CLIKE: return P_C;
-            case XML: return P_XML;
+            case XML:
+            case HTML: return P_XML;
             case JSON: return P_JSON;
             case PROP: return P_PROP;
             case SQL: return P_SQL;

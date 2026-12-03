@@ -17,7 +17,15 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "3.4.0";
+    public static final String VERSION = "3.4.1";
+
+    /**
+     * v3.4.1 支持的界面语言全集（与 MainFrame 语言菜单 / SettingsDialog 语言下拉一致）。
+     * wxr 2026-12-04 fix：必须声明在 INSTANCE 之前——构造器里 isSupportedLang 会读它，
+     * 声明在后会因静态初始化顺序 NPE（测试抓出）。
+     */
+    public static final String[] LANGS = {
+            "zh", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt", "it", "ru", "vi"};
 
     private static final Config INSTANCE = new Config();
 
@@ -64,6 +72,8 @@ public final class Config {
     public volatile String aiProto = "openai";
     /** v3.4.0 AI 助手停靠面板在主窗口右侧是否可见（重启后恢复） */
     public volatile boolean aiDockVisible = false;
+    /** v3.4.1 代码区字号（设置中心可调，范围 11~30） */
+    public volatile int editorFontSize = 15;
 
     private File propFile;
     private Integer engineMajorCache;
@@ -117,9 +127,16 @@ public final class Config {
         historyExpireDays = intProp(p, "historyExpireDays", 0); // v3.2.0 默认 0=永不过期
         historyThrottleSec = intProp(p, "historyThrottleSec", 30);
         String lang = p.getProperty("uiLanguage");
-        uiLanguage = (lang == null || lang.trim().isEmpty()) ? "zh" : lang.trim().toLowerCase();
-        if (!"zh".equals(uiLanguage) && !"en".equals(uiLanguage) && !"ja".equals(uiLanguage) && !"ko".equals(uiLanguage))
+        uiLanguage = (lang == null || lang.trim().isEmpty()) ? "zh" : lang.trim();
+        // wxr 2026-12-04 v3.4.1 修复：旧白名单只有 4 语言，fr/de/es 等 8 语言重启会被
+        // 重置回中文（"改完下次点开就没"）。改用 LANGS 全集校验（忽略大小写）并规范写法。
+        if (isSupportedLang(uiLanguage)) {
+            for (String s : LANGS) {
+                if (s.equalsIgnoreCase(uiLanguage)) { uiLanguage = s; break; }
+            }
+        } else {
             uiLanguage = "zh";
+        }
         String scan = p.getProperty("lastScanDir");
         lastScanDir = scan == null ? "" : scan.trim();
         String base = p.getProperty("aiBaseUrl");
@@ -136,6 +153,8 @@ public final class Config {
         String proto = p.getProperty("aiProto");
         aiProto = "anthropic".equalsIgnoreCase(proto == null ? "" : proto.trim()) ? "anthropic" : "openai";
         aiDockVisible = "true".equalsIgnoreCase(p.getProperty("aiDockVisible"));
+        editorFontSize = intProp(p, "editorFontSize", 15);
+        if (editorFontSize < 11 || editorFontSize > 30) editorFontSize = 15;
         theme = p.getProperty("theme");
         if (theme == null || theme.trim().isEmpty()) {
             theme = "aurora";
@@ -150,6 +169,13 @@ public final class Config {
     private static File pick(String s) {
         if (s == null || s.trim().isEmpty()) return null;
         return new File(s.trim());
+    }
+
+    /** 语言代码是否在支持全集内（wxr 2026-12-04 v3.4.1：忽略大小写，zh-TW 也认 zh-tw） */
+    private static boolean isSupportedLang(String l) {
+        if (l == null) return false;
+        for (String s : LANGS) if (s.equalsIgnoreCase(l)) return true;
+        return false;
     }
 
     /** 整数属性读取：缺省/非法回落默认值（历史备份设置用） */
@@ -174,7 +200,12 @@ public final class Config {
         p.setProperty("historyBudgetMB", String.valueOf(historyBudgetMB));
         p.setProperty("historyExpireDays", String.valueOf(historyExpireDays));
         p.setProperty("historyThrottleSec", String.valueOf(historyThrottleSec));
-        p.setProperty("uiLanguage", uiLanguage == null ? "zh" : uiLanguage);
+        // wxr 2026-12-04 v3.4.1：语言存盘统一规范写法（zh-tw → zh-TW），与加载侧一致
+        String langOut = uiLanguage == null ? "zh" : uiLanguage;
+        for (String s : LANGS) {
+            if (s.equalsIgnoreCase(langOut)) { langOut = s; break; }
+        }
+        p.setProperty("uiLanguage", langOut);
         p.setProperty("lastScanDir", lastScanDir == null ? "" : lastScanDir);
         p.setProperty("aiBaseUrl", aiBaseUrl == null ? "" : aiBaseUrl);
         p.setProperty("aiApiKey", obfKey(aiApiKey == null ? "" : aiApiKey));
@@ -184,6 +215,7 @@ public final class Config {
         p.setProperty("aiLastChat", aiLastChat == null ? "" : aiLastChat);
         p.setProperty("aiProto", "anthropic".equals(aiProto) ? "anthropic" : "openai");
         p.setProperty("aiDockVisible", aiDockVisible ? "true" : "false");
+        p.setProperty("editorFontSize", String.valueOf(editorFontSize));
         p.setProperty("codeDark", codeDark ? "true" : "false");
         p.setProperty("theme", theme == null ? "aurora" : theme);
         p.setProperty("uiPreset29", uiPreset29 ? "true" : "false");

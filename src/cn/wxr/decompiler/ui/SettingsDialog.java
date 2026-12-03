@@ -88,6 +88,8 @@ public class SettingsDialog extends JDialog {
     // 外观
     private final JComboBox<String> themeBox = new JComboBox<String>();
     private final JComboBox<String> langBox = new JComboBox<String>();
+    /** v3.4.1 代码字号（11~30，保存后立即应用到所有已开页签） */
+    private final JComboBox<Integer> fontBox = new JComboBox<Integer>();
     // 历史备份
     private final JCheckBox histEnabled = new JCheckBox(I18n.t("SettingsDialog.s14"));
     private final JTextField histKeep = new JTextField(6);
@@ -472,11 +474,9 @@ public class SettingsDialog extends JDialog {
             Object th = themeBox.getSelectedItem();
             String newTheme = th == null ? c.theme : th.toString().split(" · ")[0];
             themeChanged = !newTheme.equals(c.theme);
-            Object lg = langBox.getSelectedItem();
-            String langCode = lg == null ? "zh"
-                    : lg.toString().endsWith("(en)") ? "en"
-                    : lg.toString().endsWith("(ja)") ? "ja"
-                    : lg.toString().endsWith("(ko)") ? "ko" : "zh";
+            // wxr 2026-12-04 v3.4.1 修复：原来只识别 (en)/(ja)/(ko) 结尾，选其它语言保存会切回 zh；
+            // 改用 langCodeAt 全表映射
+            String langCode = langCodeAt(langBox.getSelectedIndex());
             langChanged = !langCode.equals(I18n.lang());
             // 历史备份
             c.historyEnabled = histEnabled.isSelected();
@@ -506,6 +506,8 @@ public class SettingsDialog extends JDialog {
                     I18n.t("SettingsDialog.s1"), JOptionPane.ERROR_MESSAGE);
             return false;
         }
+        // 字号立即生效（不重建窗口；若同时切了语言，重建后新窗口也会按配置应用）
+        main.applyEditorFontSize(c.editorFontSize);
         // 语言优先重建（重建后主题跟随配置），其次主题重建
         if (langChanged) {
             main.restartWithLanguage(langCodeAt(langBox.getSelectedIndex()));

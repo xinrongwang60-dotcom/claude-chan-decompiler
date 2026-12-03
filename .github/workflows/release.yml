@@ -46,10 +46,12 @@ jobs:
           set -euxo pipefail
           mkdir -p build/_test
           javac -encoding UTF-8 -source 1.8 -target 1.8 -nowarn -cp build -d build/_test \
-            _test/HistoryStoreTest.java _test/FormatDetectTest.java _test/I18nTest.java
+            _test/HistoryStoreTest.java _test/FormatDetectTest.java _test/I18nTest.java \
+            _test/cn/wxr/decompiler/ui/SyntaxSniffTest.java
           java -Dfile.encoding=UTF-8 -cp build:build/_test HistoryStoreTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.FormatDetectTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.I18nTest
+          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.SyntaxSniffTest
           echo "core tests passed"
 
       - name: Assemble cross-platform zip
