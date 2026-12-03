@@ -1,5 +1,17 @@
 # 更新日志
 
+## 2.9.1（2026-12-03）
+
+### 新增（AI 接入层）
+
+- CLI 新增三个 AI 友好命令：
+  - `--list <输入> [--filter 子串] [--limit n]`：列出包内条目（探路用）；
+  - `--search <输入> <关键字> [--regex] [--case] [--type 0-5] [--limit n]`：反编译源码全文搜索；
+  - `--source <输入> <类名> [--limit 行数]`：单类反编译直接输出源码，类名支持 `com.foo.Bar` / 路径 / 简单名（含内部类归并、同名类消歧）。
+- 零依赖 MCP Server：`tools/mcp/claude_chan_mcp.py`（纯标准库 stdio JSON-RPC），暴露 9 个工具：list_entries / decompile / read_class_source / search_code / export_gradle_project / apk_info / diff_versions / deps_callgraph / engine_status。java 自动探测（`CLAUDECHAN_JAVA` → `JAVA_HOME` → 注册表 → PATH → 常见目录），jar 路径可用 `CLAUDECHAN_JAR` 覆盖。输出超长自动截断（约 48KB）防撑爆 Agent 上下文。
+- 各家 Agent 接入文档：`tools/mcp/README.md`（WorkBuddy / Claude Code / Cursor / Cline 等）。
+- 双端 Skill：WorkBuddy `~/.workbuddy/skills/decompiler-chan/`、Claude Code `~/.claude/skills/decompiler-chan/`。
+
 ## 2.9.0（2026-12-03）
 
 ### 新增

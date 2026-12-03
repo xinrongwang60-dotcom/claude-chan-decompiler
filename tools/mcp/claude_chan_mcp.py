@@ -1,0 +1,468 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+ClaudeChan MCP Server（零依赖，纯 Python 标准库）
+
+把反编译工坊（ClaudeChan / decompiler-cn）的 CLI 能力暴露为 MCP 工具，
+供 Claude Code / WorkBuddy / Cursor / Cline 等主流 Agent 通过 MCP 协议调用。
+
+协议：MCP stdio 传输 —— 每行一个 JSON-RPC 2.0 消息（UTF-8）。
+支持方法：initialize、notifications/initialized、ping、tools/list、tools/call。
+
+环境变量：
+  CLAUDECHAN_JAVA  指定 java.exe 完整路径（优先级最高）
+  CLAUDECHAN_JAR   指定 ClaudeChan.jar 完整路径（优先级最高）
+"""
+
+import json
+import os
+import subprocess
+import sys
+
+# ---------------------------------------------------------------- 常量
+
+PROTOCOL_VERSION = "2024-11-05"
+SERVER_NAME = "claudechan-decompiler"
+SERVER_VERSION = "1.0.0"
+
+# 输出上限（字符），防止撑爆 Agent 上下文
+MAX_OUTPUT = 48000
+# 单次 CLI 调用超时（秒）
+CLI_TIMEOUT = 600
+
+# ---------------------------------------------------------------- 路径探测
+
+
+def find_java():
+    """探测 java.exe：环境变量 → JAVA_HOME → 注册表 → PATH → 常见目录"""
+    # 1. 显式环境变量
+    p = os.environ.get("CLAUDECHAN_JAVA")
+    if p and os.path.isfile(p):
+        return p
+    # 2. JAVA_HOME
+    jh = os.environ.get("JAVA_HOME")
+    if jh:
+        p = os.path.join(jh, "bin", "java.exe")
+        if os.path.isfile(p):
+            return p
+    # 3. 注册表（Windows）
+    if sys.platform == "win32":
+        try:
+            import winreg
+            for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+                for sub in (r"SOFTWARE\JavaSoft\JDK", r"SOFTWARE\JavaSoft\Java Runtime Environment"):
+                    try:
+                        k = winreg.OpenKey(root, sub)
+                    except OSError:
+                        continue
+                    try:
+                        i = 0
+                        while True:
+                            try:
+                                ver = winreg.EnumKey(k, i)
+                                i += 1
+                            except OSError:
+                                break
+                            try:
+                                k2 = winreg.OpenKey(k, ver)
+                                home, _ = winreg.QueryValueEx(k2, "JavaHome")
+                                p = os.path.join(home, "bin", "java.exe")
+                                if os.path.isfile(p):
+                                    return p
+                            except OSError:
+                                continue
+                    finally:
+                        winreg.CloseKey(k)
+        except Exception:
+            pass
+    # 4. PATH
+    pathenv = os.environ.get("PATH", "")
+    for d in pathenv.split(os.pathsep):
+        if not d:
+            continue
+        p = os.path.join(d, "java.exe")
+        if os.path.isfile(p):
+            return p
+    # 5. 本机常见目录兜底
+    for cand in (
+        r"D:\jdk8\jdk8u512-b09\bin\java.exe",
+        r"C:\Program Files\Java\jre8\bin\java.exe",
+        r"C:\Program Files\Java\jdk-17\bin\java.exe",
+        r"C:\Program Files\Eclipse Adoptium\jre-21\bin\java.exe",
+    ):
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+
+def find_jar():
+    """定位 ClaudeChan.jar：环境变量 → 相对仓库路径 → 常见位置"""
+    p = os.environ.get("CLAUDECHAN_JAR")
+    if p and os.path.isfile(p):
+        return p
+    here = os.path.dirname(os.path.abspath(__file__))
+    # tools/mcp/ → 仓库根 dist/
+    cand = os.path.normpath(os.path.join(here, "..", "..", "dist", "ClaudeChan.jar"))
+    if os.path.isfile(cand):
+        return cand
+    cand = r"D:\wxr-tools\decompiler-cn\dist\ClaudeChan.jar"
+    if os.path.isfile(cand):
+        return cand
+    return None
+
+
+# ---------------------------------------------------------------- CLI 执行
+
+
+def _decode(b):
+    """CLI 输出解码：UTF-8 优先，GBK 兜底"""
+    for enc in ("utf-8", "gbk"):
+        try:
+            return b.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return b.decode("utf-8", "replace")
+
+
+def run_cli(args, timeout=CLI_TIMEOUT):
+    """执行 ClaudeChan.jar CLI，返回 (ok, output)"""
+    java = find_java()
+    jar = find_jar()
+    if not java:
+        return False, "未找到 java.exe。请设置环境变量 CLAUDECHAN_JAVA 指向 java.exe 完整路径。"
+    if not jar:
+        return False, "未找到 ClaudeChan.jar。请设置环境变量 CLAUDECHAN_JAR 指向 jar 完整路径。"
+    cmd = [java, "-Dfile.encoding=UTF-8", "-Duser.language=zh", "-jar", jar] + args
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return False, "CLI 超时（%d 秒）。可改用 --decompile 先全量反编译，再直接查产物。" % timeout
+    out = _decode(r.stdout)
+    err = _decode(r.stderr)
+    text = (out + ("\n" + err if err.strip() else "")).strip()
+    ok = r.returncode == 0
+    return ok, text if text else "(无输出)"
+
+
+def cap(text, limit=MAX_OUTPUT):
+    """截断超长输出"""
+    if len(text) <= limit:
+        return text
+    return text[:limit] + "\n\n[输出已截断：原文 %d 字符，只显示前 %d。可用 --limit / --filter 缩小范围]" % (
+        len(text), limit)
+
+
+# ---------------------------------------------------------------- 工具实现
+
+
+def t_list_entries(a):
+    path = a["jar_path"]
+    args = ["--list", path]
+    if a.get("filter"):
+        args += ["--filter", a["filter"]]
+    args += ["--limit", str(int(a.get("limit", 300)))]
+    ok, out = run_cli(args)
+    return ok, cap(out)
+
+
+def t_decompile(a):
+    path = a["jar_path"]
+    out_dir = a.get("out_dir") or (path + "-src")
+    args = ["--decompile", path, "-o", out_dir]
+    if a.get("engine"):
+        args += ["--engine", a["engine"]]
+    ok, out = run_cli(args)
+    return ok, cap(out)
+
+
+def t_read_class_source(a):
+    path = a["jar_path"]
+    args = ["--source", path, a["class_name"]]
+    if a.get("engine"):
+        args += ["--engine", a["engine"]]
+    args += ["--limit", str(int(a.get("limit", 400)))]
+    ok, out = run_cli(args)
+    return ok, cap(out)
+
+
+def t_search_code(a):
+    path = a["jar_path"]
+    args = ["--search", path, a["keyword"]]
+    if a.get("regex"):
+        args.append("--regex")
+    if a.get("case_sensitive"):
+        args.append("--case")
+    if a.get("type"):
+        args += ["--type", str(int(a["type"]))]
+    args += ["--limit", str(int(a.get("limit", 50)))]
+    ok, out = run_cli(args)
+    return ok, cap(out)
+
+
+def t_export_gradle_project(a):
+    path = a["jar_path"]
+    out_dir = a.get("out_dir") or (path + "-gradle")
+    args = ["--gradle", path, "-o", out_dir]
+    if a.get("engine"):
+        args += ["--engine", a["engine"]]
+    ok, out = run_cli(args)
+    return ok, cap(out)
+
+
+def t_apk_info(a):
+    """包结构概览：条目统计 + 依赖报告头部"""
+    path = a["jar_path"]
+    ok, out = run_cli(["--list", path, "--limit", "0"], timeout=120)
+    if not ok:
+        return False, cap(out)
+    # --limit 0 时 list 只给统计行
+    head = out.splitlines()[0] if out else ""
+    ok2, deps = run_cli(["--deps", path, "-o", None or _temp_out(path, "deps.txt")], timeout=300)
+    summary = head
+    if ok2:
+        try:
+            with open(_temp_out(path, "deps.txt"), "r", encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            # 只取前 60 行概览
+            summary += "\n\n[依赖报告前 60 行]\n" + "\n".join(lines[:60])
+        except Exception as e:
+            summary += "\n[依赖报告读取失败: %s]" % e
+    return True, cap(summary)
+
+
+def _temp_out(path, name):
+    d = os.path.join(os.environ.get("TEMP", "."), "claudechan-mcp")
+    try:
+        os.makedirs(d, exist_ok=True)
+    except Exception:
+        d = "."
+    base = os.path.splitext(os.path.basename(path))[0]
+    return os.path.join(d, "%s_%s" % (base, name))
+
+
+def t_diff_versions(a):
+    ok, out = run_cli(["--diff", a["file_a"], a["file_b"]], timeout=300)
+    return ok, cap(out)
+
+
+def t_deps_callgraph(a):
+    args = ["--deps", a["jar_path"]]
+    if a.get("entry"):
+        args += ["--entry", a["entry"], "--depth", str(int(a.get("depth", 4)))]
+    ok, out = run_cli(args, timeout=300)
+    return ok, cap(out)
+
+
+def t_engine_status(a=None):
+    java = find_java()
+    jar = find_jar()
+    info = {
+        "java": java or "(未找到)",
+        "jar": jar or "(未找到)",
+        "jar_ok": bool(jar),
+        "java_ok": bool(java),
+    }
+    if java and jar:
+        ok, out = run_cli(["--version"], timeout=30)
+        info["version_output"] = out.strip()
+        info["cli_ok"] = ok
+    return True, json.dumps(info, ensure_ascii=False, indent=2)
+
+
+# ---------------------------------------------------------------- 工具定义
+
+TOOLS = [
+    {
+        "name": "list_entries",
+        "description": "列出 jar/zip/apk 包内条目（文件树）。AI 探路第一步：先看包里有什么。支持 --filter 子串过滤。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string", "description": "jar/war/zip/apk/dex/class 文件或目录的完整路径"},
+                "filter": {"type": "string", "description": "路径子串过滤（不区分大小写），可选"},
+                "limit": {"type": "integer", "description": "最多返回条数，默认 300", "default": 300},
+            },
+            "required": ["jar_path"],
+        },
+        "fn": t_list_entries,
+    },
+    {
+        "name": "decompile",
+        "description": "整包反编译：把 jar/apk/dex 等反编译为 .java 源码树，输出到指定目录。返回 DECOMPILE_OK 与统计。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string", "description": "输入文件（jar/war/ear/zip/apk/dex/class/目录）"},
+                "out_dir": {"type": "string", "description": "输出目录，默认 <输入>-src"},
+                "engine": {"type": "string", "enum": ["fernflower", "cfr", "jadx"], "description": "反编译引擎，默认自动"},
+            },
+            "required": ["jar_path"],
+        },
+        "fn": t_decompile,
+    },
+    {
+        "name": "read_class_source",
+        "description": "读取单个类的反编译源码（按需单类反编译，很快）。类名支持 com.foo.Bar、com/foo/Bar.class 或简单名 Bar。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string"},
+                "class_name": {"type": "string", "description": "类名：com.foo.Bar / com/foo/Bar.class / 简单名"},
+                "engine": {"type": "string", "enum": ["fernflower", "cfr", "jadx"], "description": "可选"},
+                "limit": {"type": "integer", "description": "最多输出行数，默认 400", "default": 400},
+            },
+            "required": ["jar_path", "class_name"],
+        },
+        "fn": t_read_class_source,
+    },
+    {
+        "name": "search_code",
+        "description": "反编译源码全文搜索（首次搜索会先全量反编译，可能较慢）。type: 1=类声明 2=方法 3=字段 4=字符串 5=注释。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string"},
+                "keyword": {"type": "string", "description": "关键字（或 --regex 时的正则）"},
+                "regex": {"type": "boolean", "description": "按正则搜索"},
+                "case_sensitive": {"type": "boolean", "description": "区分大小写（默认忽略）"},
+                "type": {"type": "integer", "description": "0全部/1类/2方法/3字段/4字符串/5注释"},
+                "limit": {"type": "integer", "description": "最多返回条数，默认 50", "default": 50},
+            },
+            "required": ["jar_path", "keyword"],
+        },
+        "fn": t_search_code,
+    },
+    {
+        "name": "export_gradle_project",
+        "description": "一键导出完整反编译 Gradle 工程（普通 Java / Android，自动推断依赖）。这是「发布 jar → 拿到可打开工程」的快捷方式。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string"},
+                "out_dir": {"type": "string", "description": "输出目录，默认 <输入>-gradle"},
+                "engine": {"type": "string", "enum": ["fernflower", "cfr", "jadx"], "description": "可选"},
+            },
+            "required": ["jar_path"],
+        },
+        "fn": t_export_gradle_project,
+    },
+    {
+        "name": "apk_info",
+        "description": "包结构概览：条目统计 + 依赖报告摘要（类/包统计、外部依赖）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"jar_path": {"type": "string"}},
+            "required": ["jar_path"],
+        },
+        "fn": t_apk_info,
+    },
+    {
+        "name": "diff_versions",
+        "description": "对比两个 jar/apk 版本差异：新增/删除类、方法/字段签名变化、字符串差异。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "file_a": {"type": "string", "description": "旧版本文件"},
+                "file_b": {"type": "string", "description": "新版本文件"},
+            },
+            "required": ["file_a", "file_b"],
+        },
+        "fn": t_diff_versions,
+    },
+    {
+        "name": "deps_callgraph",
+        "description": "依赖分析：包依赖、类引用；传 entry（类#方法）时输出调用链树。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string"},
+                "entry": {"type": "string", "description": "入口，如 com.foo.Bar#main，可选"},
+                "depth": {"type": "integer", "description": "调用链深度，默认 4", "default": 4},
+            },
+            "required": ["jar_path"],
+        },
+        "fn": t_deps_callgraph,
+    },
+    {
+        "name": "engine_status",
+        "description": "检查运行环境：java 路径、ClaudeChan.jar 路径、CLI 版本。接入排障第一步。",
+        "inputSchema": {"type": "object", "properties": {}},
+        "fn": t_engine_status,
+    },
+]
+
+
+# ---------------------------------------------------------------- MCP 协议
+
+
+def reply(msg_id, result):
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg_id, "result": result},
+                                ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def reply_error(msg_id, code, message):
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg_id,
+                                 "error": {"code": code, "message": message}},
+                                ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def handle(method, params, msg_id):
+    if method == "initialize":
+        reply(msg_id, {
+            "protocolVersion": PROTOCOL_VERSION,
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+        })
+        return
+    if method == "ping":
+        reply(msg_id, {})
+        return
+    if method == "tools/list":
+        reply(msg_id, {"tools": [
+            {"name": t["name"], "description": t["description"],
+             "inputSchema": t["inputSchema"]} for t in TOOLS]})
+        return
+    if method == "tools/call":
+        name = params.get("name")
+        args = params.get("arguments") or {}
+        tool = next((t for t in TOOLS if t["name"] == name), None)
+        if tool is None:
+            reply_error(msg_id, -32602, "未知工具: %s" % name)
+            return
+        try:
+            ok, out = tool["fn"](args)
+            reply(msg_id, {
+                "content": [{"type": "text", "text": out}],
+                "isError": not ok,
+            })
+        except Exception as e:
+            reply(msg_id, {
+                "content": [{"type": "text", "text": "工具执行异常: %r" % e}],
+                "isError": True,
+            })
+        return
+    # 通知类：不回包
+    reply_error(msg_id, -32601, "方法不支持: %s" % method)
+
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        method = msg.get("method", "")
+        msg_id = msg.get("id")
+        if msg_id is None:
+            # 通知（notifications/initialized 等），无需回复
+            continue
+        handle(method, msg.get("params") or {}, msg_id)
+
+
+if __name__ == "__main__":
+    main()
