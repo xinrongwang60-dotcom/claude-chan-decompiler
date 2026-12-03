@@ -27,9 +27,10 @@ jobs:
           mkdir -p build dist/lib
           find src -name '*.java' > build/sources.txt
           echo "sources: $(wc -l < build/sources.txt)"
-          javac -encoding UTF-8 -source 1.8 -target 1.8 -g -nowarn -d build @build/sources.txt
+          javac -encoding UTF-8 -source 1.8 -target 1.8 -g -nowarn -cp lib/rsyntaxtextarea.jar -d build @build/sources.txt
           mkdir -p build/res
           cp icons/claude_chan_*.png build/res/ || true
+          ( cd build && jar xf ../lib/rsyntaxtextarea.jar )
           jar cfe dist/ClaudeChan.jar cn.wxr.decompiler.Main -C build .
           cp lib/cfr-bcv.jar lib/dex2jar-bcv.jar dist/lib/
           cp ClaudeChanCLI.bat dist/

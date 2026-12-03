@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "2.9.3";
+    public static final String VERSION = "2.9.4";
 
     private static final Config INSTANCE = new Config();
 
@@ -32,6 +32,8 @@ public final class Config {
     public volatile String theme;
     /** v2.9 主题迁移标记：true 后不再强制切换默认主题 */
     public volatile boolean uiPreset29;
+    /** v2.9.4 外部编辑器（Notepad++ 等）路径，自动探测失败后用户手选保存 */
+    public File externalEditor;
 
     private File propFile;
     private Integer engineMajorCache;
@@ -78,6 +80,7 @@ public final class Config {
         }
         codeDark = p.getProperty("codeDark", "false").equalsIgnoreCase("true");
         uiPreset29 = "true".equals(p.getProperty("uiPreset29"));
+        externalEditor = pick(p.getProperty("externalEditor"));
         theme = p.getProperty("theme");
         if (theme == null || theme.trim().isEmpty()) {
             theme = "aurora";
@@ -101,6 +104,7 @@ public final class Config {
         if (cfrJar != null) p.setProperty("cfrJar", cfrJar.getAbsolutePath());
         if (dex2jarJar != null) p.setProperty("dex2jarJar", dex2jarJar.getAbsolutePath());
         if (jadxJar != null) p.setProperty("jadxJar", jadxJar.getAbsolutePath());
+        if (externalEditor != null) p.setProperty("externalEditor", externalEditor.getAbsolutePath());
         p.setProperty("codeDark", codeDark ? "true" : "false");
         p.setProperty("theme", theme == null ? "aurora" : theme);
         p.setProperty("uiPreset29", uiPreset29 ? "true" : "false");

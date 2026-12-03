@@ -1,5 +1,17 @@
 # 更新日志
 
+## 2.9.4（2026-12-03）
+
+### 新增
+
+- **RSyntaxTextArea 编辑内核**：代码/文本编辑区整体切换到 RSyntaxTextArea 3.6.3（BSD 协议，类已合并进主 jar）：40+ 语言分词高亮（java/xml/json/properties/sql/c/css/markdown/shell 等）、**代码折叠**、括号匹配、当前行高亮；极光主题全量映射（昼/夜两套分词配色 + 行号槽 + 折叠图标 + 匹配括号色）。查找替换条、撤销重做、脏标记、保存、跳行、大纲等行为不变（EditorSelfTest 34/34 回归通过）；超大文件（>60 万字符）仍自动退回纯文本显示。
+- **外部编辑器联动（Notepad++ 等）**：代码区右键新增「用 Notepad++ 打开（当前行）」，文件菜单新增「用外部编辑器打开当前文件」；自动探测 Notepad++ 常见安装位置，找不到时引导选择（同时兼容 VS Code `-g` / Sublime `--line` 跳行语法），选择结果保存到 config.properties。
+
+### 说明
+
+- RSyntaxTextArea 类已合并进 ClaudeChan.jar，分发形态不变（单 jar + lib 引擎包）；lib/rsyntaxtextarea.jar 为源 jar（BSD-3-Clause，版权声明见 jar 内 LICENSE）。
+- 右键「用 Notepad++ 打开」仅在存在文件实体（解包缓存/打开的原文件）时可用，纯反编译预览标签会灰掉或提示。
+
 ## 2.9.3（2026-12-03）
 
 ### 新增

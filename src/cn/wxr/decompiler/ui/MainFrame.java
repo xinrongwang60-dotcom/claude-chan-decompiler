@@ -607,6 +607,12 @@ public class MainFrame extends JFrame {
                 saveActive(true);
             }
         });
+        JMenuItem miOpenExternal = new JMenuItem("用外部编辑器打开当前文件（Notepad++ 等）");
+        miOpenExternal.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                openActiveExternal();
+            }
+        });
         JMenuItem miSaveAll = new JMenuItem("保存全部");
         miSaveAll.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S,
                 java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.ALT_DOWN_MASK));
@@ -681,6 +687,7 @@ public class MainFrame extends JFrame {
         mFile.add(miSave);
         mFile.add(miSaveAll);
         mFile.add(miSaveAs);
+        mFile.add(miOpenExternal);
         mFile.addSeparator();
         mFile.add(miClose);
         mFile.add(miCloseAll);
@@ -1640,6 +1647,11 @@ public class MainFrame extends JFrame {
                     copyFilePath(ff);
                 }
             });
+            cv.setExternalAction(new CodeView.ExternalAction() {
+                public void openExternal(int line) {
+                    cn.wxr.decompiler.core.ExternalEditor.open(MainFrame.this, ff.getAbsolutePath(), line);
+                }
+            });
         }
         cv.setPosListener(new CodeView.PosListener() {
             public void onPos(int line, int col) {
@@ -2081,6 +2093,18 @@ public class MainFrame extends JFrame {
         } catch (Exception e) {
             statusLabel.setText("打开位置失败: " + e.getMessage());
         }
+    }
+
+    /** v2.9.4：用外部编辑器（Notepad++ 等）打开当前标签页文件并跳到光标行 */
+    private void openActiveExternal() {
+        CodeView cv = activeCode();
+        if (cv == null) return;
+        TabRec r = recs.get(cv);
+        if (r == null || r.file == null) {
+            statusLabel.setText("当前标签不是文件（反编译预览请在解包后使用）");
+            return;
+        }
+        cn.wxr.decompiler.core.ExternalEditor.open(this, r.file.getAbsolutePath(), cv.caretLine());
     }
 
     private void copyFilePath(File f) {

@@ -14,7 +14,8 @@
 - 引擎多进程并行反编译（v2.9.3）：Fernflower / CFR 切批后多进程并行（CPU 核数-1，上限 8），超大 jar / 大包全量反编译接近核数倍提速；jadx 线程按核数自适应；取消一次终止全部工作进程
 - 一键导出反编译工程（Ctrl+Shift+E）：完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开（v2.9，215MB fat jar 33 秒）
 - 文本格式：java / xml / json / yml / properties / sql / js / css / html / md / bat / sh / log 等自动识别与语法高亮
-- 源码/文本可直接编辑：Ctrl+S 保存、另存为、撤销/重做、未保存标记与关闭提示
+- 源码/文本可直接编辑（v2.9.4 起 RSyntaxTextArea 内核）：40+ 语言分词高亮、代码折叠、括号匹配、极光主题分词配色；Ctrl+S 保存、另存为、撤销/重做、未保存标记与关闭提示
+- 外部编辑器联动（v2.9.4）：右键/文件菜单用 Notepad++（或 VS Code/Sublime）打开当前文件并跳到光标行，大文件秒开
 - 新建文件（Ctrl+N）：多种类型模板，Java 自动推断 package；jar/apk 写入解包缓存
 - 当前文件查找替换条（Ctrl+F / Ctrl+H），F3 跳转、Ctrl+G 跳行；全局替换 Ctrl+Shift+H
 - 二进制文件十六进制预览；中文文件名 / GBK / UTF-16 编码兼容

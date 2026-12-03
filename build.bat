@@ -10,8 +10,13 @@ set JAR=D:\jdk8\jdk8u512-b09\bin\jar.exe
 if exist "%OUT%" rmdir /s /q "%OUT%"
 if not exist "%OUT%" mkdir "%OUT%"
 dir /s /b "%SRC%\*.java" > "%OUT%\sources.txt"
-"%JAVAC%" -encoding UTF-8 -source 1.8 -target 1.8 -g -nowarn -d "%OUT%" @"%OUT%\sources.txt"
+"%JAVAC%" -encoding UTF-8 -source 1.8 -target 1.8 -g -nowarn -cp "%BASE%lib\rsyntaxtextarea.jar" -d "%OUT%" @"%OUT%\sources.txt"
 if errorlevel 1 goto :fail
+
+rem RSyntaxTextArea 类合并进主 jar（免 Class-Path，单文件分发）
+pushd "%OUT%"
+"%JAR%" xf "%BASE%lib\rsyntaxtextarea.jar"
+popd
 
 if not exist "%DIST%" mkdir "%DIST%"
 if exist "%DIST%\ClaudeChan.jar" del "%DIST%\ClaudeChan.jar"

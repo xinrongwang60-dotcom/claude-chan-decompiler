@@ -1,5 +1,13 @@
 package cn.wxr.decompiler.ui;
 
+import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+import org.fife.ui.rsyntaxtextarea.Style;
+import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
+import org.fife.ui.rsyntaxtextarea.SyntaxScheme;
+import org.fife.ui.rsyntaxtextarea.Token;
+import org.fife.ui.rtextarea.Gutter;
+import org.fife.ui.rtextarea.RTextScrollPane;
+
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -8,23 +16,16 @@ import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
-import javax.swing.JScrollPane;
 import javax.swing.JTextField;
-import javax.swing.JTextPane;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
 import javax.swing.TransferHandler;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.text.DefaultCaret;
 import javax.swing.text.DefaultHighlighter;
 import javax.swing.text.Document;
-import javax.swing.text.Highlighter;
 import javax.swing.text.Element;
-import javax.swing.text.MutableAttributeSet;
-import javax.swing.text.SimpleAttributeSet;
-import javax.swing.text.StyleConstants;
-import javax.swing.text.StyledDocument;
+import javax.swing.text.Highlighter;
 import javax.swing.undo.UndoManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -32,7 +33,6 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.Graphics;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
@@ -45,7 +45,7 @@ import java.awt.event.MouseWheelListener;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 代码显示区：行号 + 多语言着色 + 夜间 + Ctrl 滚轮缩放 + 自动换行 + 行列回调 */
+/** 代码显示区（v2.9.4 起 RSyntaxTextArea 内核）：多语言高亮 + 代码折叠 + 行号 + 极光主题 + Ctrl 滚轮缩放 + 自动换行 + 行列回调 */
 final class CodeView extends JPanel {
     private static final int HL_LIMIT = 600000;
 
@@ -65,13 +65,13 @@ final class CodeView extends JPanel {
         void copyPath();
     }
 
-    private final JTextPane pane = new JTextPane() {
-        public boolean getScrollableTracksViewportWidth() {
-            return wrap;
-        }
-    };
-    private final Gutter gutter = new Gutter();
-    private final JScrollPane scroll = new JScrollPane(pane);
+    /** 外部编辑器动作：传当前光标行（1 起），MainFrame 负责拼文件路径启动 */
+    public interface ExternalAction {
+        void openExternal(int line);
+    }
+
+    private final RSyntaxTextArea pane = new RSyntaxTextArea();
+    private final RTextScrollPane scroll = new RTextScrollPane(pane);
 
     private boolean dark;
     private boolean wrap;
@@ -83,6 +83,7 @@ final class CodeView extends JPanel {
     private WordAction wordAction;
     private WordAction mappingAction;
     private FileAction fileAction;
+    private ExternalAction externalAction;
 
     // 编辑状态：可编辑标签支持撤销/重做，document 变动通知外部（标题加 *）
     private final UndoManager undo = new UndoManager();
@@ -114,11 +115,17 @@ final class CodeView extends JPanel {
         setBorder(BorderFactory.createEmptyBorder());
         setFontMono(15);
         pane.setEditable(false);
+        pane.setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_NONE);
+        pane.setCodeFoldingEnabled(true);
+        pane.setAntiAliasingEnabled(true);
+        pane.setAnimateBracketMatching(false);
+        pane.setBracketMatchingEnabled(true);
+        pane.setMarkOccurrences(false);
         pane.setMargin(new Insets(4, 8, 4, 8));
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.getVerticalScrollBar().setUnitIncrement(24);
         scroll.getHorizontalScrollBar().setUnitIncrement(36);
-        scroll.setRowHeaderView(gutter);
+        scroll.setFoldIndicatorEnabled(true);
         add(scroll, BorderLayout.CENTER);
         pane.getDocument().addUndoableEditListener(undo);
         pane.getDocument().addDocumentListener(new DocumentListener() {
@@ -199,6 +206,12 @@ final class CodeView extends JPanel {
                 if (fileAction != null) fileAction.copyPath();
             }
         });
+        final JMenuItem miExt = new JMenuItem("用 Notepad++ 打开（当前行）");
+        miExt.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                if (externalAction != null) externalAction.openExternal(caretLine());
+            }
+        });
         pop.add(miCopy);
         pop.add(miSelAll);
         pop.addSeparator();
@@ -207,6 +220,7 @@ final class CodeView extends JPanel {
         pop.addSeparator();
         pop.add(miLoc);
         pop.add(miPath);
+        pop.add(miExt);
         ModernMenuUI.applyPopup(pop);
         pane.addMouseListener(new MouseAdapter() {
             public void mousePressed(MouseEvent e) {
@@ -226,6 +240,7 @@ final class CodeView extends JPanel {
                 miMap.setText(w == null ? "查询混淆原名（先选中标识符）" : "查询混淆原名「" + w + "」");
                 miLoc.setEnabled(fileAction != null);
                 miPath.setEnabled(fileAction != null);
+                miExt.setEnabled(externalAction != null);
                 pop.show(pane, e.getX(), e.getY());
             }
         });
@@ -241,6 +256,10 @@ final class CodeView extends JPanel {
 
     void setMappingAction(WordAction a) {
         mappingAction = a;
+    }
+
+    void setExternalAction(ExternalAction a) {
+        externalAction = a;
     }
 
     /** 取选中文本；没有选区则取光标附近的标识符（字母数字 _$） */
@@ -277,8 +296,8 @@ final class CodeView extends JPanel {
         String family = javaMajor() >= 9 ? "Consolas" : "NSimSun";
         font = new Font(family, Font.PLAIN, fontSize);
         pane.setFont(font);
-        gutter.revalidate();
-        gutter.repaint();
+        Gutter g = scroll.getGutter();
+        if (g != null) g.setLineNumberFont(font);
     }
 
     private static int javaMajor() {
@@ -304,7 +323,7 @@ final class CodeView extends JPanel {
     private void firePos() {
         if (posListener == null) return;
         try {
-            StyledDocument d = pane.getStyledDocument();
+            Document d = pane.getDocument();
             int dot = pane.getCaretPosition();
             Element root = d.getDefaultRootElement();
             int line = root.getElementIndex(dot) + 1;
@@ -320,21 +339,106 @@ final class CodeView extends JPanel {
 
     void setDark(boolean d) {
         dark = d;
-        ThemeManager.Palette p = ThemeManager.current();
-        pane.setBackground(p.editorBg);
-        pane.setSelectionColor(p.editorSelect);
-        pane.setSelectedTextColor(ThemeManager.luminance(p.editorSelect) > 0.45 ? Color.BLACK : Color.WHITE);
-        pane.setCaretColor(ModernUI.ACCENT);
-        findBar.setBackground(ModernUI.SURFACE);
+        applyTheme();
         render();
         if (findBar.isVisible()) refreshFindHighlights();
-        gutter.repaint();
+    }
+
+    /** 极光主题映射到 RSyntaxTextArea：编辑区底色 + 分词配色 + 行号槽 + 折叠图标 */
+    private void applyTheme() {
+        ThemeManager.Palette p = ThemeManager.current();
+        Color text = p.text, muted = p.muted, accent = p.accent, accentSoft = p.accentSoft;
+        pane.setBackground(p.editorBg);
+        pane.setForeground(text);
+        pane.setCaretColor(accent);
+        pane.setSelectionColor(p.editorSelect);
+        pane.setSelectedTextColor(ThemeManager.luminance(p.editorSelect) > 0.45 ? Color.BLACK : Color.WHITE);
+        pane.setCurrentLineHighlightColor(mix(p.editorBg, accent, dark ? 40 : 22));
+        pane.setMatchedBracketBGColor(mix(p.editorBg, accent, dark ? 90 : 55));
+        pane.setMatchedBracketBorderColor(mix(p.editorBg, accent, dark ? 200 : 150));
+        findBar.setBackground(ModernUI.SURFACE);
+
+        SyntaxScheme s = pane.getSyntaxScheme();
+        Color comment = muted, kw, type, str, num, fn, ann;
+        if (dark) {
+            kw = mix(p.editorBg, new Color(0x85B7EB), 235); // 蓝
+            type = mix(p.editorBg, new Color(0xAFA9EC), 235); // 紫
+            str = mix(p.editorBg, new Color(0xFAC775), 235); // 琥珀
+            num = mix(p.editorBg, new Color(0xED93B1), 235); // 粉
+            fn = mix(p.editorBg, new Color(0x5DCAA5), 235); // 青
+            ann = mix(p.editorBg, new Color(0xF0997B), 235); // 珊瑚
+        } else {
+            kw = new Color(0x185FA5);
+            type = new Color(0x534AB7);
+            str = new Color(0x854F0B);
+            num = new Color(0xD4537E);
+            fn = new Color(0x0F6E56);
+            ann = new Color(0x993C1D);
+        }
+        for (int i = 0; i < s.getStyleCount(); i++) {
+            Style st = s.getStyle(i);
+            if (st == null) continue;
+            st.foreground = text;
+            st.background = null;
+            switch (i) {
+                case Token.RESERVED_WORD:
+                case Token.RESERVED_WORD_2:
+                case Token.LITERAL_BOOLEAN:
+                    st.foreground = kw;
+                    break;
+                case Token.DATA_TYPE:
+                case Token.VARIABLE:
+                    st.foreground = type;
+                    break;
+                case Token.FUNCTION:
+                    st.foreground = fn;
+                    break;
+                case Token.LITERAL_NUMBER_DECIMAL_INT:
+                case Token.LITERAL_NUMBER_FLOAT:
+                case Token.LITERAL_NUMBER_HEXADECIMAL:
+                    st.foreground = num;
+                    break;
+                case Token.LITERAL_STRING_DOUBLE_QUOTE:
+                case Token.LITERAL_CHAR:
+                case Token.LITERAL_BACKQUOTE:
+                    st.foreground = str;
+                    break;
+                case Token.ANNOTATION:
+                    st.foreground = ann;
+                    break;
+                default:
+                    if (isCommentToken(i)) st.foreground = comment;
+                    break;
+            }
+        }
+        Gutter g = scroll.getGutter();
+        if (g != null) {
+            g.setBackground(ModernUI.SURFACE);
+            g.setLineNumberColor(muted);
+            g.setCurrentLineNumberColor(accent);
+            g.setBorderColor(ModernUI.BORDER);
+            g.setActiveLineRangeColor(accent);
+            g.setFoldBackground(accentSoft);
+        }
+    }
+
+    private static boolean isCommentToken(int i) {
+        return i == Token.COMMENT_EOL || i == Token.COMMENT_MULTILINE
+                || i == Token.COMMENT_DOCUMENTATION || i == Token.COMMENT_KEYWORD
+                || i == Token.COMMENT_MARKUP || i == Token.COMMENT_EOL;
+    }
+
+    private static Color mix(Color base, Color tint, int alpha) {
+        return new Color(
+                base.getRed() + (tint.getRed() - base.getRed()) * alpha / 255,
+                base.getGreen() + (tint.getGreen() - base.getGreen()) * alpha / 255,
+                base.getBlue() + (tint.getBlue() - base.getBlue()) * alpha / 255);
     }
 
     void setWrap(boolean w) {
         wrap = w;
-        pane.revalidate();
-        scroll.repaint();
+        pane.setLineWrap(w);
+        pane.setWrapStyleWord(w);
     }
 
     boolean isWrap() {
@@ -769,7 +873,6 @@ final class CodeView extends JPanel {
         scroll.getHorizontalScrollBar().setValue(0);
         scroll.getVerticalScrollBar().setValue(0);
         pane.setCaretPosition(0);
-        gutter.revalidate();
         firePos();
     }
 
@@ -778,17 +881,25 @@ final class CodeView extends JPanel {
     }
 
     private void render() {
-        StyledDocument doc = pane.getStyledDocument();
-        if (currentText.length() <= HL_LIMIT && currentMode != Syntax.Mode.PLAIN) {
-            Syntax.colorize(doc, currentText, dark, currentMode);
-        } else {
-            try {
-                doc.remove(0, doc.getLength());
-                MutableAttributeSet a = new SimpleAttributeSet();
-                StyleConstants.setForeground(a, Syntax.plain(dark));
-                doc.insertString(0, currentText, a);
-            } catch (Exception ignored) {
-            }
+        pane.setSyntaxEditingStyle(styleOf(currentMode, currentText.length()));
+        pane.setText(currentText);
+        pane.setCaretPosition(0);
+    }
+
+    /** Syntax.Mode → RSyntaxTextArea 分词器；超大文件退回纯文本，避免全量分词卡顿 */
+    private static String styleOf(Syntax.Mode m, int len) {
+        if (len > HL_LIMIT) return SyntaxConstants.SYNTAX_STYLE_NONE;
+        switch (m) {
+            case JAVA: return SyntaxConstants.SYNTAX_STYLE_JAVA;
+            case XML: return SyntaxConstants.SYNTAX_STYLE_XML;
+            case JSON: return SyntaxConstants.SYNTAX_STYLE_JSON;
+            case PROP: return SyntaxConstants.SYNTAX_STYLE_PROPERTIES_FILE;
+            case SQL: return SyntaxConstants.SYNTAX_STYLE_SQL;
+            case CLIKE: return SyntaxConstants.SYNTAX_STYLE_CPLUSPLUS;
+            case CSS: return SyntaxConstants.SYNTAX_STYLE_CSS;
+            case MD: return SyntaxConstants.SYNTAX_STYLE_MARKDOWN;
+            case SH: return SyntaxConstants.SYNTAX_STYLE_UNIX_SHELL;
+            default: return SyntaxConstants.SYNTAX_STYLE_NONE;
         }
     }
 
@@ -798,7 +909,7 @@ final class CodeView extends JPanel {
 
     String getPlainText() {
         try {
-            return pane.getStyledDocument().getText(0, pane.getStyledDocument().getLength());
+            return pane.getDocument().getText(0, pane.getDocument().getLength());
         } catch (Exception e) {
             return "";
         }
@@ -816,7 +927,7 @@ final class CodeView extends JPanel {
     /** 当前光标所在行（1 起） */
     int caretLine() {
         try {
-            Element root = pane.getStyledDocument().getDefaultRootElement();
+            Element root = pane.getDocument().getDefaultRootElement();
             return root.getElementIndex(pane.getCaretPosition()) + 1;
         } catch (Exception e) {
             return 1;
@@ -826,7 +937,7 @@ final class CodeView extends JPanel {
     /** 总行数 */
     int lineCount() {
         try {
-            return pane.getStyledDocument().getDefaultRootElement().getElementCount();
+            return pane.getDocument().getDefaultRootElement().getElementCount();
         } catch (Exception e) {
             return 1;
         }
@@ -835,12 +946,12 @@ final class CodeView extends JPanel {
     /** 定位并选中指定行（1 起） */
     void showLine(int line) {
         try {
-            Element root = pane.getStyledDocument().getDefaultRootElement();
+            Element root = pane.getDocument().getDefaultRootElement();
             int n = root.getElementCount();
             int ln = Math.max(1, Math.min(line, n));
             Element el = root.getElement(ln - 1);
             pane.setCaretPosition(el.getStartOffset());
-            int end = Math.min(el.getEndOffset(), pane.getStyledDocument().getLength());
+            int end = Math.min(el.getEndOffset(), pane.getDocument().getLength());
             pane.moveCaretPosition(Math.max(el.getStartOffset(), end));
             Rectangle r = pane.modelToView(el.getStartOffset());
             if (r != null) {
@@ -849,53 +960,6 @@ final class CodeView extends JPanel {
             }
             pane.requestFocusInWindow();
         } catch (Exception ignored) {
-        }
-    }
-
-    /** 行号槽：随主视口同步滚动 */
-    private final class Gutter extends JComponent {
-        Gutter() {
-            setOpaque(true);
-            setFocusable(false);
-            addMouseWheelListener(new MouseWheelListener() {
-                public void mouseWheelMoved(MouseWheelEvent e) {
-                    if (e.isControlDown()) {
-                        setFontMono(fontSize - e.getWheelRotation());
-                        e.consume();
-                    }
-                }
-            });
-        }
-
-        protected void paintComponent(Graphics g) {
-            int lineH = pane.getFontMetrics(font).getHeight();
-            g.setColor(ModernUI.SURFACE);
-            g.fillRect(0, 0, getWidth(), getHeight());
-            g.setFont(font);
-            g.setColor(ModernUI.MUTED);
-            java.awt.FontMetrics fm = g.getFontMetrics(font);
-            int total = pane.getStyledDocument().getDefaultRootElement().getElementCount();
-            Rectangle view = scroll.getViewport().getViewRect();
-            int y0 = view.y - pane.getInsets().top;
-            int first = Math.max(0, y0 / lineH);
-            int last = Math.min(total - 1, (y0 + view.height) / lineH + 1);
-            for (int i = first; i <= last; i++) {
-                String s = String.valueOf(i + 1);
-                int x = getWidth() - fm.stringWidth(s) - 8;
-                int y = i * lineH + lineH - fm.getDescent();
-                y += pane.getInsets().top;
-                g.drawString(s, x, y);
-            }
-            g.setColor(ModernUI.BORDER);
-            g.fillRect(getWidth() - 1, 0, 1, getHeight());
-        }
-
-        public Dimension getPreferredSize() {
-            int lineH = pane.getFontMetrics(font).getHeight();
-            int total = pane.getStyledDocument().getDefaultRootElement().getElementCount();
-            String s = String.valueOf(Math.max(1, total));
-            int w = pane.getFontMetrics(font).stringWidth("8") * s.length() + 14;
-            return new Dimension(w, Math.max(lineH * total, 40));
         }
     }
 }
