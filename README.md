@@ -7,7 +7,8 @@
 **Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, Gradle export, hot-patch recompile, MCP tools for AI agents, i18n (zh/en/ja/ko), 中文反编译工具, AI assistant, deobfuscation
 <img width="480" height="300" alt="71fe2a0d-b311-462f-a0f8-418020755f1d" src="https://github.com/user-attachments/assets/cf4c4a19-c3db-491b-8980-356e58b69f61" />
 
-![演示动图](docs/images/demo.gif)
+![Uploading 3a0cb7af-41bf-4962-82d9-fb6fb8e73b56.png…]()
+
 
 *拖入 jar → 浏览与源码 → 查找高亮 → 夜主题 → 历史备份页*
 
