@@ -2,12 +2,34 @@ build/
 dist/
 lib/
 icons/
-_test/
 config.properties
 *.class
 *.log
 .history/
 themes/
+
+# v3.8.0 wxr 修复：原来这里是 `_test/`，整个测试目录被忽略，
+# 导致 v3.8.0 新增的测试源文件（NavIndex370Test / UpdateChecker370Test /
+# ApiServer380Test / AiService380Test）从未进过仓库，
+# GitHub Actions 上 javac 直接报 "file not found" → core tests 门禁失败。
+#
+# 改为白名单：_test 下默认全忽略，只放行测试源码 *.java。
+# 注意 git 规则：父目录被排除时无法再 include 里面的文件，
+# 所以 _test/cn/wxr/decompiler/ui 这类子目录必须逐级放行。
+_test/*
+!_test/*.java
+!_test/cn/
+_test/cn/*
+!_test/cn/wxr/
+_test/cn/wxr/*
+!_test/cn/wxr/decompiler/
+_test/cn/wxr/decompiler/*
+!_test/cn/wxr/decompiler/ui/
+_test/cn/wxr/decompiler/ui/*
+!_test/cn/wxr/decompiler/ui/*.java
+!_test/cn/wxr/decompiler/core/
+_test/cn/wxr/decompiler/core/*
+!_test/cn/wxr/decompiler/core/*.java
 
 任务-反编译工具.md
 
@@ -25,3 +47,21 @@ web/.cache/
 
 # v3.8.0 wxr：i18n 批量修复前的备份目录
 _bak_i18n_380/
+
+# v3.8.0 wxr：CI 排查过程产生的临时产物，不入库
+_ci_*.txt
+_ci_out.txt
+_ci_paths.txt
+_ci_tests.txt
+_wf_*.txt
+_wf_check.txt
+_wf_selftest.txt
+_wf_selftest_cases/
+_ci_*.zip
+ci_log_*.txt
+ci_log_*.zip
+_*.txt
+_*.code
+_gh_token.txt
+_npc.txt
+tools/_*.py

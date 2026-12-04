@@ -14,6 +14,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # wxr 2026-12-04：发版前先核对 workflow 引用的每个文件是否真的在仓库里。
+      # 起因：.gitignore 曾把整个 _test/ 目录排除，导致 v3.8.0 新增的 4 个测试源文件
+      # 从未入库，CI 上 javac 直接报 "file not found" → core tests 门禁失败。
+      # 这个门禁能在打包前就把这类问题拦下来。
+      - name: Verify all CI paths are tracked by git
+        run: |
+          set -euxo pipefail
+          export PYTHONIOENCODING=utf-8
+          python3 tools/ci_paths_check.py
+
+      # wxr 2026-12-04：workflow 自身的语法门禁。
+      # 同一个 with: 块里写两个 path: 时 YAML 后者覆盖前者，GitHub 直接返回 422，
+      # 整个 workflow 起不来——而且本地肉眼看不出来。必须在发版前拦住。
+      - name: Verify workflow syntax (duplicate keys)
+        run: |
+          set -euxo pipefail
+          export PYTHONIOENCODING=utf-8
+          python3 tools/check_workflow.py
+
       - name: Set up JDK 8
         uses: actions/setup-java@v4
         with:
@@ -197,7 +216,22 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $ver = $env:GITHUB_REF_NAME -replace '^v',''
-          if ($ver -eq $env:GITHUB_REF_NAME) { $ver = "manual" }
+          # wxr 2026-12-04 修复：MSI 的 ProductVersion 只接受「数字.数字.数字」形式。
+          # 原来这里填 "manual"，非 tag 触发（workflow_dispatch / 手动跑 main 分支）时
+          # jpackage 直接跳过打包：
+          #   Bundler MSI Installer Package skipped because of a configuration problem:
+          #   "Version [manual] contains invalid component [manual]"
+          # 然后后面的 Get-ChildItem installer 因为目录不存在而报错，整个 job 挂掉。
+          # 兜底改成从源码里读 Config.VERSION，保证任何触发方式都是合法版本号。
+          if ($ver -eq $env:GITHUB_REF_NAME -or $ver -notmatch '^\d+\.\d+') {
+            $src = Get-Content src/cn/wxr/decompiler/core/Config.java -Raw
+            if ($src -match 'VERSION\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"') {
+              $ver = $Matches[1]
+            } else {
+              $ver = "1.0.0"
+            }
+          }
+          Write-Host "msi app-version: $ver"
           # MSI 输入目录用纯 ASCII 文件名（WiX light codepage 1252 编不了中文文件名，LGHT0311/exit 311）
           New-Item -ItemType Directory -Force -Path appdir/lib | Out-Null
           Copy-Item dist/ClaudeChan.jar appdir/
@@ -290,6 +324,9 @@ jobs:
           ( cd build && jar xf ../lib/rsyntaxtextarea.jar )
           jar cfe dist/ClaudeChan.jar cn.wxr.decompiler.Main -C build .
           cp lib/cfr-bcv.jar lib/dex2jar-bcv.jar dist/lib/
+          # wxr 2026-12-04：extraResources 里配了 dist/themes，
+          # 目录不存在时 electron-builder 会报 "path ... doesn't exist" 直接失败。
+          # 仓库里 themes/ 是空的（.gitignore 忽略），所以这里建一个空目录占位。
           mkdir -p dist/themes
 
       - name: Build Electron desktop package
@@ -297,7 +334,10 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           cd web
-          npm ci --no-audit --no-fund
+          # wxr 2026-12-04 修复：electron / electron-builder 放在 devDependencies，
+          # 所以必须显式 --include=dev，否则 npm ci 只装生产依赖，
+          # electron-builder 命令根本不存在（npx 会去网上下错版本）。
+          npm ci --no-audit --no-fund --include=dev
           npm run typecheck
           npm run build:only
           # 内置精简 JRE：用户免装 JDK
@@ -317,6 +357,13 @@ jobs:
           $env:PATH = "$PWD\node_modules\7zip-bin\win\x64;$env:PATH"
           $env:ELECTRON_BUILDER_BINARIES_MIRROR = 'https://registry.npmmirror.com/-/binary/electron-builder-binaries/'
           $env:NO_PROXY = '*'
+          # wxr 2026-12-04：复用 npm 已下好的 Electron 运行时。
+          # electron-builder 默认会再下一次 electron（约 100MB），
+          # 指定 electronDist 直接用 node_modules/electron/dist，省一次下载也少一个失败点。
+          if (Test-Path node_modules/electron/dist) {
+            $env:CC_ELECTRON_DIST = (Resolve-Path node_modules/electron/dist).Path
+            Write-Host "electronDist: $env:CC_ELECTRON_DIST"
+          }
           npx electron-builder --config electron-builder.config.ts --win nsis msi
           Get-ChildItem release | Select-Object Name, Length
 

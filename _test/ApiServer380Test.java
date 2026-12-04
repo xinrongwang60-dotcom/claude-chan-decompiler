@@ -1,0 +1,189 @@
+/**
+ * ApiServer380Test —— 反编译工坊功能组件（本地 HTTP 桥接层端到端测试）
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.8.0）
+ *
+ * 【测什么】
+ * 1) /api/ping 与 /api/bootstrap 可达
+ * 2) token 校验生效（无 token 返回 403）
+ * 3) /api/project/open 能打开真实 jar，/api/project/tree 返回文件列表
+ * 4) /api/file/read 能读出反编译源码
+ * 5) /api/search 能搜到内容
+ * 6) /api/nav/classes 能找到类
+ * 7) /api/engine/list 返回三引擎信息
+ * 8) 未知路由返回 404
+ *
+ * 用法：java -cp build/classes ApiServer380Test <jar路径>
+ */
+import cn.wxr.decompiler.core.http.ApiRoutes;
+import cn.wxr.decompiler.core.http.LocalApiServer;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+
+public class ApiServer380Test {
+
+    static int pass = 0;
+    static int fail = 0;
+    static LocalApiServer server;
+    static String base;
+    static String token;
+
+    static void ok(String name) {
+        pass++;
+        System.out.println("  PASS  " + name);
+    }
+
+    static void bad(String name, String why) {
+        fail++;
+        System.out.println("  FAIL  " + name + " :: " + why);
+    }
+
+    static void check(String name, boolean cond, String why) {
+        if (cond) ok(name);
+        else bad(name, why);
+    }
+
+    /** 发请求，返回 [状态码, 响应体]。 */
+    static Object[] req(String method, String path, String tk) throws Exception {
+        URL u = new URL(base + path);
+        HttpURLConnection c = (HttpURLConnection) u.openConnection();
+        c.setRequestMethod(method);
+        c.setConnectTimeout(5000);
+        c.setReadTimeout(30000);
+        if (tk != null) c.setRequestProperty("X-CC-Token", tk);
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        StringBuilder sb = new StringBuilder();
+        if (in != null) {
+            BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line);
+            r.close();
+        }
+        return new Object[]{code, sb.toString()};
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length < 1) {
+            System.out.println("用法: java -cp build/classes ApiServer380Test <jar路径>");
+            System.exit(2);
+        }
+        String jar = args[0];
+
+        System.out.println("=== v3.8.0 HTTP 桥接层端到端测试 ===");
+        server = new LocalApiServer(0);
+        ApiRoutes routes = new ApiRoutes(server);
+        routes.register();
+        server.start();
+        base = server.baseUrl();
+        token = server.token();
+        System.out.println("服务已启动: " + base);
+
+        try {
+            // 1) ping
+            Object[] r = req("GET", "/api/ping", null);
+            check("ping 可达", ((Integer) r[0]) == 200, "code=" + r[0] + " body=" + r[1]);
+
+            // 2) bootstrap 返回 token
+            r = req("GET", "/api/bootstrap", null);
+            check("bootstrap 返回 token", ((Integer) r[0]) == 200 && String.valueOf(r[1]).contains(token),
+                    "code=" + r[0] + " body=" + r[1]);
+
+            // 3) 无 token 访问业务接口 → 403
+            r = req("GET", "/api/project/info", null);
+            check("无 token 被拒(403)", ((Integer) r[0]) == 403, "code=" + r[0] + " body=" + r[1]);
+
+            // 4) 错误 token → 403
+            r = req("GET", "/api/project/info", "wrong-token");
+            check("错 token 被拒(403)", ((Integer) r[0]) == 403, "code=" + r[0] + " body=" + r[1]);
+
+            // 5) 打开工程（path 走查询参数）
+            r = req("POST", "/api/project/open?path=" + urlEnc(jar), token);
+            String body = String.valueOf(r[1]);
+            check("打开工程成功", ((Integer) r[0]) == 200 && body.contains("\"ok\":true"),
+                    "code=" + r[0] + " body=" + body);
+
+            // 6) 文件树
+            r = req("GET", "/api/project/tree", token);
+            body = String.valueOf(r[1]);
+            check("文件树非空", ((Integer) r[0]) == 200 && body.contains("\"files\""),
+                    "code=" + r[0] + " body=" + body);
+
+            // 7) 取第一个 class 文件并读取
+            String rel = firstClassRel(String.valueOf(r[1]));
+            check("能解析出 class 相对路径", rel != null, "tree=" + String.valueOf(r[1]).substring(0,
+                    Math.min(300, String.valueOf(r[1]).length())));
+            if (rel != null) {
+                r = req("GET", "/api/file/read?rel=" + urlEnc(rel), token);
+                body = String.valueOf(r[1]);
+                check("读取文件返回内容", ((Integer) r[0]) == 200 && body.contains("\"text\""),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+            }
+
+            // 8) 搜索
+            r = req("GET", "/api/search?q=class", token);
+            body = String.valueOf(r[1]);
+            check("搜索接口可用", ((Integer) r[0]) == 200 && body.contains("\"hits\""),
+                    "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+
+            // 9) 引擎列表
+            r = req("GET", "/api/engine/list", token);
+            body = String.valueOf(r[1]);
+            check("引擎列表含三引擎", ((Integer) r[0]) == 200 && body.contains("Fernflower")
+                    && body.contains("CFR") && body.contains("jadx"),
+                    "code=" + r[0] + " body=" + body.substring(0, Math.min(300, body.length())));
+
+            // 10) 导航：找类
+            r = req("GET", "/api/nav/classes?name=Object", token);
+            body = String.valueOf(r[1]);
+            check("导航查类可用", ((Integer) r[0]) == 200 && body.contains("\"targets\""),
+                    "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+
+            // 11) 配置
+            r = req("GET", "/api/config", token);
+            body = String.valueOf(r[1]);
+            check("配置接口可用", ((Integer) r[0]) == 200 && body.contains("\"version\""),
+                    "code=" + r[0] + " body=" + body);
+
+            // 12) 未知路由 404
+            r = req("GET", "/api/no-such-api", token);
+            check("未知路由 404", ((Integer) r[0]) == 404, "code=" + r[0]);
+        } finally {
+            server.stop();
+        }
+
+        System.out.println("=== 结果: " + pass + " 通过, " + fail + " 失败 ===");
+        if (fail > 0) System.exit(1);
+    }
+
+    /** 从 tree 响应 JSON 里抠出第一个 .class 相对路径。 */
+    static String firstClassRel(String json) {
+        int i = json.indexOf("\"path\":\"");
+        while (i >= 0) {
+            int s = i + 8;
+            int e = json.indexOf('"', s);
+            if (e < 0) return null;
+            String p = json.substring(s, e);
+            if (p.endsWith(".class")) return p;
+            i = json.indexOf("\"path\":\"", e);
+        }
+        return null;
+    }
+
+    static String urlEnc(String s) {
+        try {
+            return java.net.URLEncoder.encode(s, "UTF-8");
+        } catch (Exception e) {
+            return s;
+        }
+    }
+}

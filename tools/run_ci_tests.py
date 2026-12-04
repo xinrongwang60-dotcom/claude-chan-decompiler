@@ -1,0 +1,127 @@
+# -*- coding: utf-8 -*-
+"""
+tools/run_ci_tests.py —— v3.8.0 wxr：在本地按 CI（GitHub Actions）的完全相同方式跑核心测试
+
+开发者：wxr
+联系邮箱：2807660832@qq.com
+更新时间：2026-12-04（v3.8.0）
+
+背景：
+    v3.8.0 首次跑 CI 时 core tests 门禁失败，日志实锤：
+        javac: file not found: _test/NavIndex370Test.java
+    根因是 .gitignore 把整个 _test/ 目录排除在仓库外。
+    这个脚本按 release.yml 里的顺序与参数逐条跑，输出汇总到 _ci_tests.txt，
+    本地就能复现 CI 的判定。
+
+用法：
+    python tools/run_ci_tests.py
+"""
+import os
+import subprocess
+import sys
+
+BASE = r"D:\wxr-tools\decompiler-cn"
+JAVA_HOME = r"E:\th_studio_jdk1.8\app\jdk"
+JAVA = os.path.join(JAVA_HOME, "bin", "java.exe")
+JAVAC = os.path.join(JAVA_HOME, "bin", "javac.exe")
+OUT = os.path.join(BASE, "_ci_tests.txt")
+
+# 与 release.yml 的 "Run core tests (gate)" 完全一致
+TESTS = [
+    ("HistoryStoreTest", None),
+    ("cn.wxr.decompiler.core.FormatDetectTest", None),
+    ("cn.wxr.decompiler.core.I18nTest", None),
+    ("cn.wxr.decompiler.ui.SyntaxSniffTest", None),
+    ("cn.wxr.decompiler.core.EngineOptionsTest", None),
+    ("HexTextTest", None),
+    ("NavIndex370Test", None),
+    ("UpdateChecker370Test", None),
+    ("ApiServer380Test", "lib/cfr-bcv.jar"),
+    ("AiService380Test", None),
+]
+
+TEST_SOURCES = [
+    "_test/HistoryStoreTest.java",
+    "_test/FormatDetectTest.java",
+    "_test/I18nTest.java",
+    "_test/cn/wxr/decompiler/ui/SyntaxSniffTest.java",
+    "_test/cn/wxr/decompiler/core/EngineOptionsTest.java",
+    "_test/HexTextTest.java",
+    "_test/NavIndex370Test.java",
+    "_test/UpdateChecker370Test.java",
+    "_test/ApiServer380Test.java",
+    "_test/AiService380Test.java",
+]
+
+lines = []
+failed = []
+
+
+def log(s):
+    lines.append(s)
+    print(s)
+
+
+def run(args, desc):
+    p = subprocess.run(args, cwd=BASE, capture_output=True)
+    out = (p.stdout or b"").decode("utf-8", "replace")
+    err = (p.stderr or b"").decode("utf-8", "replace")
+    log("===== %s =====" % desc)
+    if out.strip():
+        log(out.rstrip())
+    if err.strip():
+        log("[stderr] " + err.rstrip())
+    log("exit=%d" % p.returncode)
+    log("")
+    return p.returncode
+
+
+def main():
+    env = dict(os.environ)
+    env["PATH"] = os.path.join(JAVA_HOME, "bin") + os.pathsep + env.get("PATH", "")
+
+    # 1) 编译测试源文件（CI 失败点就在这一步）
+    os.makedirs(os.path.join(BASE, "build", "_test"), exist_ok=True)
+    rc = run([JAVAC, "-encoding", "UTF-8", "-source", "1.8", "-target", "1.8", "-nowarn",
+              "-cp", "build", "-d", "build/_test"] + TEST_SOURCES,
+             "javac test sources")
+    if rc != 0:
+        log("!! 测试源码编译失败 —— 与 CI 同一失败点")
+        failed.append("javac")
+        _dump()
+        return 1
+
+    # 2) 逐个跑测试
+    for cls, arg in TESTS:
+        cmd = [JAVA, "-Dfile.encoding=UTF-8", "-cp", "build;build/_test", cls]
+        if arg:
+            cmd.append(arg)
+        p = subprocess.run(cmd, cwd=BASE, capture_output=True, env=env)
+        out = (p.stdout or b"").decode("utf-8", "replace")
+        err = (p.stderr or b"").decode("utf-8", "replace")
+        log("===== %s =====" % cls)
+        if out.strip():
+            log(out.rstrip())
+        if err.strip():
+            log("[stderr] " + err.rstrip())
+        log("exit=%d" % p.returncode)
+        log("")
+        if p.returncode != 0:
+            failed.append(cls)
+
+    log("=== 汇总: %d 个测试, 失败 %d 个 ===" % (len(TESTS), len(failed)))
+    if failed:
+        log("FAILED: " + ", ".join(failed))
+    else:
+        log("core tests passed")
+    _dump()
+    return 1 if failed else 0
+
+
+def _dump():
+    with open(OUT, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

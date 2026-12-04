@@ -2,6 +2,20 @@
 
 ## 3.8.0（2026-12-04）「前端重写：Vue 3 + 后端桥接」
 
+### 修复（同版本第四批）：CI 发版流水线三个断点
+
+v3.8.0 首次跑 GitHub Actions 时，三个 job 里有三个失败，日志已逐条定位并修复：
+
+- **`build` job 卡在核心测试门禁（真因：测试源码从未进过仓库）**：`.gitignore` 里有一行 `_test/`，把整个测试目录排除在仓库之外。v3.8.0 新增的 4 个测试源文件（`NavIndex370Test` / `UpdateChecker370Test` / `ApiServer380Test` / `AiService380Test`）本地写完就忘了入库，CI 上 javac 直接报 `file not found: _test/NavIndex370Test.java` 并以 exit code 2 中止。**更隐蔽的是**：`icons/` `lib/` `res/` `dist/` 里部分文件是历史 `git add -f` 强行入库的，所以「本地能跑」不等于「仓库里有」，光靠本地验证发现不了这类问题。现把 `_test/` 改成**白名单**（默认忽略、只放行 `*.java`），4 个测试源文件已入库。
+- **`electron-installer` job 卡在 `npm ci`（真因：lock 文件与 package.json 不同步）**：`electron` 与 `electron-builder` 挪进 `devDependencies` 后，`web/package-lock.json` 仍是旧版（134 条依赖，electron / electron-builder / app-builder-lib / 7zip-bin 全部缺失），npm 直接报 `EUSAGE: Missing: electron@33.4.11 from lock file` 并退出。现已重新生成 lock（533 条），并显式 `npm ci --include=dev`——否则只装生产依赖，`electron-builder` 命令根本不存在。同时复用 npm 已下好的 Electron 运行时（`CC_ELECTRON_DIST`），省一次约 100MB 下载。
+- **`installer` job 在非 tag 触发时挂在 `Package msi`（真因：MSI 版本号非法）**：MSI 的 ProductVersion 只接受「数字.数字.数字」，原代码在非 tag 场景填 `"manual"`，jpackage 直接跳过打包（`Version [manual] contains invalid component [manual]`），随后 `Get-ChildItem installer` 因目录不存在而报错。现改为从源码 `Config.VERSION` 取合法版本号兜底。
+
+**新增防复发门禁**：
+
+- `tools/ci_paths_check.py`：发版前核对 workflow 引用的每个路径是否真的已入库（当前 38 个路径全绿），缺失直接 exit 1。已接入 CI 作为 build job 的第一道关。
+- `tools/check_workflow.py`：自写 YAML 子集解析器，检查 workflow 的重复键与 Tab 缩进。**同一个 `with:` 块里写两个 `path:` 时 YAML 后者覆盖前者，GitHub 直接返回 422，整个 workflow 起不来**，而且本地肉眼看不出来。刻意不依赖 PyYAML——它默认允许重复键并静默覆盖，反而查不出这类问题。已接入 CI。
+- `tools/run_ci_tests.py`：本地按 CI 的完全相同顺序与参数跑 10 个核心测试，避免「本地过了 CI 挂了」。
+
 ### 新增
 
 - **Vue 3 前端工程**（`web/`）：启动前端界面重写。后端 Java 逻辑**一行未改**，全部业务能力经新增的本地 HTTP 桥接层暴露给前端；界面代码由 13,493 行 Swing 重写为约 1,200 行 Vue 3 + Element Plus，菜单/对话框/表单观感由成熟组件库保证。
@@ -57,6 +71,14 @@
 - Vue `vue-tsc --noEmit` 0 错误；`vite build` 成功，5 个 worker 独立产出。
 - 内置精简 JRE（jlink，含 `jdk.httpserver`）实测可拉起后端并正常响应 `/api/ping`。
 - 回归：`HistoryStoreTest` 20/20、`FormatDetectTest` 17/17、`I18nTest` 24/24、`HexTextTest` 21/21、`NavIndex370Test` 16/16、`UpdateChecker370Test` 27/27、`ApiServer380Test` 13/13、`AiService380Test` 25/25，合计 **163 项通过**。
+
+### 验证（同版本第四批）
+
+- 按 CI 完全相同的方式本地复跑：`javac` 编译 10 个测试源文件 **0 错误**（CI 之前就卡在这一步），10 个测试**全部通过**，合计 **193 项断言 0 失败**。
+- `tools/ci_paths_check.py`：38 个 CI 引用路径全部确认已入库。
+- `tools/check_workflow.py`：自测用例 **7/7 通过**（3 个真问题必须报出来：`with` 块两个 `path`、同 step 两个 `run`、`on` 块两个 `push`；4 个正常写法不得误报）。
+- Vue `vue-tsc --noEmit` 0 错误；`vite build` 成功（2929 模块，25.5s）。
+- `npm ci` 干跑通过，lock 与 package.json 完全同步。
 
 ### 说明
 

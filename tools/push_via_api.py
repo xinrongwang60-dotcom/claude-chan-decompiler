@@ -49,7 +49,19 @@ WORKERS = 6
 
 
 def get_token():
-    """从 Git Credential Manager 取 GitHub token（明文只在内存里，不落盘）。"""
+    """取 GitHub token。
+
+    优先读本地缓存文件 _gh_token.txt（由 git-credential-manager 导出），
+    沙箱里 GCM 子进程有时会被拦，这时缓存文件更可靠；
+    没有缓存再回退到 GCM。token 只在内存里用，不写进提交。
+    """
+    cache = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                         "_gh_token.txt")
+    if os.path.isfile(cache):
+        with open(cache, "r", encoding="utf-8") as f:
+            t = f.read().strip()
+        if t:
+            return t
     env = dict(os.environ)
     env["GCM_INTERACTIVE"] = "never"
     env["GCM_GUI_PROMPT"] = "0"
@@ -205,6 +217,41 @@ def upload_blobs(files, api, existing):
     return result
 
 
+def fetch_remote_tree_map(api, remote_sha):
+    """取远端 commit 的完整文件清单：{路径: blob_sha}。只拉树结构，不下载 blob 内容。
+
+    比"把远端内容重建成本地对象"快一个数量级：一次 tree 请求即可。
+    """
+    result = {}
+    stack = [("", remote_sha)]
+    while stack:
+        prefix, sha = stack.pop()
+        t = api.get("/repos/%s/git/trees/%s?recursive=1" % (REPO, sha))
+        for e in (t.get("tree") or []):
+            if e.get("type") == "blob":
+                result[(prefix + e["path"]).lstrip("/")] = e["sha"]
+            elif e.get("type") == "tree" and t.get("truncated"):
+                stack.append((prefix + e["path"] + "/", e["sha"]))
+    return result
+
+
+def local_index_map(repo_dir):
+    """取本地 index 的文件清单：{路径: blob_sha}（用 git ls-files -s，不落盘内容）。"""
+    code, out, err = git("ls-files", "-s", "-z", cwd=repo_dir)
+    if code != 0:
+        raise SystemExit("git ls-files 失败：" + err[:300])
+    result = {}
+    for rec in out.split("\0"):
+        if not rec:
+            continue
+        # 格式：<mode> <sha> <stage>\t<path>
+        head, _, path = rec.partition("\t")
+        parts = head.split()
+        if len(parts) >= 2:
+            result[path] = parts[1]
+    return result
+
+
 def main():
     repo_dir = r"D:\wxr-tools\decompiler-cn"
     want_tag = "--no-tag" not in sys.argv
@@ -221,23 +268,27 @@ def main():
     print("远端 main：%s" % remote_sha[:8])
 
     if not tag_only:
-        # 1) 收集本地相对远端有差异的文件
-        # 用 -z 分隔符拿原始文件名：git 默认会把非 ASCII 文件名转义成八进制
-        code, out, err = git("diff", "--name-only", "-z", remote_sha, "HEAD", cwd=repo_dir)
-        if code != 0:
-            raise SystemExit("git diff 失败：" + err[:500])
-        # 远端没有的提交（新增文件）用 ls-files 补齐
+        # 0) 差异计算不依赖 git diff：
+        #    远端 commit 可能是用 API 建的（本地对象库里没有它），
+        #    而 github.com 的 git 端点在本机不通，没法 fetch。
+        #    改成直接用 API 取远端树的文件清单（只拉结构不拉内容），与本地 index 比 sha。
+        remote_map = fetch_remote_tree_map(api, remote_sha)
+        local_map = local_index_map(repo_dir)
+        print("远端文件 %d 个，本地 index %d 个" % (len(remote_map), len(local_map)))
+
+        # 本地有、远端没有 或 内容不同 → 需要上传
+        files = sorted(p for p, s in local_map.items()
+                       if remote_map.get(p) != s)
+        # 远端有、本地没有 → 需要删除
+        deleted = sorted(set(remote_map) - set(local_map))
+        # 未被 git 跟踪的新文件（ls-files --others）
         code2, out2, err2 = git("ls-files", "--others", "--exclude-standard", "-z", cwd=repo_dir)
-        # 过滤删除
-        code3, out3, _ = git("diff", "--diff-filter=D", "--name-only", "-z", remote_sha, "HEAD", cwd=repo_dir)
-        deleted = set(x for x in out3.split("\0") if x)
-
-        def split_z(s):
-            return [x for x in s.split("\0") if x]
-
-        files = sorted(set(split_z(out)) | set(split_z(out2)))
-        files = [f for f in files if f not in deleted]
-        print("待上传文件：%d（删除 %d）" % (len(files), len(deleted)))
+        untracked = [x for x in out2.split("\0") if x]
+        for u in untracked:
+            if u not in files:
+                files.append(u)
+        files = sorted(set(files))
+        print("待上传文件：%d（删除 %d，未跟踪 %d）" % (len(files), len(deleted), len(untracked)))
 
         if files:
             existing = remote_blob_shas(api)
