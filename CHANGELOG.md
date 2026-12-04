@@ -544,3 +544,25 @@ CI / 跨平台后端逻辑，**界面零改动，标题栏也只有 v3.8.0**，�
 - 实测窗口标题：`Claude 大小姐反编译工坊 v3.8.0  [build 20261204.2]`。
 
 以后每次重打包桌面 exe 更新 BUILD_TAG，用户一眼即可确认是不是最新版。
+
+
+### 同版本第七批：保留登录动画 + 恢复桌面唯一图标（wxr 2026-12-04 19:37）
+
+用户反馈「桌面没有新版啊，不是说了新版图标和登录动画保留」。核对发现两个疏漏：
+1. 之前建的一堆调试图标（Vue新版 / 旧版Swing / 备份）把桌面搞乱，真正原名的
+   `ClaudeChan.lnk` 一度缺失；且手工拼的 396 字节 lnk 缺 LinkInfo，Windows 无法解析目标。
+2. 登录动画（Swing 版 Splash.java：Claude 形象 + 星屑 + 进度条，2.6 秒淡出）
+   在 Vue/Electron 重写时丢了——用户明确要求保留。
+
+改动：
+- 新增 `web/electron/splash.html`：把 Swing Splash 动画 1:1 移植到 Electron
+  （coral-light 配色 + 头像 + 星屑 + 阶段文字 + ease 进度条）。
+- `web/electron/main.cjs`：启动时先播动画，`cc-splash-done` 后淡出再开主窗口；
+  修复「先 destroy 唯一窗口触发 window-all-closed → app.quit 导致主窗口被关」的顺序 bug。
+- `web/electron/claude_chan_256.png`：动画头像随 asar 打包。
+- `tools/restore_desktop_icon.py`：纯 Python 构造带 LinkInfo 的合法 lnk，
+  恢复桌面唯一 `ClaudeChan.lnk` → Vue exe，图标仍用 icons/claude_chan_v2.ico（未变）。
+- 清理调试期间多建的图标，桌面只剩一个 `ClaudeChan.lnk`。
+
+验证：实测双击后 t=1s 显示「启动动画」窗口，t=4.5s 切到 Vue 主界面（截图确认），
+桌面图标名与图标文件均保持原样。

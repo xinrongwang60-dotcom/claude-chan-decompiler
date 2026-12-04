@@ -31,6 +31,12 @@ app.commandLine.appendSwitch('disable-gpu-compositing')
 app.commandLine.appendSwitch('in-process-gpu')
 
 let mainWindow = null
+/**
+ * wxr 2026-12-04：登录动画窗口（与 Swing 版 Splash.java 视觉一致）。
+ * 双击图标后先看到 2.6 秒的 Claude 形象 + 星屑 + 进度条动画，再进主界面。
+ * 这是产品约定，Vue 重写版必须保留。
+ */
+let splashWindow = null
 let backendProc = null
 /** v3.8.0 wxr：后端信息（主进程持有，preload 同步取） */
 let backendInfo = null
@@ -91,6 +97,72 @@ function startBackend(javaPath, jarPath, appDir, timeoutMs = 30000) {
   })
 }
 
+/**
+ * wxr 2026-12-04：创建登录动画窗口（无边框、居中、置顶、480x300）。
+ * 动画页自己计时 2.6 秒后发 cc-splash-done，主进程收到后淡出并开主窗口。
+ */
+function createSplashWindow() {
+  splashWindow = new BrowserWindow({
+    width: 480,
+    height: 300,
+    frame: false,
+    transparent: false,
+    resizable: false,
+    movable: false,
+    center: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: true,
+    backgroundColor: '#FFFFFF',
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false,
+    },
+  })
+  splashWindow.loadFile(path.join(__dirname, 'splash.html'))
+  splashWindow.on('closed', () => { splashWindow = null })
+}
+
+/** 动画结束后淡出登录窗口，再显示主窗口。 */
+function finishSplash() {
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    try {
+      let opacity = 1
+      const t = setInterval(() => {
+        opacity -= 0.12
+        if (splashWindow && !splashWindow.isDestroyed()) {
+          try { splashWindow.setOpacity(Math.max(0, opacity)) } catch (e) { /* 忽略 */ }
+        }
+        if (opacity <= 0) {
+          clearInterval(t)
+          // wxr 2026-12-04 fix：必须先建主窗口再销毁 splash。
+          // 反过来的话 destroy 掉唯一的窗口会触发 window-all-closed -> app.quit()，
+          // 主窗口刚建就被关掉，用户看到的是「动画放完就没了」。
+          createWindow()
+          if (splashWindow && !splashWindow.isDestroyed()) splashWindow.destroy()
+          splashWindow = null
+          if (backendInfo) {
+            for (const w of BrowserWindow.getAllWindows()) {
+              if (!w.isDestroyed()) w.webContents.send('cc-backend-ready', backendInfo)
+            }
+          }
+        }
+      }, 30)
+    } catch (e) {
+      createWindow()
+      if (splashWindow && !splashWindow.isDestroyed()) splashWindow.destroy()
+      splashWindow = null
+    }
+  } else {
+    createWindow()
+  }
+}
+
+/** wxr 2026-12-04：动画期间的关闭事件不算「所有窗口都关了」，不能退出。 */
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin' && !splashWindow) app.quit()
+})
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1360,
@@ -149,13 +221,13 @@ async function bootBackend() {
 }
 
 app.whenReady().then(() => {
-  // wxr 2026-12-04 fix：先建窗口，再异步起后端。
-  // 原写法 await bootBackend() 卡住时（内置 JRE/jar 启动慢或失败），窗口永远不创建，
-  // 用户看到的就是「双击没反应」。窗口先出来，后端好了再广播 cc-backend-ready。
-  createWindow()
+  // wxr 2026-12-04：先播登录动画（产品约定，与 Swing 版一致），后端同时异步启动。
+  // 动画结束（cc-splash-done）后淡出并建主窗口；后端此时大概率已就绪。
+  createSplashWindow()
+  ipcMain.once('cc-splash-done', () => finishSplash())
   bootBackend().then((ok) => {
     if (!ok) return
-    // 后端就绪后推送给渲染进程；preload 的同步值此时仍是 null，
+    // 后端就绪后广播给渲染进程；preload 的同步值此时仍是 null，
     // 前端 bootstrap() 会 fallback 到 /api/bootstrap，拿到 token 即可用。
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) w.webContents.send('cc-backend-ready', backendInfo)
@@ -163,12 +235,8 @@ app.whenReady().then(() => {
   })
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0 && !splashWindow) createWindow()
   })
-})
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
 })
 
 app.on('before-quit', () => {

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Claude 大小姐反编译工坊 · 启动动画</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 480px; height: 300px; overflow: hidden; background: #FFFFFF; }
+  canvas { display: block; width: 480px; height: 300px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="480" height="300"></canvas>
+<script>
+/* wxr 2026-12-04：把 Swing 版 Splash.java 的登录动画原样移植到 Vue/Electron 版。
+ * 视觉一致：Claude 形象 + 星屑 + 标题淡入 + 阶段文字 + 进度条，2.6 秒后淡出。 */
+const { ipcRenderer } = require('electron')
+const cv = document.getElementById('c')
+const ctx = cv.getContext('2d')
+const W = 480, H = 300, DURATION = 2600
+const start = performance.now()
+const img = new Image()
+img.src = 'claude_chan_256.png'
+
+const SURFACE = [255, 255, 255], SOFT = [251, 234, 227], ACCENT = [217, 108, 75]
+const TEXT = [36, 38, 43], MUTED = [122, 127, 136], BORDER = [226, 221, 214]
+function mix(a, b, k) { return [0,1,2].map(i => Math.round(a[i] + (b[i] - a[i]) * k)) }
+function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')' }
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
+}
+function star(cx, cy, r, color) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  const xs = [cx, cx + r/3, cx + r, cx + r/3, cx, cx - r/3, cx - r, cx - r/3]
+  const ys = [cy - r, cy - r/3, cy, cy + r/3, cy + r, cy + r/3, cy, cy - r/3]
+  ctx.moveTo(xs[0], ys[0])
+  for (let i = 1; i < xs.length; i++) ctx.lineTo(xs[i], ys[i])
+  ctx.closePath(); ctx.fill()
+}
+function ease(p) { return 1 - (1 - p) * (1 - p) }
+
+let done = false
+function draw() {
+  const t = performance.now() - start
+  const p = Math.min(1, t / DURATION)
+  ctx.clearRect(0, 0, W, H)
+
+  // 背景渐变 + 光晕（coral-light 主题，与 Swing 版一致）
+  const g = ctx.createLinearGradient(0, 0, 0, H)
+  g.addColorStop(0, rgba(mix(SURFACE, SOFT, 0.15), 1))
+  g.addColorStop(1, rgba(mix(SURFACE, SOFT, 0.60), 1))
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+  ctx.fillStyle = rgba(ACCENT, 28/255)
+  ctx.beginPath(); ctx.ellipse(70, 50, 130, 130, 0, 0, Math.PI*2); ctx.fill()
+  ctx.beginPath(); ctx.ellipse(W - 75, H - 60, 120, 120, 0, 0, Math.PI*2); ctx.fill()
+
+  // 星屑（18 颗，随时间上浮闪烁）
+  for (let i = 0; i < 18; i++) {
+    const phase = (t / 900) + i * 0.7
+    const x = ((i * 97 + 40) % (W - 40)) + 20
+    const y = H - ((t / 12 + i * 37) % (H + 80))
+    const a = (90 + 90 * Math.abs(Math.sin(phase))) / 255
+    star(x, y, i % 3 === 0 ? 5 : 3, rgba(ACCENT, a))
+  }
+
+  // 头像（圆角裁剪 + 描边）
+  const ix = 30, iy = 66, is = 150, r = 32
+  ctx.save()
+  roundRect(ix, iy, is, is, r); ctx.clip()
+  if (img.complete && img.naturalWidth) ctx.drawImage(img, ix, iy, is, is)
+  else { ctx.fillStyle = rgba(SOFT, 1); ctx.fillRect(ix, iy, is, is) }
+  ctx.restore()
+  ctx.strokeStyle = rgba(ACCENT, 120/255); ctx.lineWidth = 2
+  roundRect(ix, iy, is, is, r); ctx.stroke()
+
+  // 标题淡入 + 轻微上浮
+  const appear = Math.min(1, t / 500), rise = (1 - appear) * 10
+  ctx.globalAlpha = appear
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = rgba(TEXT, 1)
+  ctx.font = 'bold 26px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif'
+  ctx.fillText('Claude 大小姐', 200, 128 + rise)
+  ctx.fillStyle = rgba(ACCENT, 1)
+  ctx.font = 'bold 20px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif'
+  ctx.fillText('反编译工坊', 202, 158 + rise)
+  ctx.fillStyle = rgba(MUTED, 1)
+  ctx.font = '12px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif'
+  ctx.fillText('现代 Java / APK 反编译 · 精致版 v3.8.0', 202, 184 + rise)
+  ctx.globalAlpha = 1
+
+  // 阶段文字
+  const stage = p < 0.4 ? '正在唤醒大小姐…' : p < 0.8 ? '加载反编译引擎…' : '准备就绪'
+  ctx.fillStyle = rgba(MUTED, 1)
+  ctx.fillText(stage, 202, 212)
+
+  // 进度条（ease 缓动 + shimmer）
+  const bx = 30, by = H - 42, bw = W - 60, bh = 8
+  ctx.fillStyle = rgba(BORDER, 160/255)
+  roundRect(bx, by, bw, bh, bh); ctx.fill()
+  const fill = Math.round(bw * ease(p))
+  if (fill > 0) {
+    ctx.fillStyle = rgba(ACCENT, 1)
+    roundRect(bx, by, fill, bh, bh); ctx.fill()
+    const shimmer = Math.round(fill * (0.6 + 0.4 * Math.sin(t / 160)))
+    ctx.fillStyle = rgba([255,255,255], 90/255)
+    roundRect(bx + Math.max(0, shimmer - 24), by + 1, 24, bh - 2, bh); ctx.fill()
+  }
+
+  if (t >= DURATION && !done) {
+    done = true
+    if (ipcRenderer) ipcRenderer.send('cc-splash-done')
+  }
+  if (t < DURATION + 300) requestAnimationFrame(draw)
+}
+draw()
+</script>
+</body>
+</html>
