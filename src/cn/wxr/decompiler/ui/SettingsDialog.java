@@ -1,3 +1,10 @@
+/**
+ * SettingsDialog —— 设置中心（外观/字号/历史/编辑器/AI）
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.6.0）
+ */
 package cn.wxr.decompiler.ui;
 
 import cn.wxr.decompiler.core.Config;
@@ -90,6 +97,9 @@ public class SettingsDialog extends JDialog {
     private final JComboBox<String> langBox = new JComboBox<String>();
     /** v3.4.1 代码字号（11~30，保存后立即应用到所有已开页签） */
     private final JComboBox<Integer> fontBox = new JComboBox<Integer>();
+    // v3.6.0 wxr：全局界面字号与缩放
+    private final JComboBox<Integer> uiFontBox = new JComboBox<Integer>();
+    private final JComboBox<Integer> uiScaleBox = new JComboBox<Integer>();
     // 历史备份
     private final JCheckBox histEnabled = new JCheckBox(I18n.t("SettingsDialog.s14"));
     private final JTextField histKeep = new JTextField(6);
@@ -317,6 +327,24 @@ public class SettingsDialog extends JDialog {
         langBox.addItem("Русский (ru)");
         langBox.addItem("Tiếng Việt (vi)");
         p.add(langBox, gc);
+        // v3.6.0 wxr：字号与缩放——参考 web 组件库「用户能一眼看清」原则，三项集中外观页
+        int[] fontSizes = {12, 13, 14, 15, 16, 17, 18, 20, 22};
+        for (int v : fontSizes) fontBox.addItem(v);
+        for (int v : fontSizes) uiFontBox.addItem(v);
+        int[] scales = {80, 90, 100, 110, 120, 130, 140, 150};
+        for (int v : scales) uiScaleBox.addItem(v);
+        String[] sizeLabels = {
+                I18n.t("SettingsDialog.s36"),  // 代码字号
+                I18n.t("SettingsDialog.s37"),  // 界面字号
+                I18n.t("SettingsDialog.s38")   // 界面缩放
+        };
+        JComboBox<Integer>[] boxes = new JComboBox[]{fontBox, uiFontBox, uiScaleBox};
+        for (int i = 0; i < boxes.length; i++) {
+            gc.gridx = 0; gc.gridy = i + 2; gc.fill = GridBagConstraints.NONE; gc.weightx = 0;
+            p.add(new JLabel(sizeLabels[i]), gc);
+            gc.gridx = 1; gc.fill = GridBagConstraints.HORIZONTAL; gc.weightx = 1;
+            p.add(boxes[i], gc);
+        }
         return p;
     }
 
@@ -450,6 +478,10 @@ public class SettingsDialog extends JDialog {
         }
         langBox.setSelectedIndex("en".equals(c.uiLanguage) ? 1
                 : "ja".equals(c.uiLanguage) ? 2 : "ko".equals(c.uiLanguage) ? 3 : 0);
+        // v3.6.0 wxr：字号/缩放回填
+        fontBox.setSelectedItem(Integer.valueOf(c.editorFontSize));
+        uiFontBox.setSelectedItem(Integer.valueOf(c.uiFontSize));
+        uiScaleBox.setSelectedItem(Integer.valueOf(c.uiScale));
         // 历史备份
         histEnabled.setSelected(c.historyEnabled);
         histKeep.setText(String.valueOf(c.historyKeep));
@@ -478,6 +510,13 @@ public class SettingsDialog extends JDialog {
             // 改用 langCodeAt 全表映射
             String langCode = langCodeAt(langBox.getSelectedIndex());
             langChanged = !langCode.equals(I18n.lang());
+            // v3.6.0 wxr：字号/缩放
+            Integer fs = (Integer) fontBox.getSelectedItem();
+            c.editorFontSize = fs == null ? 15 : fs;
+            Integer ufs = (Integer) uiFontBox.getSelectedItem();
+            c.uiFontSize = ufs == null ? 13 : ufs;
+            Integer us = (Integer) uiScaleBox.getSelectedItem();
+            c.uiScale = us == null ? 100 : us;
             // 历史备份
             c.historyEnabled = histEnabled.isSelected();
             c.historyKeep = Math.max(1, Integer.parseInt(histKeep.getText().trim()));
@@ -508,6 +547,11 @@ public class SettingsDialog extends JDialog {
         }
         // 字号立即生效（不重建窗口；若同时切了语言，重建后新窗口也会按配置应用）
         main.applyEditorFontSize(c.editorFontSize);
+        // v3.6.0 wxr：全局字号即时应用（不重建窗口）
+        ModernUI.applyFontSize(main);
+        for (java.awt.Window w : java.awt.Window.getWindows()) {
+            if (w != main && w.isShowing()) ModernUI.applyFontSize(w);
+        }
         // 语言优先重建（重建后主题跟随配置），其次主题重建
         if (langChanged) {
             main.restartWithLanguage(langCodeAt(langBox.getSelectedIndex()));

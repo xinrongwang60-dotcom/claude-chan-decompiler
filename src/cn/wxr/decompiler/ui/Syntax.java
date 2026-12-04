@@ -1,3 +1,10 @@
+/**
+ * Syntax —— 多语言语法模式识别与配色映射
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.6.0）
+ */
 package cn.wxr.decompiler.ui;
 
 import javax.swing.text.MutableAttributeSet;

@@ -2,7 +2,7 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-![Version](https://img.shields.io/badge/version-3.5.1-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.6.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Swing 界面，开箱即用。
 

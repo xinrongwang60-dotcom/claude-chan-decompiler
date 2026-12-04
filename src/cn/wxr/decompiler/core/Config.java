@@ -1,3 +1,10 @@
+/**
+ * Config —— 全局配置与版本常量
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.6.0）
+ */
 package cn.wxr.decompiler.core;
 
 import java.io.File;
@@ -17,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "3.5.1";
+    public static final String VERSION = "3.6.0";
 
     /**
      * v3.4.1 支持的界面语言全集（与 MainFrame 语言菜单 / SettingsDialog 语言下拉一致）。
@@ -78,6 +85,9 @@ public final class Config {
     public volatile int aiInputHeight = 130;
     /** v3.4.1 代码区字号（设置中心可调，范围 11~30） */
     public volatile int editorFontSize = 15;
+    // v3.6.0 wxr 2026-12-04：全局界面字号（10~22）与缩放百分比（80~150），覆盖菜单/树/标签/表格/对话框
+    public volatile int uiFontSize = 13;
+    public volatile int uiScale = 100;
 
     // ---------- v3.5.0 引擎参数（wxr 2026-12-04）----------
     /** 引擎参数预设：default/fast/fidelity/obfuscated/custom */
@@ -182,6 +192,10 @@ public final class Config {
         aiInputHeight = intProp(p, "aiInputHeight", 130);
         if (aiInputHeight < 64) aiInputHeight = 64;
         editorFontSize = intProp(p, "editorFontSize", 15);
+        uiFontSize = intProp(p, "uiFontSize", 13);
+        if (uiFontSize < 10 || uiFontSize > 22) uiFontSize = 13;
+        uiScale = intProp(p, "uiScale", 100);
+        if (uiScale < 80 || uiScale > 150) uiScale = 100;
         if (editorFontSize < 11 || editorFontSize > 30) editorFontSize = 15;
         // v3.5.0 引擎参数
         ffPreset = p.getProperty("ffPreset", "default").trim().toLowerCase();
@@ -281,6 +295,8 @@ public final class Config {
         p.setProperty("aiDockWidth", String.valueOf(aiDockWidth));
         p.setProperty("aiInputHeight", String.valueOf(aiInputHeight));
         p.setProperty("editorFontSize", String.valueOf(editorFontSize));
+        p.setProperty("uiFontSize", String.valueOf(uiFontSize));
+        p.setProperty("uiScale", String.valueOf(uiScale));
         p.setProperty("ffPreset", ffPreset == null ? "default" : ffPreset);
         p.setProperty("ffDgs", String.valueOf(ffDgs));
         p.setProperty("ffDin", String.valueOf(ffDin));

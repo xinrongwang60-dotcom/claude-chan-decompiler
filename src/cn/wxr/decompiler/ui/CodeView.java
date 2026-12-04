@@ -1,3 +1,10 @@
+/**
+ * CodeView —— 代码显示区（RSyntaxTextArea 高亮/折叠/查找）
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.6.0）
+ */
 package cn.wxr.decompiler.ui;
 
 import cn.wxr.decompiler.core.Config;

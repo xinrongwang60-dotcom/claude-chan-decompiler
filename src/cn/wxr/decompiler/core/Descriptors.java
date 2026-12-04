@@ -1,3 +1,10 @@
+/**
+ * Descriptors —— 反编译工坊功能组件
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.6.0）
+ */
 package cn.wxr.decompiler.core;
 
 /** JVM 描述符转可读签名：方法 (Ljava/lang/String;I)V → (String, int) */

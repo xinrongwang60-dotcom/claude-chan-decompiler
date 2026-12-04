@@ -1,3 +1,10 @@
+/**
+ * I18n —— 12 语言国际化加载与回退
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.6.0）
+ */
 package cn.wxr.decompiler.core;
 
 import java.io.File;

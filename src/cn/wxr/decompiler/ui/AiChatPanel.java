@@ -1,3 +1,10 @@
+/**
+ * AiChatPanel —— AI 助手停靠面板
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.6.0）
+ */
 package cn.wxr.decompiler.ui;
 
 import cn.wxr.decompiler.core.AiBridge;

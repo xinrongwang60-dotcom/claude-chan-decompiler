@@ -1,3 +1,10 @@
+/**
+ * FindReplaceDialog —— Notepad++ 风格查找替换对话框
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.6.0）
+ */
 package cn.wxr.decompiler.ui;
 
 import cn.wxr.decompiler.core.Config;
@@ -112,7 +119,7 @@ public class FindReplaceDialog extends JDialog {
         }, KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         ModernUI.applyTo(getContentPane());
         ModernUI.applyDialog(this);
-        setSize(760, 540);
+        setSize(700, 470); // v3.6.0 wxr：窗口尺寸合理化（1366x850 屏占比<40%，不遮挡代码区）
         setLocationRelativeTo(main);
     }
 
