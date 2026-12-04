@@ -20,6 +20,16 @@ const path = require('path')
 const { spawn } = require('child_process')
 const { existsSync } = require('fs')
 
+/**
+ * wxr 2026-12-04：部分 Windows 机器（本机实测）Electron 33 GPU 子进程崩溃，
+ * 报 "GPU process isn't usable. Goodbye." 直接退出、窗口都建不出来。
+ * 在 app ready 之前无条件禁用 GPU 合成，用软件渲染，功能与外观不受影响。
+ * 影响：Vue 版在本机可正常启动；这是本机显卡驱动兼容问题的兜底。
+ */
+app.commandLine.appendSwitch('disable-gpu')
+app.commandLine.appendSwitch('disable-gpu-compositing')
+app.commandLine.appendSwitch('in-process-gpu')
+
 let mainWindow = null
 let backendProc = null
 /** v3.8.0 wxr：后端信息（主进程持有，preload 同步取） */
