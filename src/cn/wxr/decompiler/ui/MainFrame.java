@@ -114,8 +114,12 @@ import java.util.regex.Pattern;
 
 public class MainFrame extends JFrame {
 
+    // v3.5.1 wxr 2026-12-04：扩充编码列表（补繁中/日/韩/西欧），普通文本文件(html/xml/txt等)
+    // 与反编译 java 一样支持状态栏下拉一键换编码重载，保存也跟随所选编码
     private static final String[] ENCODINGS = {
-            I18n.t("MainFrame.s1"), "UTF-8", "GBK", "GB18030", "UTF-16", "UTF-16BE", "UTF-16LE", "ISO-8859-1"};
+            I18n.t("MainFrame.s1"), "UTF-8", "GBK", "GB18030", "Big5",
+            "Shift_JIS", "EUC-KR", "UTF-16", "UTF-16BE", "UTF-16LE",
+            "ISO-8859-1", "windows-1252"};
 
     private static final Set<String> BINARY_EXTS = new HashSet<String>(Arrays.asList(
             "png", "jpg", "jpeg", "gif", "bmp", "ico", "webp", "tif", "tiff", "woff", "woff2",
@@ -1537,7 +1541,7 @@ public class MainFrame extends JFrame {
         right.setOpaque(false);
         posLabel.setPreferredSize(new Dimension(110, 18));
         right.add(posLabel);
-        encCombo.setPreferredSize(new Dimension(110, 22));
+        encCombo.setPreferredSize(new Dimension(132, 22)); // v3.5.1 wxr: 编码列表扩容后加宽下拉
         encCombo.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 applyEncoding();

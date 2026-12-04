@@ -398,6 +398,8 @@ final class CodeView extends JPanel {
 
         SyntaxScheme s = pane.getSyntaxScheme();
         Color comment = muted, kw, type, str, num, fn, ann;
+        // v3.5.1 wxr 2026-12-04：错误 token 红色（ERROR_* 分词），html/xml 标签缺色修复配套
+        Color err = dark ? new Color(0xE0, 0x6C, 0x75) : new Color(0xC4, 0x1D, 0x15);
         if (dark) {
             kw = mix(p.editorBg, new Color(0x85B7EB), 235); // 蓝
             type = mix(p.editorBg, new Color(0xAFA9EC), 235); // 紫
@@ -445,6 +447,43 @@ final class CodeView extends JPanel {
                 case Token.ANNOTATION:
                     st.foreground = ann;
                     break;
+                // v3.5.1 wxr 2026-12-04：补齐 HTML/XML/MD 的 MARKUP_* 与其他基础 token 分色。
+                // 此前 MARKUP 系列全部落 default 正文色，导致 html/xml 页签整页黑、标签无高亮。
+                case Token.MARKUP_TAG_DELIMITER: // < > </> 定界
+                    st.foreground = kw;
+                    break;
+                case Token.MARKUP_TAG_NAME: // div/span 等标签名
+                    st.foreground = type;
+                    break;
+                case Token.MARKUP_TAG_ATTRIBUTE: // class/id 等属性名
+                    st.foreground = fn;
+                    break;
+                case Token.MARKUP_TAG_ATTRIBUTE_VALUE: // "xxx" 属性值
+                case Token.MARKUP_CDATA:
+                case Token.REGEX:
+                    st.foreground = str;
+                    break;
+                case Token.MARKUP_COMMENT:
+                    st.foreground = comment;
+                    break;
+                case Token.MARKUP_DTD: // <!DOCTYPE ...>
+                case Token.MARKUP_PROCESSING_INSTRUCTION: // <?xml ... ?>
+                case Token.MARKUP_CDATA_DELIMITER:
+                case Token.PREPROCESSOR: // C 系 #include/#define
+                    st.foreground = ann;
+                    break;
+                case Token.MARKUP_ENTITY_REFERENCE: // &nbsp; 等实体
+                    st.foreground = num;
+                    break;
+                case Token.SEPARATOR: // 括号等分隔符
+                    st.foreground = kw;
+                    break;
+                case Token.ERROR_IDENTIFIER:
+                case Token.ERROR_NUMBER_FORMAT:
+                case Token.ERROR_STRING_DOUBLE:
+                case Token.ERROR_CHAR:
+                    st.foreground = err;
+                    break;
                 default:
                     if (isCommentToken(i)) st.foreground = comment;
                     break;
@@ -461,11 +500,11 @@ final class CodeView extends JPanel {
         }
     }
 
-    /** 判定是否注释类 Token（分词配色用） */
+    /** 判定是否注释类 Token（分词配色用）；v3.5.1 补 MARKUP_COMMENT 并去掉重复 COMMENT_EOL */
     private static boolean isCommentToken(int i) {
         return i == Token.COMMENT_EOL || i == Token.COMMENT_MULTILINE
                 || i == Token.COMMENT_DOCUMENTATION || i == Token.COMMENT_KEYWORD
-                || i == Token.COMMENT_MARKUP || i == Token.COMMENT_EOL;
+                || i == Token.COMMENT_MARKUP || i == Token.MARKUP_COMMENT;
     }
 
     /** 混色工具：base 向 tint 按 alpha(0~255) 过渡，用于从主色派生高亮底色 */
