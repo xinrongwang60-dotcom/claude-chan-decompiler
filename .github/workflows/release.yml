@@ -324,11 +324,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ClaudeChan-electron
-          path: web/release/*.exe
-          path: web/release/*.msi
+          # wxr 2026-12-04: 一个 with 里不能写两个 path（YAML 重复键会让整个 workflow 解析失败 422）
+          path: |
+            web/release/*.exe
+            web/release/*.msi
 
       - name: Attach electron installer to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: web/release/*.exe
+          files: |
+            web/release/*.exe
+            web/release/*.msi
