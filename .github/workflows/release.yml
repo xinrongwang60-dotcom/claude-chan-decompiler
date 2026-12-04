@@ -71,7 +71,8 @@ jobs:
             _test/NavIndex370Test.java \
             _test/UpdateChecker370Test.java \
             _test/ApiServer380Test.java \
-            _test/AiService380Test.java
+            _test/AiService380Test.java \
+            _test/ConfigPath380Test.java
           java -Dfile.encoding=UTF-8 -cp build:build/_test HistoryStoreTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.FormatDetectTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.I18nTest
@@ -84,6 +85,8 @@ jobs:
           java -Dfile.encoding=UTF-8 -cp build:build/_test ApiServer380Test lib/cfr-bcv.jar
           # v3.8.0 wxr：AI 编排与 AI 配置接口测试
           java -Dfile.encoding=UTF-8 -cp build:build/_test AiService380Test
+          # wxr 2026-12-04：跨平台路径 + 引擎回退回归（CI 上 Linux 无 IntelliJ，专治这个 500）
+          java -Dfile.encoding=UTF-8 -cp build:build/_test ConfigPath380Test
           echo "core tests passed"
 
       # v3.8.0 wxr：Vue 前端类型检查 + 构建门禁

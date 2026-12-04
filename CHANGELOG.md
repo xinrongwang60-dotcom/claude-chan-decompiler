@@ -74,7 +74,7 @@ v3.8.0 首次跑 GitHub Actions 时，三个 job 里有三个失败，日志已�
 
 ### 验证（同版本第四批）
 
-- 按 CI 完全相同的方式本地复跑：`javac` 编译 10 个测试源文件 **0 错误**（CI 之前就卡在这一步），10 个测试**全部通过**，合计 **193 项断言 0 失败**。
+- 按 CI 完全相同的方式本地复跑：`javac` 编译 11 个测试源文件 **0 错误**（CI 之前就卡在这一步），11 个测试**全部通过**，合计 **204 项断言 0 失败**。
 - `tools/ci_paths_check.py`：38 个 CI 引用路径全部确认已入库。
 - `tools/check_workflow.py`：自测用例 **7/7 通过**（3 个真问题必须报出来：`with` 块两个 `path`、同 step 两个 `run`、`on` 块两个 `push`；4 个正常写法不得误报）。
 - Vue `vue-tsc --noEmit` 0 错误；`vite build` 成功（2929 模块，25.5s）。
@@ -129,7 +129,7 @@ v3.8.0 首次跑 GitHub Actions 时，三个 job 里有三个失败，日志已�
 
 ### 新增
 
-- **十六进制协议文本识别与转换**（工具菜单 → 十六进制协议文本转换，Ctrl+Shift+B）：串口调试/网络抓包/协议文档里「16进制显示」的内容（如 `0000: 48 45 4C 4C 4F ...`、`0x48 0x65`、`48-65-6C`、连续 `48656C6C6F`），一键按需解码成可读文本或反向编码，跟随状态栏编码（UTF-8/GBK/GB18030 等 12 项）。保守识别（≥4 字节且解析成功），普通英文/中文不会误判。带偏移前缀的报文按行正确剥离偏移，不再把 `0000:` 解成 `  `。
+- **十六进制协议文本识别与转换**（工具菜单 → 十六进制协议文本转换，Ctrl+Shift+B）：串口调试/网络抓包/协议文档里「16进制显示」的内容（如 `0000: 48 45 4C 4C 4F ...`、`0x48 0x65`、`48-65-6C`、连续 `48656C6C6F`），一键按需解码成可读文本或反向编码，跟随状态栏编码（UTF-8/GBK/GB18030 等 12 项）。保守识别（≥4 字节且解析成功），普通英文/中文不会误判。带偏移前缀的报文按行正确剥离偏移，不再把 `0000:` 解成 ``。
 - **全局界面字号与缩放**：设置中心 → 外观新增「界面字号」(12~22) 与「界面缩放」(80%~150%)，覆盖菜单/树/标签/表格/对话框，保存即时生效并持久化。代码字号（11~30）此前声明了却漏接进 UI，本版一并接回。
 - **文件名与扩展名分色**：左侧树「打开的文件」节点文件名主体深色、`.后缀` 珊瑚色加粗，一眼区分格式；字号跟随全局设置。
 
@@ -514,3 +514,19 @@ v3.8.0 首次跑 GitHub Actions 时，三个 job 里有三个失败，日志已�
 ## 2.3.0（2026-12-02）
 
 - 新增 ProGuard/R8 mapping.txt 反混淆：堆栈还原、代码区查询混淆原名，自动发现同目录 mapping。
+
+
+### 同版本第五批：跨平台引擎探测（wxr 2026-12-04）
+
+CI `build` job 反复失败在 `/api/search` 500「未找到 Fernflower 内核」。真正的根因不是路径分隔符，而是 `Config.detectEngineJava()` 只找 `java.home/bin/java.exe`——Linux runner 上只有 `java`，于是 `engineJava=null`，CFR / Fernflower 双双判定不可用，回退链直接断掉。
+
+改动：
+- `Config.detectEngineJava()`：跨 Windows / Linux / macOS 找 `java.exe` 与 `java`，兼容 JRE 布局与 `JAVA_HOME`。
+- `Config.findInLib()`：用 `File` 分段探测 lib 目录；顺带修掉 `new File(appDir, "..", "lib")` 这个三参数编译错误（`File` 没有该构造）。
+- `ApiRoutes.Session.currentEngine()`：默认引擎不可用时回退 CFR → jadx，不再硬用 Fernflower。
+- `ExternalEditor.detect()`：LOCALAPPDATA 路径分段拼接。
+- 新增 `_test/ConfigPath380Test.java`：锁定跨平台路径与引擎回退回归。
+- `tools/run_ci_tests.py`：补上后端重新编译（之前只编译测试，改了 src 也在跑旧 class，是排查踩的最大坑）。
+- `release.yml`：核心测试门禁纳入 `ConfigPath380Test`；`ci_paths_check.py` REQUIRED 同步。
+
+验证：本地按 CI 同参数 **11 个测试全部通过，204 项断言 0 失败**；workflow 语法门禁 0 错误、重复键自测 7/7、路径核对 38 项已入库。

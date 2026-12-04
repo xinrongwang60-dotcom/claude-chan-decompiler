@@ -47,7 +47,9 @@ public final class ExternalEditor {
         }
         String lad = System.getenv("LOCALAPPDATA");
         if (lad != null) {
-            File f = new File(lad, "Programs\\Notepad++\\notepad++.exe");
+            // v3.8.0 wxr：改用 File 分段拼路径，不再写死反斜杠。
+            // 反斜杠在非 Windows 平台不是分隔符，会拼出找不到的路径。
+            File f = new File(new File(new File(lad, "Programs"), "Notepad++"), "notepad++.exe");
             if (f.isFile()) return f;
         }
         return null;

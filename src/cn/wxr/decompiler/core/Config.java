@@ -143,16 +143,10 @@ public final class Config {
         if (fernflowerJar == null)
             fernflowerJar = globFirst("D:\\wxr-workspace\\IntelliJ IDEA*\\plugins\\java-decompiler\\lib\\java-decompiler.jar");
         if (engineJava == null) engineJava = detectEngineJava();
-        if (cfrJar == null) {
-            File f = new File(appDir, "lib\\cfr-bcv.jar");
-            if (f.isFile()) cfrJar = f;
-        }
-        if (dex2jarJar == null) {
-            File f = new File(appDir, "lib\\dex2jar-bcv.jar");
-            if (f.isFile()) dex2jarJar = f;
-        }
+        if (cfrJar == null) cfrJar = findInLib("cfr-bcv.jar");
+        if (dex2jarJar == null) dex2jarJar = findInLib("dex2jar-bcv.jar");
         if (jadxJar == null) {
-            File f = new File(appDir, "lib\\jadx-all.jar");
+            File f = new File(new File(appDir, "lib"), "jadx-all.jar");
             if (f.isFile()) jadxJar = f;
             if (jadxJar == null) jadxJar = globFirst("D:\\wxr-tools\\jadx\\lib\\jadx-*-all.jar");
             if (jadxJar == null) {
@@ -436,12 +430,72 @@ public final class Config {
         File f = globFirst("D:\\wxr-workspace\\IntelliJ IDEA*\\jbr\\bin\\java.exe");
         if (f == null) f = globFirst("D:\\jdk17\\*\\bin\\java.exe");
         if (f == null) f = globFirst("D:\\jdk8\\*\\bin\\java.exe");
-        // wxr 2026-12-04: v3.3.0 MSI 内置 runtime 兜底（小白机器没装 Java 时引擎也能跑）
-        if (f == null) {
-            File own = new File(System.getProperty("java.home"), "bin" + File.separator + "java.exe");
-            if (own.isFile()) return own;
-        }
+        // wxr 2026-12-04 v3.8.0 修复（跨平台）：原来这里只找 "java.home/bin/java.exe"。
+        // Linux / macOS 上没有 .exe 后缀（只有 java），所以在 CI（ubuntu-latest）上
+        // engineJava 必然是 null → CFR / Fernflower 全部判定「不可用」
+        // → 桥接层打开工程直接 500「未找到 Fernflower 内核」。
+        // 这是 v3.8.0 首次 CI 失败的真正根因，不是路径分隔符问题。
+        f = findJavaInHome(System.getProperty("java.home"));
+        if (f == null) f = findJavaInHome(System.getenv("JAVA_HOME"));
         return f;
+    }
+
+    /**
+     * 在一个 JDK/JRE 根目录下找 java 可执行文件。
+     * Windows 是 bin/java.exe，Linux/macOS 是 bin/java，两种都试。
+     * 顺带处理 JRE 布局（&lt;home&gt;/jre/bin/java）。
+     */
+    private static File findJavaInHome(String home) {
+        if (home == null || home.trim().isEmpty()) return null;
+        File[] cands = {
+                new File(new File(home.trim(), "bin"), "java.exe"),
+                new File(new File(home.trim(), "bin"), "java"),
+                new File(new File(new File(home.trim(), "jre"), "bin"), "java.exe"),
+                new File(new File(new File(home.trim(), "jre"), "bin"), "java"),
+        };
+        for (File c : cands) {
+            try {
+                if (c.isFile()) return c.getCanonicalFile();
+            } catch (IOException ignored) {
+                if (c.isFile()) return c.getAbsoluteFile();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * v3.8.0 wxr：在 lib 目录里找引擎 jar。
+     *
+     * 两个坑一起修：
+     * 1) 不能用 "lib\\xxx.jar" 这种 Windows 反斜杠写法。
+     *    反斜杠在 Linux/macOS 上不是路径分隔符，File 会把它当普通字符，
+     *    拼出 "…/lib\cfr-bcv.jar" 这种永远不存在的路径 → 引擎全部不可用。
+     *    症状：CI（ubuntu-latest）上搜索接口 500「未找到 Fernflower 内核」，
+     *    而本机（Windows + 装了 IntelliJ）完全正常——典型的环境依赖型 bug。
+     * 2) 不能只找 appDir/lib 一种位置。appDir 由 classpath 推断：
+     *    - 发布版：jar 在 dist/ 下 → appDir = dist → dist/lib/xxx.jar ✓
+     *    - 源码运行（CI 测试、开发）：classpath 是 build/ → appDir = build
+     *      → build/lib/xxx.jar 不存在，但项目根的 lib/xxx.jar 才是引擎本体。
+     *    所以这里按候选列表逐个找，找到就返回。
+     */
+    private File findInLib(String jarName) {
+        File[] libDirs = new File[] {
+                new File(appDir, "lib"),
+                // wxr 2026-12-04：File 只有 (File,String) 两参构造，
+                // 不能写 new File(appDir, "..", "lib") —— 那是 3 个参数，编译不过。
+                new File(new File(appDir, ".."), "lib"),
+                new File(new File(new File(appDir, ".."), ".."), "lib"),
+                new File(System.getProperty("user.dir", "."), "lib"),
+        };
+        for (File d : libDirs) {
+            File f = new File(d, jarName);
+            try {
+                if (f.isFile()) return f.getCanonicalFile();
+            } catch (IOException ignored) {
+                if (f.isFile()) return f.getAbsoluteFile();
+            }
+        }
+        return null;
     }
 
     private static File detectAppDir() {

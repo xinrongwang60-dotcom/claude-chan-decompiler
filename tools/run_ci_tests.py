@@ -38,6 +38,7 @@ TESTS = [
     ("UpdateChecker370Test", None),
     ("ApiServer380Test", "lib/cfr-bcv.jar"),
     ("AiService380Test", None),
+    ("ConfigPath380Test", None),
 ]
 
 TEST_SOURCES = [
@@ -51,6 +52,7 @@ TEST_SOURCES = [
     "_test/UpdateChecker370Test.java",
     "_test/ApiServer380Test.java",
     "_test/AiService380Test.java",
+    "_test/ConfigPath380Test.java",
 ]
 
 lines = []
@@ -79,6 +81,18 @@ def run(args, desc):
 def main():
     env = dict(os.environ)
     env["PATH"] = os.path.join(JAVA_HOME, "bin") + os.pathsep + env.get("PATH", "")
+
+    # 0) wxr 2026-12-04：先重新编译后端源码。
+    #    之前的版本只编译测试源码，改了 src/ 后跑的还是旧 build/ 里的 class，
+    #    导致源码修复「看起来没生效」——这是本次排查踩的最大坑。
+    rc = run([JAVAC, "-encoding", "UTF-8", "-source", "1.8", "-target", "1.8", "-g", "-nowarn",
+              "-cp", "lib/rsyntaxtextarea.jar", "-d", "build", "@build/sources.txt"],
+             "javac backend sources")
+    if rc != 0:
+        log("!! 后端源码编译失败，后续测试无意义")
+        failed.append("javac-backend")
+        _dump()
+        return 1
 
     # 1) 编译测试源文件（CI 失败点就在这一步）
     os.makedirs(os.path.join(BASE, "build", "_test"), exist_ok=True)

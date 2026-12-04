@@ -95,6 +95,7 @@ REQUIRED = [
     "_test/UpdateChecker370Test.java",
     "_test/ApiServer380Test.java",
     "_test/AiService380Test.java",
+    "_test/ConfigPath380Test.java",
     "_test/cn/wxr/decompiler/ui/SyntaxSniffTest.java",
     "_test/cn/wxr/decompiler/core/EngineOptionsTest.java",
 ]

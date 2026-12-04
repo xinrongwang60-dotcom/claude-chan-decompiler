@@ -81,6 +81,26 @@ public final class ApiRoutes {
             return nav;
         }
 
+        /**
+         * v3.8.0 wxr 修复：取当前可用引擎。
+         *
+         * 原来打开工程时直接用 session.fernflower，但 Fernflower 需要用户本机装
+         * IntelliJ（java-decompiler.jar）且要有 Java 21+。发布版只内置 CFR，
+         * 所以在没有 IntelliJ 的机器上（CI 的 ubuntu runner、普通用户的电脑）
+         * 搜索/导航会直接 500「未找到 Fernflower 内核」。
+         *
+         * 现在按 Swing 侧（MainFrame 第 3808 行附近）同样的策略回退：
+         * 用户显式选的引擎可用就用它，否则依次退到 CFR / jadx / Fernflower。
+         * CFR 是唯一随包分发的引擎，所以实际兜底永远有结果。
+         */
+        public Engine currentEngine() {
+            Engine e = engine;
+            if (e != null && e.available()) return e;
+            if (cfr.available()) return cfr;
+            if (jadx.available()) return jadx;
+            return e != null ? e : fernflower;
+        }
+
         /** 工程变化时失效索引。 */
         public void invalidate() {
             NavIndex n = nav;
@@ -132,7 +152,10 @@ public final class ApiRoutes {
                 File f = new File(path);
                 if (!f.exists()) throw new IllegalArgumentException("文件不存在: " + path);
                 long t0 = System.currentTimeMillis();
-                Engine eng = session.engine == null ? session.fernflower : session.engine;
+                // v3.8.0 wxr 修复：不再无条件用 Fernflower，改取当前可用引擎。
+                // 发布版只内置 CFR，Fernflower 依赖用户本机的 IntelliJ 内核，
+                // 硬用它会让搜索/导航在没有 IntelliJ 的机器上直接 500。
+                Engine eng = session.currentEngine();
                 Project p = Project.open(f, eng);
                 session.project = p;
                 session.inputPath = path;
