@@ -259,7 +259,8 @@ public class MainFrame extends JFrame {
     private volatile boolean firstSourceShown;
 
     public MainFrame() {
-        super(Config.APP_NAME + " v" + Config.VERSION);
+        // wxr 2026-12-04：标题栏带构建号，桌面 exe 新旧一眼可辨
+        super(Config.APP_NAME + " v" + Config.VERSION + "  [build " + Config.BUILD_TAG + "]");
         current = this;
         setWindowIcons();
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
@@ -4584,7 +4585,7 @@ public class MainFrame extends JFrame {
 
     private void showAbout() {
         // wxr 2026-12-04: 关于弹窗只留最基本信息（引擎状态/功能清单在设置中心与官网，塞这里会超长）
-        String s = Config.APP_NAME + "  v" + Config.VERSION + "\n\n"
+        String s = Config.APP_NAME + "  v" + Config.VERSION + "  [build " + Config.BUILD_TAG + "]\n\n"
                 + I18n.t("SettingsDialog.s9") + "  " + SettingsDialog.GITHUB
                 + "\n\n"
                 + I18n.t("MainFrame.s661") + SettingsDialog.DEVELOPER

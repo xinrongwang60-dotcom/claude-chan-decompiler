@@ -530,3 +530,17 @@ CI `build` job 反复失败在 `/api/search` 500「未找到 Fernflower 内核�
 - `release.yml`：核心测试门禁纳入 `ConfigPath380Test`；`ci_paths_check.py` REQUIRED 同步。
 
 验证：本地按 CI 同参数 **11 个测试全部通过，204 项断言 0 失败**；workflow 语法门禁 0 错误、重复键自测 7/7、路径核对 38 项已入库。
+
+
+### 同版本第六批：桌面 exe 构建号可见（wxr 2026-12-04 18:05）
+
+用户反馈「桌面快捷方式点开看着没变化」。实跑验证：exe 一直是最新（17:52 重打包，
+内嵌 jar 含 findInLib / findJavaInHome / currentEngine），真正原因是这批修复全是
+CI / 跨平台后端逻辑，**界面零改动，标题栏也只有 v3.8.0**，肉眼无法判断新旧。
+
+改动：
+- `Config.BUILD_TAG = "20261204.2"`：标题栏与「关于」弹窗显示 `[build ...]`。
+- 重新打包桌面 exe（77 源文件全量重编 → jar → launch4j exe）。
+- 实测窗口标题：`Claude 大小姐反编译工坊 v3.8.0  [build 20261204.2]`。
+
+以后每次重打包桌面 exe 更新 BUILD_TAG，用户一眼即可确认是不是最新版。
