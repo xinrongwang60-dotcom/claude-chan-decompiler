@@ -56,17 +56,17 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 下载安装
 
-> 固定直链永远指向最新版本，无需翻 Release 页（每次发版自动更新）
+> 📌 **当前最新版本：v3.6.0**（2026-12-04）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）
 
 | 下载 | 直链 | 说明 |
 |---|---|---|
-| 🪟 **MSI 安装包（推荐）** | [ClaudeChan-latest.msi](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases/latest/download/ClaudeChan-latest.msi) | Windows 安装程序，**内置精简 JRE + javac**，无需自装 Java、零依赖、功能完整（含热修补），开始菜单/桌面快捷方式，免管理员权限 |
-| 📦 **绿色版 zip** | [ClaudeChan-latest-cross.zip](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases/latest/download/ClaudeChan-latest-cross.zip) | 解压即用，Windows（需 Java 8+）/ Linux / macOS |
+| 🪟 **MSI 安装包（推荐）** | [ClaudeChan-latest.msi](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases/latest/download/ClaudeChan-latest.msi) | Windows 安装程序，**内置精简 JRE + javac**，无需自装 Java、零依赖、功能完整（含热修补 / 十六进制协议转换 / 全局字号缩放），开始菜单/桌面快捷方式，免管理员权限 |
+| 📦 **绿色版 zip** | [ClaudeChan-latest-cross.zip](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases/latest/download/ClaudeChan-latest-cross.zip) | 解压即用，Windows（需 Java 8+）/ Linux / macOS；含 12 项编码切换、HTML/XML 全 token 高亮 |
 | 🗂 **历史全部版本** | [Releases 页](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases) | 每个版本的安装包 / 更新日志 |
 
 ## 使用
 
-- **Windows 用户（推荐）**：点上方「MSI 安装包」直链下载 `ClaudeChan.msi`，双击安装即用——自带精简 JRE，**无需自己安装 Java**，支持开始菜单 / 桌面快捷方式，按用户安装不需要管理员权限
+- **Windows 用户（推荐）**：点上方「MSI 安装包」直链下载 `ClaudeChan-latest.msi`，双击安装即用——自带精简 JRE，**无需自己安装 Java**，支持开始菜单 / 桌面快捷方式，按用户安装不需要管理员权限
 - **绿色版**：下载 `ClaudeChan-latest-cross.zip` 解压后双击 `ClaudeChan.exe`（Windows 需自备 Java 8+）；Linux / macOS 用 `ClaudeChan.sh`
 - 文件或文件夹直接拖进窗口
 - 完整操作见 `dist/使用说明.md`

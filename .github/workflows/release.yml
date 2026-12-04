@@ -47,13 +47,26 @@ jobs:
           mkdir -p build/_test
           javac -encoding UTF-8 -source 1.8 -target 1.8 -nowarn -cp build -d build/_test \
             _test/HistoryStoreTest.java _test/FormatDetectTest.java _test/I18nTest.java \
-            _test/cn/wxr/decompiler/ui/SyntaxSniffTest.java _test/cn/wxr/decompiler/core/EngineOptionsTest.java
+            _test/cn/wxr/decompiler/ui/SyntaxSniffTest.java _test/cn/wxr/decompiler/core/EngineOptionsTest.java \
+            _test/HexTextTest.java
           java -Dfile.encoding=UTF-8 -cp build:build/_test HistoryStoreTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.FormatDetectTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.I18nTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.SyntaxSniffTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.EngineOptionsTest
+          java -Dfile.encoding=UTF-8 -cp build:build/_test HexTextTest
           echo "core tests passed"
+
+      # wxr 2026-12-04：发版门禁——README 下载段版本标注必须与 Config.VERSION 一致，
+      # 防止发新版后忘记同步 README「下载安装」展示信息（latest 直链本身由下面步骤自动复制）
+      - name: Verify README download section version
+        run: |
+          set -euxo pipefail
+          VER=$(grep -oP 'VERSION\s*=\s*"\K[0-9.]+' src/cn/wxr/decompiler/core/Config.java)
+          echo "Config.VERSION=$VER"
+          grep -q "当前最新版本：v$VER" README.md || { echo "README download banner missing v$VER"; exit 1; }
+          grep -q "version-$VER-blue" README.md || { echo "README badge missing v$VER"; exit 1; }
+          echo "README download section synced to v$VER"
 
       - name: Assemble cross-platform zip
         run: |
