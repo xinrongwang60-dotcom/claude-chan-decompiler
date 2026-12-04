@@ -26,17 +26,30 @@ assert end > start, 'download section end not found'
 sec = s[start:end]
 
 # 移除旧的自动标注行（若存在），重建
-sec = re.sub(r'^> 📌 当前最新版本：.*\n', '', sec, flags=re.M)
-banner = ('> 📌 **当前最新版本：v%s**（2026-12-04）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）\n' % ver)
-sec = sec.replace('> 固定直链永远指向最新版本，无需翻 Release 页（每次发版自动更新）\n', banner, 1)
+# 注意：banner 里 "当前最新版本" 带 ** 加粗标记，旧版脚本的正则漏了 ** 导致
+# 版本行更新不掉（v3.8.0 排查时发现），这里用更宽松的匹配。
+sec = re.sub(r'^> 📌 \*{0,2}当前最新版本：.*\n', '', sec, flags=re.M)
+banner = '> 📌 **当前最新版本：v%s**（2026-12-04）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）' % ver
+# 锚点行：优先匹配带 ** 的完整 banner，否则匹配无标记的旧锚点；
+# 都没有就在下载段标题后插入一行，保证版本标注始终存在。
+if re.search(r'^> 📌 \*{0,2}当前最新版本：', sec, flags=re.M):
+    sec = re.sub(r'^> 📌 \*{0,2}当前最新版本：.*$', banner, sec, count=1, flags=re.M)
+elif '> 固定直链永远指向最新版本，无需翻 Release 页（每次发版自动更新）' in sec:
+    sec = sec.replace('> 固定直链永远指向最新版本，无需翻 Release 页（每次发版自动更新）', banner, 1)
+else:
+    # 在 "## 下载安装" 之后的第一处空行后插入
+    sec = sec.replace('## 下载安装\n', '## 下载安装\n\n' + banner + '\n', 1)
 
-# 说明文字同步到最新版特性（仅替换一次，用固定锚点）
-sec = sec.replace(
-    'Windows 安装程序，**内置精简 JRE + javac**，无需自装 Java、零依赖、功能完整（含热修补），开始菜单/桌面快捷方式，免管理员权限',
-    'Windows 安装程序，**内置精简 JRE + javac**，无需自装 Java、零依赖、功能完整（含热修补 / 十六进制协议转换 / 全局字号缩放），开始菜单/桌面快捷方式，免管理员权限')
-sec = sec.replace(
-    '解压即用，Windows（需 Java 8+）/ Linux / macOS',
-    '解压即用，Windows（需 Java 8+）/ Linux / macOS；含 12 项编码切换、HTML/XML 全 token 高亮')
+# 说明文字同步到最新版特性（用锚点包裹，避免重复追加）
+ZIP_OLD = '解压即用，Windows（需 Java 8+）/ Linux / macOS'
+ZIP_NEW = '解压即用，Windows（需 Java 8+）/ Linux / macOS；含 12 项编码切换、HTML/XML 全 token 高亮'
+sec = re.sub(re.escape(ZIP_OLD) + r'(；含 12 项编码切换、HTML/XML 全 token 高亮)*',
+             ZIP_NEW, sec)
+
+MSI_OLD = 'Windows 安装程序，**内置精简 JRE + javac**，无需自装 Java、零依赖、功能完整（含热修补）'
+MSI_NEW = 'Windows 安装程序，**内置精简 JRE + javac**，无需自装 Java、零依赖、功能完整（含热修补 / 十六进制协议转换 / 全局字号缩放）'
+sec = re.sub(re.escape(MSI_OLD) + r'[^|]*?，开始菜单',
+             MSI_NEW + '，开始菜单', sec)
 
 s = s[:start] + sec + s[end:]
 

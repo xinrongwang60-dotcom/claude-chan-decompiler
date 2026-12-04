@@ -54,6 +54,9 @@ public class Main {
         boolean retraceDlg;
         boolean menuShot;
         boolean comboShot;
+        // v3.8.0 wxr：--serve 模式（Vue 前端用，只起 HTTP 桥接服务不开 Swing）
+        boolean serve;
+        int servePort;
         int menuIndex = 2;
         boolean exitAfterShot;
     }
@@ -112,6 +115,10 @@ public class Main {
                 try { o.menuIndex = Integer.parseInt(args[++i]); } catch (Exception ignored) { }
             }
             else if ("--exit-after-shot".equals(a)) o.exitAfterShot = true;
+            else if ("--serve".equals(a)) o.serve = true;
+            else if (a.startsWith("--port=")) {
+                try { o.servePort = Integer.parseInt(a.substring(7).trim()); } catch (Exception ignored) { }
+            }
             else {
                 String low = a.toLowerCase();
                 if (low.endsWith(".class") || low.endsWith(".jar") || low.endsWith(".war")
@@ -127,6 +134,11 @@ public class Main {
             System.exit(cn.wxr.decompiler.core.Cli.run(args));
         }
         final Opts opts = parse(args);
+        // v3.8.0 wxr：--serve 模式 —— 只起 HTTP 桥接服务，不进 Swing
+        if (opts.serve) {
+            runServe(opts);
+            return;
+        }
         final boolean isolated = opts.where != null || opts.mappingTestFile != null
                 || opts.mappingLookupWord != null || opts.shot != null
                 || opts.axml != null || opts.apkInfo != null || opts.apkDialog != null
@@ -264,6 +276,12 @@ public class Main {
             public void run() {
                 final MainFrame frame = new MainFrame();
                 frame.setVisible(true);
+                // v3.7.0 wxr 2026-12-04：启动后台检查更新（低风险版，只检查/只提示，不碰本地文件）
+                // 截图/诊断等自动化场景跳过，避免弹窗干扰截图
+                if (opts.shot == null && opts.switchTheme == null && !opts.menuShot
+                        && opts.findText == null && !opts.newDlg && !opts.comboShot) {
+                    frame.checkUpdateAsync(false);
+                }
                 if (!isolated) {
                     cn.wxr.decompiler.core.SingleInstance.startListener(
                             new cn.wxr.decompiler.core.SingleInstance.RequestHandler() {
@@ -305,6 +323,39 @@ public class Main {
         boolean useSplash = opts.splash || (args.length == 0 && !opts.nofx && !java.awt.GraphicsEnvironment.isHeadless());
         if (useSplash) cn.wxr.decompiler.ui.Splash.show(showApp);
         else SwingUtilities.invokeLater(showApp);
+    }
+
+    /**
+     * v3.8.0 wxr 2026-12-04：--serve 模式 —— 启动本地 HTTP 桥接服务（Vue 前端对接）。
+     *
+     * 启动成功后向 stdout 打印一行约定格式，供 Electron 主进程解析：
+     *     CC_API port=<端口> token=<令牌>
+     */
+    private static void runServe(Opts opts) {
+        cn.wxr.decompiler.core.http.LocalApiServer server =
+                new cn.wxr.decompiler.core.http.LocalApiServer(opts.servePort);
+        cn.wxr.decompiler.core.http.ApiRoutes routes =
+                new cn.wxr.decompiler.core.http.ApiRoutes(server);
+        routes.register();
+        try {
+            server.start();
+        } catch (Exception e) {
+            System.err.println("CC_API_FAIL " + e.getMessage());
+            System.exit(2);
+            return;
+        }
+        System.out.println("CC_API port=" + server.port() + " token=" + server.token());
+        System.out.flush();
+        // 阻塞主线程，保持服务存活
+        Object lock = new Object();
+        synchronized (lock) {
+            try {
+                lock.wait();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        server.stop();
     }
 
     private static void setupUi() {

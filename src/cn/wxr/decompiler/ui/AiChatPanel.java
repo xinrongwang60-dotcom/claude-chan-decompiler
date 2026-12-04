@@ -192,6 +192,12 @@ public class AiChatPanel extends JPanel {
             public void actionPerformed(ActionEvent e) {
                 cfgPanel.setVisible(!cfgPanel.isVisible());
                 cfgPanel.revalidate();
+                // v3.8.0 wxr：参数面板展开/收起会改变 north 高度，需要重算分隔条
+                javax.swing.SwingUtilities.invokeLater(new Runnable() {
+                    public void run() {
+                        applyInputHeight();
+                    }
+                });
             }
         });
         hideBtn.addActionListener(new ActionListener() {
@@ -333,10 +339,19 @@ public class AiChatPanel extends JPanel {
         add(ioSplit, BorderLayout.CENTER);
 
         // 面板尺寸变化时保持用户拖出的输入区高度（记忆恢复）
+        // v3.8.0 wxr 2026-12-04：改用 ioSplit 自身高度计算分隔条。
+        // 原实现用「面板总高 - 输入区高」，而分隔条是相对 ioSplit 的高度定位的；
+        // 参数面板一展开（north 变高）ioSplit 就变矮，分隔条超出范围 → 输入区被压成 0 高度，
+        // 整条输入框与工具条消失，用户表现为「对话区被锁住」。
         addComponentListener(new java.awt.event.ComponentAdapter() {
             public void componentResized(java.awt.event.ComponentEvent e) {
-                int h = AiChatPanel.this.getHeight();
-                if (h > 100) ioSplit.setDividerLocation(Math.max(80, h - Config.get().aiInputHeight));
+                applyInputHeight();
+            }
+        });
+        // 首次显示后布局尺寸才最终确定，需要补一次定位
+        javax.swing.SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                applyInputHeight();
             }
         });
         // 拖完分隔条防抖写回配置
@@ -355,6 +370,25 @@ public class AiChatPanel extends JPanel {
                 });
 
         ModernUI.applyTo(this);
+    }
+
+    /**
+     * v3.8.0 wxr 2026-12-04：按 ioSplit 自身高度重算分隔条，保证输入区始终可见。
+     * 分隔条位置 = ioSplit 高度 - 期望输入区高度，并做上下限钳制。
+     */
+    private void applyInputHeight() {
+        if (ioSplit == null) return;
+        int sh = ioSplit.getHeight();
+        if (sh <= 0) return;
+        int want = Config.get().aiInputHeight;
+        if (want < 64) want = 64;
+        if (want > sh - 90) want = sh - 90;
+        if (want < 64) want = 64;
+        int loc = sh - want;
+        if (loc < 90) loc = 90;
+        if (Math.abs(ioSplit.getDividerLocation() - loc) > 2) {
+            ioSplit.setDividerLocation(loc);
+        }
     }
 
     /**

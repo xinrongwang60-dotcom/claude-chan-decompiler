@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "3.6.0";
+    public static final String VERSION = "3.8.0";
 
     /**
      * v3.4.1 支持的界面语言全集（与 MainFrame 语言菜单 / SettingsDialog 语言下拉一致）。
@@ -79,6 +79,8 @@ public final class Config {
     public volatile String aiProto = "openai";
     /** v3.4.0 AI 助手停靠面板在主窗口右侧是否可见（重启后恢复） */
     public volatile boolean aiDockVisible = false;
+    /** v3.8.0 wxr：启动时自动展开 AI 助手面板（默认 false → AI 助手默认关闭） */
+    public volatile boolean aiDockAutoOpen = false;
     /** v3.4.3 AI 停靠面板宽度（拖动分隔条可调，重启后恢复） */
     public volatile int aiDockWidth = 440;
     /** v3.4.3 AI 输入区高度（对话区/输入区分隔条可调，重启后恢复） */
@@ -88,6 +90,13 @@ public final class Config {
     // v3.6.0 wxr 2026-12-04：全局界面字号（10~22）与缩放百分比（80~150），覆盖菜单/树/标签/表格/对话框
     public volatile int uiFontSize = 13;
     public volatile int uiScale = 100;
+    // v3.7.0 wxr 2026-12-04：应用内更新检查（低风险版，只检查/只提示，不替换任何文件）
+    /** 启动时是否自动检查更新（默认开，可在设置中心关闭） */
+    public volatile boolean updateCheckEnabled = true;
+    /** 上次检查时间（毫秒时间戳，0=从未检查） */
+    public volatile long lastUpdateCheck = 0L;
+    /** 用户选择「跳过此版本」的版本号（该版本不再自动提示） */
+    public volatile String skippedVersion = "";
 
     // ---------- v3.5.0 引擎参数（wxr 2026-12-04）----------
     /** 引擎参数预设：default/fast/fidelity/obfuscated/custom */
@@ -187,6 +196,7 @@ public final class Config {
         String proto = p.getProperty("aiProto");
         aiProto = "anthropic".equalsIgnoreCase(proto == null ? "" : proto.trim()) ? "anthropic" : "openai";
         aiDockVisible = "true".equalsIgnoreCase(p.getProperty("aiDockVisible"));
+        aiDockAutoOpen = "true".equalsIgnoreCase(p.getProperty("aiDockAutoOpen"));
         aiDockWidth = intProp(p, "aiDockWidth", 440);
         if (aiDockWidth < 280) aiDockWidth = 280;
         aiInputHeight = intProp(p, "aiInputHeight", 130);
@@ -226,6 +236,11 @@ public final class Config {
         prefetchSize = intProp(p, "prefetchSize", 40);
         if (prefetchSize < 0 || prefetchSize > 500) prefetchSize = 40;
         prefetchEnabled = boolProp(p, "prefetchEnabled", true);
+        // v3.7.0 wxr：更新检查配置
+        updateCheckEnabled = boolProp(p, "updateCheckEnabled", true);
+        lastUpdateCheck = longProp(p, "lastUpdateCheck", 0L);
+        String sv = p.getProperty("skippedVersion");
+        skippedVersion = sv == null ? "" : sv.trim();
         theme = p.getProperty("theme");
         if (theme == null || theme.trim().isEmpty()) {
             theme = "aurora";
@@ -253,6 +268,15 @@ public final class Config {
     private static int intProp(Properties p, String key, int def) {
         try {
             return Integer.parseInt(p.getProperty(key, String.valueOf(def)).trim());
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    /** 长整数属性读取：缺省/非法回落默认值（更新检查时间戳用） */
+    private static long longProp(Properties p, String key, long def) {
+        try {
+            return Long.parseLong(p.getProperty(key, String.valueOf(def)).trim());
         } catch (Exception e) {
             return def;
         }
@@ -292,11 +316,15 @@ public final class Config {
         p.setProperty("aiLastChat", aiLastChat == null ? "" : aiLastChat);
         p.setProperty("aiProto", "anthropic".equals(aiProto) ? "anthropic" : "openai");
         p.setProperty("aiDockVisible", aiDockVisible ? "true" : "false");
+        p.setProperty("aiDockAutoOpen", aiDockAutoOpen ? "true" : "false");
         p.setProperty("aiDockWidth", String.valueOf(aiDockWidth));
         p.setProperty("aiInputHeight", String.valueOf(aiInputHeight));
         p.setProperty("editorFontSize", String.valueOf(editorFontSize));
         p.setProperty("uiFontSize", String.valueOf(uiFontSize));
         p.setProperty("uiScale", String.valueOf(uiScale));
+        p.setProperty("updateCheckEnabled", String.valueOf(updateCheckEnabled));
+        p.setProperty("lastUpdateCheck", String.valueOf(lastUpdateCheck));
+        p.setProperty("skippedVersion", skippedVersion == null ? "" : skippedVersion);
         p.setProperty("ffPreset", ffPreset == null ? "default" : ffPreset);
         p.setProperty("ffDgs", String.valueOf(ffDgs));
         p.setProperty("ffDin", String.valueOf(ffDin));

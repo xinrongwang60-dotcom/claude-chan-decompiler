@@ -209,6 +209,8 @@ public class MainFrame extends JFrame {
     private Engine engine = fernflower;
 
     private Project project;
+    /** v3.7.0 wxr：代码导航索引（按 project 惰性构建，避免每次跳转重扫 class） */
+    private cn.wxr.decompiler.core.NavIndex navIndex;
     private MappingFile mapping;
     private File mappingFile;
     private static MainFrame current;
@@ -394,9 +396,10 @@ public class MainFrame extends JFrame {
         ModernUI.applyTabs(leftTabs);
         ModernUI.applyTo(getContentPane());
         if (lastInput != null) openInput(lastInput);
-        // v3.4.0（wxr）：恢复 AI 停靠面板显隐状态（记住上次的样子，不会"下次点开就没了"）
-        if (Config.get().aiDockVisible) {
-            toggleAiDock();
+        // v3.8.0 wxr：AI 助手默认关闭。只有用户在设置里显式开启「启动时自动展开」
+        // 才恢复上次的展开状态；否则每次启动都保持收起（避免一上来就占掉半屏）。
+        if (Config.get().aiDockAutoOpen && Config.get().aiDockVisible) {
+            showAiDock(true);
         }
     }
 
@@ -1176,6 +1179,24 @@ public class MainFrame extends JFrame {
                 addBookmark();
             }
         });
+        // v3.7.0 wxr：代码导航三项（跳转定义 / 调用者 / 继承层级）
+        JMenuItem miNavGoto = new JMenuItem(I18n.t("MainFrame.s680"));
+        miNavGoto.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F12, 0));
+        miNavGoto.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { navFromCaret(0); }
+        });
+        JMenuItem miNavCallers = new JMenuItem(I18n.t("MainFrame.s681"));
+        miNavCallers.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_H,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.ALT_DOWN_MASK));
+        miNavCallers.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { navFromCaret(1); }
+        });
+        JMenuItem miNavHierarchy = new JMenuItem(I18n.t("MainFrame.s682"));
+        miNavHierarchy.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_U,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.ALT_DOWN_MASK));
+        miNavHierarchy.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { navFromCaret(2); }
+        });
         // v3.6.0 wxr：搜索菜单按「查找 → 替换 → 导航 → 工程级」四组归类
         mSearch.add(miFindCur);
         mSearch.add(miFindNext);
@@ -1185,6 +1206,9 @@ public class MainFrame extends JFrame {
         mSearch.addSeparator();
         mSearch.add(miGoto);
         mSearch.add(miBookmark);
+        mSearch.add(miNavGoto);
+        mSearch.add(miNavCallers);
+        mSearch.add(miNavHierarchy);
         mSearch.add(miHistory);
         mSearch.addSeparator();
         mSearch.add(miSearch);
@@ -1379,6 +1403,15 @@ public class MainFrame extends JFrame {
         mHelp.add(miHelp);
         mHelp.add(miAbout);
         mHelp.add(miSupport);
+        // v3.7.0 wxr：检查更新（低风险版，只提示不替换文件）
+        mHelp.addSeparator();
+        JMenuItem miCheckUpdate = new JMenuItem(I18n.t("MainFrame.s690"));
+        miCheckUpdate.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                checkUpdateAsync(true);
+            }
+        });
+        mHelp.add(miCheckUpdate);
 
         mb.add(mFile);
         mb.add(mEdit);
@@ -1397,6 +1430,11 @@ public class MainFrame extends JFrame {
         registerGlobalShortcut(KeyStroke.getKeyStroke(KeyEvent.VK_H, java.awt.event.InputEvent.CTRL_DOWN_MASK),
                 "wxrReplace", new javax.swing.AbstractAction() {
                     public void actionPerformed(ActionEvent e) { openFindDialog(1); }
+                });
+        // v3.7.0 wxr：F12 全局跳转定义（焦点在树/表格也可用）
+        registerGlobalShortcut(KeyStroke.getKeyStroke(KeyEvent.VK_F12, 0),
+                "wxrNavGoto", new javax.swing.AbstractAction() {
+                    public void actionPerformed(ActionEvent e) { navFromCaret(0); }
                 });
         mb.setBackground(ModernUI.SURFACE);
         mb.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, ModernUI.BORDER));
@@ -1765,6 +1803,7 @@ public class MainFrame extends JFrame {
                     Project p = get();
                     if (p == null) throw new Exception(errDetail);
                     project = p;
+                    navIndex = new cn.wxr.decompiler.core.NavIndex(p); // v3.7.0 wxr：新工程重建导航索引
                     autoDetectMapping(p);
                     rebuildTreeAsync(p, seq);
                     statusLabel.setText(I18n.t("MainFrame.s165") + p.input.getName() + " — " + fi.label
@@ -2143,6 +2182,12 @@ public class MainFrame extends JFrame {
                 lookupMappingWord(word, rel);
             }
         });
+        // v3.7.0 wxr：代码导航——Ctrl+点击跳定义 / 右键调用者、继承层级
+        cv.setNavAction(new CodeView.NavAction() {
+            public void navigate(String word, int kind) {
+                codeNavigate(word, kind);
+            }
+        });
         if (file != null) {
             final File ff = file;
             cv.setFileAction(new CodeView.FileAction() {
@@ -2301,6 +2346,15 @@ public class MainFrame extends JFrame {
      *   用 isVisible() 判断会导致首次打开反而隐藏——v3.4.0 教训）。
      */
     public void toggleAiDock() {
+        showAiDock(!aiDockVisible);
+    }
+
+    /**
+     * v3.8.0 wxr 2026-12-04：AI 停靠面板显隐（语义化版本）。
+     * 原来只有 toggleAiDock()，启动恢复显隐时调用它会把状态翻转
+     * （记住「显示」→ 恢复后变成「隐藏」），且无法精确控制为关闭状态。
+     */
+    public void showAiDock(final boolean visible) {
         Container cp = getContentPane();
         if (aiPanel == null) {
             aiPanel = new AiChatPanel(this);
@@ -2338,7 +2392,7 @@ public class MainFrame extends JFrame {
             aiEdgeWrap = new JPanel(new BorderLayout());
             aiEdgeWrap.add(aiEdgeTab, BorderLayout.NORTH);
         }
-        aiDockVisible = !aiDockVisible;
+        aiDockVisible = visible;
         if (aiDockVisible) {
             if (aiEdgeWrap != null && aiEdgeWrap.getParent() != null) cp.remove(aiEdgeWrap);
             if (aiSplit.getLeftComponent() == null) aiSplit.setLeftComponent(centerPane);
@@ -3500,6 +3554,115 @@ public class MainFrame extends JFrame {
         statusLabel.setText(I18n.t("MainFrame.s165") + javaRel);
     }
 
+    // ---------- v3.7.0 wxr：代码导航（方法调用跳转 + 类继承导航） ----------
+
+    /** 从当前光标取单词触发导航 */
+    private void navFromCaret(int kind) {
+        CodeView cv = activeCode();
+        if (cv == null) return;
+        cn.wxr.decompiler.core.NavIndex idx = nav();
+        if (idx == null) return;
+        String word = selectedWordOf(cv);
+        if (word == null || word.isEmpty()) {
+            statusLabel.setText(I18n.t("MainFrame.s683"));
+            return;
+        }
+        codeNavigate(word, kind);
+    }
+
+    /** 获取当前 CodeView 导航索引；未打开工程时给出提示 */
+    private cn.wxr.decompiler.core.NavIndex nav() {
+        if (navIndex == null && project != null) navIndex = new cn.wxr.decompiler.core.NavIndex(project);
+        if (navIndex == null || !navIndex.ready()) {
+            if (navIndex != null && navIndex.error() != null)
+                statusLabel.setText(I18n.t("MainFrame.s684") + navIndex.error());
+            return null;
+        }
+        return navIndex;
+    }
+
+    /** 反射拿 CodeView 光标处单词（selectedWord 为私有，避免改动可见性） */
+    private String selectedWordOf(CodeView cv) {
+        try {
+            java.lang.reflect.Method m = CodeView.class.getDeclaredMethod("selectedWord");
+            m.setAccessible(true);
+            Object o = m.invoke(cv);
+            return o == null ? null : o.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 当前 java 页签对应的类内部名 */
+    private String currentInternal() {
+        TabRec r = activeRec();
+        if (r == null || r.rel == null) return null;
+        return cn.wxr.decompiler.core.NavIndex.internalOfJavaRel(r.rel);
+    }
+
+    /**
+     * 代码导航：kind 0=跳转定义 1=调用者 2=继承层级
+     */
+    private void codeNavigate(String word, int kind) {
+        cn.wxr.decompiler.core.NavIndex idx = nav();
+        if (idx == null) return;
+        String cur = currentInternal();
+
+        if (kind == 0) {
+            java.util.List<cn.wxr.decompiler.core.NavIndex.Target> ms = idx.findMethods(word, cur);
+            if (ms.isEmpty()) {
+                java.util.List<cn.wxr.decompiler.core.NavIndex.Target> cs = idx.findClasses(word, cur);
+                showNavResults(I18n.t("MainFrame.s685"), cs);
+            } else {
+                showNavResults(I18n.tf("MainFrame.s686", new Object[]{word}), ms);
+            }
+        } else if (kind == 1) {
+            java.util.List<cn.wxr.decompiler.core.NavIndex.Target> all =
+                    new java.util.ArrayList<cn.wxr.decompiler.core.NavIndex.Target>();
+            java.util.List<cn.wxr.decompiler.core.NavIndex.Target> ms = idx.findMethods(word, cur);
+            for (cn.wxr.decompiler.core.NavIndex.Target t : ms)
+                all.addAll(idx.callersOf(t.internal, t.sig));
+            showNavResults(I18n.tf("MainFrame.s687", new Object[]{word}), all);
+        } else {
+            java.util.List<cn.wxr.decompiler.core.NavIndex.Target> cs = idx.findClasses(word, cur);
+            String internal = cs.isEmpty() ? cur : cs.get(0).internal;
+            java.util.List<cn.wxr.decompiler.core.NavIndex.Target> hs = idx.hierarchy(internal);
+            showNavResults(I18n.tf("MainFrame.s688", new Object[]{word}), hs);
+        }
+    }
+
+    /** 展示导航结果列表；空结果给状态提示 */
+    private void showNavResults(String title, java.util.List<cn.wxr.decompiler.core.NavIndex.Target> targets) {
+        if (targets == null || targets.isEmpty()) {
+            statusLabel.setText(I18n.t("MainFrame.s689"));
+            return;
+        }
+        new NavDialog(this, title, I18n.t("NavDialog.s1"), targets, new NavDialog.JumpAction() {
+            public void jump(cn.wxr.decompiler.core.NavIndex.Target t) {
+                navJump(t);
+            }
+        }).setVisible(true);
+    }
+
+    /** 跳到目标：ensureDecompiled + 定位方法行 */
+    private void navJump(cn.wxr.decompiler.core.NavIndex.Target t) {
+        if (t == null || t.internal == null) return;
+        String javaRel = t.javaRel();
+        int line = t.sig == null ? 1 : 0;
+        int sp = t.sig == null ? -1 : t.sig.indexOf(' ');
+        String methodName = sp > 0 ? t.sig.substring(0, sp) : null;
+        if (methodName != null) {
+            File jf = project.javaFile(javaRel);
+            if (!jf.isFile()) {
+                String classRel = javaRel.substring(0, javaRel.length() - 5) + ".class";
+                StringBuilder msg = new StringBuilder();
+                project.ensureDecompiled(classRel, msg);
+            }
+            line = cn.wxr.decompiler.core.NavIndex.methodLine(jf, methodName);
+        }
+        showJavaRelEnsured(javaRel, Math.max(1, line));
+    }
+
     // ---------- 树选择（测试/自动） ----------
 
     private int selectRetry;
@@ -4392,6 +4555,31 @@ public class MainFrame extends JFrame {
         ta.setColumns(72);
         ta.setRows(28);
         JOptionPane.showMessageDialog(this, new JScrollPane(ta), I18n.t("MainFrame.s132"), JOptionPane.PLAIN_MESSAGE);
+    }
+
+    /** v3.7.0 wxr：后台检查更新（低风险版：只检查/只提示/只打开网页，不碰本地文件） */
+    public void checkUpdateAsync(final boolean force) {
+        if (!cn.wxr.decompiler.core.UpdateChecker.shouldCheck(force)) return;
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                final cn.wxr.decompiler.core.UpdateChecker.UpdateInfo info =
+                        cn.wxr.decompiler.core.UpdateChecker.fetch();
+                cn.wxr.decompiler.core.UpdateChecker.markChecked();
+                if (info == null) return;
+                if (!cn.wxr.decompiler.core.UpdateChecker.isNewer(info.version, cn.wxr.decompiler.core.Config.VERSION)) return;
+                if (!force && cn.wxr.decompiler.core.UpdateChecker.isSkipped(info.version)) return;
+                SwingUtilities.invokeLater(new Runnable() {
+                    public void run() {
+                        try {
+                            new cn.wxr.decompiler.ui.UpdateDialog(MainFrame.this, info).setVisible(true);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                });
+            }
+        }, "claudechan-update-check");
+        t.setDaemon(true);
+        t.start();
     }
 
     private void showAbout() {

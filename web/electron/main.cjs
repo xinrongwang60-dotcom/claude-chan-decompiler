@@ -1,0 +1,187 @@
+/**
+ * electron/main.cjs —— Claude 大小姐反编译工坊 · Electron 主进程
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.8.0）
+ *
+ * v3.8.0 重写：Electron 只做三件事 ——
+ *  1) 拉起内嵌 JRE + ClaudeChan.jar 的 HTTP 桥接服务（--serve）
+ *  2) 把后端基址与令牌注入渲染进程（preload 桥接）
+ *  3) 加载 Vue 前端页面
+ * 真正的业务逻辑全在 Java 后端，Electron 不含业务代码。
+ *
+ * 【为什么是 .cjs 而不是 .ts】
+ * Electron 主进程直接跑 JS，不走 Vite 编译；写成 .cjs 免去额外的
+ * TS→JS 编译步骤与 tsconfig 的 moduleResolution 坑，打包最稳。
+ */
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
+const path = require('path')
+const { spawn } = require('child_process')
+const { existsSync } = require('fs')
+
+let mainWindow = null
+let backendProc = null
+/** v3.8.0 wxr：后端信息（主进程持有，preload 同步取） */
+let backendInfo = null
+
+/** v3.8.0 wxr：开发模式走 Vite dev server，打包模式走本地静态文件。 */
+const isDev = !app.isPackaged
+const DEV_URL = process.env.CC_WEB_URL || 'http://127.0.0.1:5180'
+
+/** 解析打包后资源目录（Electron 下是 resources 目录）。 */
+function resourcePath(...p) {
+  return path.join(process.resourcesPath, ...p)
+}
+
+/**
+ * 拉起后端桥接服务。
+ *
+ * 后端启动后会打印一行：CC_API port=17860 token=xxxx
+ * 从 stdout 解析出端口与令牌。
+ */
+function startBackend(javaPath, jarPath, appDir, timeoutMs = 30000) {
+  return new Promise((resolve, reject) => {
+    if (!existsSync(javaPath)) {
+      reject(new Error(`找不到内置 Java：${javaPath}`))
+      return
+    }
+    if (!existsSync(jarPath)) {
+      reject(new Error(`找不到主程序 jar：${jarPath}`))
+      return
+    }
+    const args = ['-jar', jarPath, '--serve', '--port=0', '--app-dir=' + appDir]
+    const proc = spawn(javaPath, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    let buf = ''
+    const timer = setTimeout(() => {
+      reject(new Error(`后端启动超时（${timeoutMs}ms）`))
+    }, timeoutMs)
+    const onData = (d) => {
+      buf += d.toString('utf8')
+      const m = buf.match(/CC_API\s+port=(\d+)\s+token=([A-Za-z0-9\-]+)/)
+      if (m) {
+        clearTimeout(timer)
+        const port = parseInt(m[1], 10)
+        resolve({
+          info: { port, token: m[2], baseUrl: `http://127.0.0.1:${port}` },
+          proc,
+        })
+      }
+    }
+    proc.stdout && proc.stdout.on('data', onData)
+    proc.stderr && proc.stderr.on('data', onData)
+    proc.on('exit', (code) => {
+      clearTimeout(timer)
+      reject(new Error(`后端进程退出，code=${code}\n${buf.slice(-500)}`))
+    })
+    proc.on('error', (e) => {
+      clearTimeout(timer)
+      reject(e)
+    })
+  })
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1360,
+    height: 860,
+    minWidth: 1024,
+    minHeight: 680,
+    show: false,
+    backgroundColor: '#1e1e1e',
+    title: 'Claude 大小姐反编译工坊',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  })
+
+  mainWindow.once('ready-to-show', () => mainWindow && mainWindow.show())
+
+  // 外部链接用系统浏览器打开，不在应用内导航
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  if (isDev) {
+    mainWindow.loadURL(DEV_URL)
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'))
+  }
+}
+
+/**
+ * v3.8.0 wxr：拉起后端服务。
+ * 必须在建窗口之前完成 —— preload 要同步拿到基址+令牌，
+ * 否则渲染进程里的 Vue 启动时 bootstrap 拿不到 token，所有接口 403。
+ */
+async function bootBackend() {
+  const javaPath = isDev
+    ? process.env.CC_JAVA || 'java'
+    : resourcePath('runtime', 'bin', 'java.exe')
+  const jarPath = isDev
+    ? path.join(__dirname, '../../dist/ClaudeChan.jar')
+    : resourcePath('app', 'ClaudeChan.jar')
+  const appDir = path.join(app.getPath('userData'), 'workspace')
+  try {
+    const r = await startBackend(javaPath, jarPath, appDir)
+    backendProc = r.proc
+    backendInfo = r.info
+    globalThis.__CC_BACKEND__ = r.info
+    return true
+  } catch (e) {
+    dialog.showErrorBox('后端启动失败', (e && e.message) || String(e))
+    return false
+  }
+}
+
+app.whenReady().then(async () => {
+  // 先起后端，再开窗口（保证 preload 能同步取到后端信息）
+  await bootBackend()
+  createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})
+
+app.on('before-quit', () => {
+  try {
+    backendProc && backendProc.kill()
+  } catch (e) {
+    /* 忽略 */
+  }
+})
+
+/** IPC：渲染进程请求选择文件（拿真实磁盘路径给后端打开）。 */
+ipcMain.handle('cc-pick-file', async () => {
+  const r = await dialog.showOpenDialog({
+    properties: ['openFile', 'openDirectory'],
+    filters: [
+      {
+        name: '所有支持的文件',
+        extensions: ['jar', 'class', 'war', 'ear', 'zip', 'apk', 'dex', 'java', 'xml', 'json', 'txt', 'md'],
+      },
+      { name: '全部文件', extensions: ['*'] },
+    ],
+  })
+  return r.canceled ? null : r.filePaths[0]
+})
+
+/** IPC：取后端信息（异步版）。 */
+ipcMain.handle('cc-backend-info', () => backendInfo || null)
+
+/**
+ * v3.8.0 wxr：同步取后端信息（preload 用）。
+ * preload 在页面 load 之前执行，这里必须能同步返回，否则页面拿不到 token。
+ */
+ipcMain.on('cc-backend-info-sync', (e) => {
+  e.returnValue = backendInfo || null
+})

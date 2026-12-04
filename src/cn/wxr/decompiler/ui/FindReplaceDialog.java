@@ -119,7 +119,7 @@ public class FindReplaceDialog extends JDialog {
         }, KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         ModernUI.applyTo(getContentPane());
         ModernUI.applyDialog(this);
-        setSize(700, 470); // v3.6.0 wxr：窗口尺寸合理化（1366x850 屏占比<40%，不遮挡代码区）
+        setSize(760, 520); // v3.8.0 wxr：加宽到 760 让输入列更舒展（1366x850 屏占比仍<40%）
         setLocationRelativeTo(main);
     }
 
@@ -160,7 +160,9 @@ public class FindReplaceDialog extends JDialog {
         JComboBox<String> c = new JComboBox<String>();
         c.setEditable(true);
         // wxr 2026-12-04 v3.4.2：空历史时塌缩成箭头宽（布局 bug），给足首选宽度
-        c.setPreferredSize(new Dimension(420, 28));
+        // v3.8.0 wxr：宽度交给 FormGrid 的输入列拉伸，这里只保底高度
+        c.setPreferredSize(new Dimension(420, FormGrid.INPUT_H));
+        c.setMaximumSize(new Dimension(Integer.MAX_VALUE, FormGrid.INPUT_H));
         for (UserData.SearchRec r : UserData.searches()) {
             c.addItem(r.query);
         }
@@ -171,7 +173,8 @@ public class FindReplaceDialog extends JDialog {
     private JComboBox<String> newReplaceCombo() {
         JComboBox<String> c = new JComboBox<String>();
         c.setEditable(true);
-        c.setPreferredSize(new Dimension(420, 28));
+        c.setPreferredSize(new Dimension(420, FormGrid.INPUT_H));
+        c.setMaximumSize(new Dimension(Integer.MAX_VALUE, FormGrid.INPUT_H));
         return c;
     }
 
@@ -199,39 +202,24 @@ public class FindReplaceDialog extends JDialog {
         fWrap = new JCheckBox(I18n.t("FindReplaceDialog.s13"), true);
         fMode = modeRadios();
 
-        JPanel top = new JPanel(new GridBagLayout());
-        GridBagConstraints gc = new GridBagConstraints();
-        gc.insets = new Insets(3, 6, 3, 6);
-        gc.anchor = GridBagConstraints.WEST;
-        gc.fill = GridBagConstraints.HORIZONTAL;
-        gc.weightx = 1;
-        gc.gridx = 0;
-        gc.gridy = 0;
-        JPanel r1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        r1.add(new JLabel(I18n.t("FindReplaceDialog.s14")));
-        r1.add(fFind);
-        top.add(r1, gc);
-        JPanel opts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        opts.add(fReverse);
-        opts.add(fWhole);
-        opts.add(fCase);
-        opts.add(fWrap);
-        gc.gridy = 1;
-        top.add(opts, gc);
-        JPanel modeRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        modeRow.add(new JLabel(I18n.t("FindReplaceDialog.s15")));
+        // v3.8.0 wxr：统一表单栅格（标签列对齐 + 输入列拉伸）
+        FormGrid fg = new FormGrid();
+        fg.add(I18n.t("FindReplaceDialog.s14"), fFind);
+        fg.addFull(FormGrid.optionsRow(fReverse, fWhole, fCase, fWrap));
+        JPanel modeRow = FormGrid.optionsRow(new JLabel(I18n.t("FindReplaceDialog.s15")));
         for (JRadioButton r : fMode) modeRow.add(r);
-        gc.gridy = 2;
-        top.add(modeRow, gc);
-        top.setBorder(BorderFactory.createEmptyBorder(6, 4, 2, 4));
-        p.add(top, BorderLayout.NORTH);
+        fg.addFull(modeRow);
+        p.add(fg.panel(), BorderLayout.NORTH);
 
         fList = new DefaultHitList();
         p.add(fList.scroll, BorderLayout.CENTER);
 
         JPanel btns = new JPanel();
         btns.setLayout(new javax.swing.BoxLayout(btns, javax.swing.BoxLayout.Y_AXIS));
-        btns.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 8));
+        // v3.8.0 wxr：按钮列加左分隔线，与结果区视觉分区
+        btns.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 1, 0, 0, ModernUI.BORDER),
+                BorderFactory.createEmptyBorder(6, 8, 6, 10)));
         btns.add(listBtn(I18n.t("FindReplaceDialog.s16"), new Runnable() { // 查找下一个
             public void run() {
                 findNextInCur();
@@ -344,36 +332,15 @@ public class FindReplaceDialog extends JDialog {
         rWrap = new JCheckBox(I18n.t("FindReplaceDialog.s13"), true);
         rMode = modeRadios();
 
-        JPanel top = new JPanel(new GridBagLayout());
-        GridBagConstraints gc = new GridBagConstraints();
-        gc.insets = new Insets(3, 6, 3, 6);
-        gc.anchor = GridBagConstraints.WEST;
-        gc.fill = GridBagConstraints.HORIZONTAL;
-        gc.weightx = 1;
-        gc.gridx = 0;
-        gc.gridy = 0;
-        JPanel r1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        r1.add(new JLabel(I18n.t("FindReplaceDialog.s14")));
-        r1.add(rFind);
-        top.add(r1, gc);
-        JPanel r2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        r2.add(new JLabel(I18n.t("FindReplaceDialog.s27")));
-        r2.add(rRepl);
-        gc.gridy = 1;
-        top.add(r2, gc);
-        JPanel opts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        opts.add(rWhole);
-        opts.add(rCase);
-        opts.add(rWrap);
-        gc.gridy = 2;
-        top.add(opts, gc);
-        JPanel modeRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        modeRow.add(new JLabel(I18n.t("FindReplaceDialog.s15")));
+        // v3.8.0 wxr：统一表单栅格
+        FormGrid fg = new FormGrid();
+        fg.add(I18n.t("FindReplaceDialog.s14"), rFind);
+        fg.add(I18n.t("FindReplaceDialog.s27"), rRepl);
+        fg.addFull(FormGrid.optionsRow(rWhole, rCase, rWrap));
+        JPanel modeRow = FormGrid.optionsRow(new JLabel(I18n.t("FindReplaceDialog.s15")));
         for (JRadioButton r : rMode) modeRow.add(r);
-        gc.gridy = 3;
-        top.add(modeRow, gc);
-        top.setBorder(BorderFactory.createEmptyBorder(6, 4, 2, 4));
-        p.add(top, BorderLayout.NORTH);
+        fg.addFull(modeRow);
+        p.add(fg.panel(), BorderLayout.NORTH);
 
         JPanel mid = new JPanel(new BorderLayout());
         mid.add(new JLabel(" "), BorderLayout.CENTER);
@@ -381,7 +348,10 @@ public class FindReplaceDialog extends JDialog {
 
         JPanel btns = new JPanel();
         btns.setLayout(new javax.swing.BoxLayout(btns, javax.swing.BoxLayout.Y_AXIS));
-        btns.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 8));
+        // v3.8.0 wxr：按钮列加左分隔线，与结果区视觉分区
+        btns.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 1, 0, 0, ModernUI.BORDER),
+                BorderFactory.createEmptyBorder(6, 8, 6, 10)));
         btns.add(listBtn(I18n.t("FindReplaceDialog.s16"), new Runnable() {
             public void run() {
                 findNextInCurR();
@@ -497,7 +467,7 @@ public class FindReplaceDialog extends JDialog {
         dRepl = newReplaceCombo();
         dType = new JComboBox<String>();
         dType.setEditable(true);
-        dType.setPreferredSize(new Dimension(260, 26));
+        dType.setPreferredSize(new Dimension(260, FormGrid.INPUT_H));
         dType.addItem("");
         dType.addItem("*.java; *.kt");
         dType.addItem("*.xml; *.html; *.htm");
@@ -505,7 +475,8 @@ public class FindReplaceDialog extends JDialog {
         dType.addItem("*.properties; *.yml; *.yaml; *.json");
         dDir = new JComboBox<String>();
         dDir.setEditable(true);
-        dDir.setPreferredSize(new Dimension(480, 28));
+        dDir.setPreferredSize(new Dimension(480, FormGrid.INPUT_H));
+        dDir.setMaximumSize(new Dimension(Integer.MAX_VALUE, FormGrid.INPUT_H));
         File seed = main.activeFile();
         if (seed == null && main.getProject() != null) seed = main.getProject().unpackedDir;
         if (seed != null) dDir.addItem(seed.getParentFile() != null ? seed.getParentFile().getAbsolutePath() : seed.getAbsolutePath());
@@ -516,33 +487,13 @@ public class FindReplaceDialog extends JDialog {
         dSub = new JCheckBox(I18n.t("FindReplaceDialog.s33"), true);
         dMode = modeRadios();
 
-        JPanel top = new JPanel(new GridBagLayout());
-        GridBagConstraints gc = new GridBagConstraints();
-        gc.insets = new Insets(3, 6, 3, 6);
-        gc.anchor = GridBagConstraints.WEST;
-        gc.fill = GridBagConstraints.HORIZONTAL;
-        gc.weightx = 1;
-        gc.gridx = 0;
-        gc.gridy = 0;
-        JPanel r1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        r1.add(new JLabel(I18n.t("FindReplaceDialog.s14")));
-        r1.add(dFind);
-        top.add(r1, gc);
-        JPanel r2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        r2.add(new JLabel(I18n.t("FindReplaceDialog.s27")));
-        r2.add(dRepl);
-        gc.gridy = 1;
-        top.add(r2, gc);
-        JPanel r3 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        r3.add(new JLabel(I18n.t("FindReplaceDialog.s34")));
-        r3.add(dType);
-        gc.gridy = 2;
-        top.add(r3, gc);
-        JPanel r4 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        r4.add(new JLabel(I18n.t("FindReplaceDialog.s35")));
-        r4.add(dDir);
+        // v3.8.0 wxr：统一表单栅格
+        FormGrid fg = new FormGrid();
+        fg.add(I18n.t("FindReplaceDialog.s14"), dFind);
+        fg.add(I18n.t("FindReplaceDialog.s27"), dRepl);
+        fg.add(I18n.t("FindReplaceDialog.s34"), dType);
         JButton browse = new JButton("...");
-        browse.setMargin(new Insets(1, 8, 1, 8));
+        browse.setMargin(new Insets(1, 10, 1, 10));
         browse.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 JFileChooser fc = new JFileChooser(dDir.getSelectedItem() == null ? null
@@ -553,29 +504,22 @@ public class FindReplaceDialog extends JDialog {
                 }
             }
         });
-        r4.add(browse);
-        gc.gridy = 3;
-        top.add(r4, gc);
-        JPanel opts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        opts.add(dWhole);
-        opts.add(dCase);
-        opts.add(dSub);
-        gc.gridy = 4;
-        top.add(opts, gc);
-        JPanel modeRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        modeRow.add(new JLabel(I18n.t("FindReplaceDialog.s15")));
+        fg.addMulti(I18n.t("FindReplaceDialog.s35"), dDir, browse);
+        fg.addFull(FormGrid.optionsRow(dWhole, dCase, dSub));
+        JPanel modeRow = FormGrid.optionsRow(new JLabel(I18n.t("FindReplaceDialog.s15")));
         for (JRadioButton r : dMode) modeRow.add(r);
-        gc.gridy = 5;
-        top.add(modeRow, gc);
-        top.setBorder(BorderFactory.createEmptyBorder(6, 4, 2, 4));
-        p.add(top, BorderLayout.NORTH);
+        fg.addFull(modeRow);
+        p.add(fg.panel(), BorderLayout.NORTH);
 
         dList = new FileHitList();
         p.add(dList.scroll, BorderLayout.CENTER);
 
         JPanel btns = new JPanel();
         btns.setLayout(new javax.swing.BoxLayout(btns, javax.swing.BoxLayout.Y_AXIS));
-        btns.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 8));
+        // v3.8.0 wxr：按钮列加左分隔线，与结果区视觉分区
+        btns.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 1, 0, 0, ModernUI.BORDER),
+                BorderFactory.createEmptyBorder(6, 8, 6, 10)));
         btns.add(listBtn(I18n.t("FindReplaceDialog.s36"), new Runnable() { // 全部查找
             public void run() {
                 scanFiles(false);
@@ -857,34 +801,23 @@ public class FindReplaceDialog extends JDialog {
         pType.addItem(I18n.t("SearchPanel.s549"));
         pType.addItem(I18n.t("SearchPanel.s550"));
 
-        JPanel top = new JPanel(new GridBagLayout());
-        GridBagConstraints gc = new GridBagConstraints();
-        gc.insets = new Insets(3, 6, 3, 6);
-        gc.anchor = GridBagConstraints.WEST;
-        gc.fill = GridBagConstraints.HORIZONTAL;
-        gc.weightx = 1;
-        gc.gridx = 0;
-        gc.gridy = 0;
-        JPanel r1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        r1.add(new JLabel(I18n.t("FindReplaceDialog.s14")));
-        r1.add(pFind);
-        top.add(r1, gc);
-        JPanel r2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        r2.add(pCase);
-        r2.add(pRegex);
-        r2.add(new JLabel(I18n.t("ReplaceDialog.s504")));
-        r2.add(pType);
-        gc.gridy = 1;
-        top.add(r2, gc);
-        top.setBorder(BorderFactory.createEmptyBorder(6, 4, 2, 4));
-        p.add(top, BorderLayout.NORTH);
+        // v3.8.0 wxr：统一表单栅格
+        FormGrid fg = new FormGrid();
+        fg.add(I18n.t("FindReplaceDialog.s14"), pFind);
+        JPanel typeRow = FormGrid.optionsRow(pCase, pRegex,
+                new JLabel(I18n.t("ReplaceDialog.s504")), pType);
+        fg.addFull(typeRow);
+        p.add(fg.panel(), BorderLayout.NORTH);
 
         pList = new ProjHitList();
         p.add(pList.scroll, BorderLayout.CENTER);
 
         JPanel btns = new JPanel();
         btns.setLayout(new javax.swing.BoxLayout(btns, javax.swing.BoxLayout.Y_AXIS));
-        btns.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 8));
+        // v3.8.0 wxr：按钮列加左分隔线，与结果区视觉分区
+        btns.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 1, 0, 0, ModernUI.BORDER),
+                BorderFactory.createEmptyBorder(6, 8, 6, 10)));
         btns.add(listBtn(I18n.t("FindReplaceDialog.s36"), new Runnable() { // 全部查找
             public void run() {
                 searchProject();
@@ -987,30 +920,14 @@ public class FindReplaceDialog extends JDialog {
         mCase = new JCheckBox(I18n.t("FindReplaceDialog.s12"));
         mMode = modeRadios();
 
-        JPanel top = new JPanel(new GridBagLayout());
-        GridBagConstraints gc = new GridBagConstraints();
-        gc.insets = new Insets(3, 6, 3, 6);
-        gc.anchor = GridBagConstraints.WEST;
-        gc.fill = GridBagConstraints.HORIZONTAL;
-        gc.weightx = 1;
-        gc.gridx = 0;
-        gc.gridy = 0;
-        JPanel r1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        r1.add(new JLabel(I18n.t("FindReplaceDialog.s14")));
-        r1.add(mFind);
-        top.add(r1, gc);
-        JPanel opts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        opts.add(mWhole);
-        opts.add(mCase);
-        gc.gridy = 1;
-        top.add(opts, gc);
-        JPanel modeRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        modeRow.add(new JLabel(I18n.t("FindReplaceDialog.s15")));
+        // v3.8.0 wxr：统一表单栅格
+        FormGrid fg = new FormGrid();
+        fg.add(I18n.t("FindReplaceDialog.s14"), mFind);
+        fg.addFull(FormGrid.optionsRow(mWhole, mCase));
+        JPanel modeRow = FormGrid.optionsRow(new JLabel(I18n.t("FindReplaceDialog.s15")));
         for (JRadioButton r : mMode) modeRow.add(r);
-        gc.gridy = 2;
-        top.add(modeRow, gc);
-        top.setBorder(BorderFactory.createEmptyBorder(6, 4, 2, 4));
-        p.add(top, BorderLayout.NORTH);
+        fg.addFull(modeRow);
+        p.add(fg.panel(), BorderLayout.NORTH);
 
         JPanel mid = new JPanel(new BorderLayout());
         mid.add(new JLabel(I18n.t("FindReplaceDialog.s51")), BorderLayout.NORTH);
@@ -1018,7 +935,10 @@ public class FindReplaceDialog extends JDialog {
 
         JPanel btns = new JPanel();
         btns.setLayout(new javax.swing.BoxLayout(btns, javax.swing.BoxLayout.Y_AXIS));
-        btns.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 8));
+        // v3.8.0 wxr：按钮列加左分隔线，与结果区视觉分区
+        btns.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 1, 0, 0, ModernUI.BORDER),
+                BorderFactory.createEmptyBorder(6, 8, 6, 10)));
         btns.add(listBtn(I18n.t("FindReplaceDialog.s52"), new Runnable() { // 全部标记
             public void run() {
                 markAll();
@@ -1119,7 +1039,10 @@ public class FindReplaceDialog extends JDialog {
         JButton b = new JButton(text);
         b.setAlignmentX(Component.CENTER_ALIGNMENT);
         b.setMargin(new Insets(3, 14, 3, 14));
-        b.setMaximumSize(new Dimension(190, 30));
+        // v3.8.0 wxr：统一按钮尺寸，避免长短文案导致按钮宽度参差
+        b.setPreferredSize(new Dimension(132, 30));
+        b.setMaximumSize(new Dimension(132, 30));
+        b.setMinimumSize(new Dimension(132, 30));
         b.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 run.run();

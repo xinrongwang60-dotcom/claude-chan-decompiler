@@ -1,0 +1,849 @@
+/**
+ * ApiRoutes —— 反编译工坊功能组件（本地 HTTP 接口注册）
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.8.0）
+ *
+ * 【用途】
+ * 把 core 层已有能力注册成 /api/* 路由，供 Vue 前端调用。
+ * 这里是"后端逻辑不动、前端 Vue 重写"计划的中枢：所有反编译、搜索、AI、
+ * 历史、引擎、导出等行为都落到 core 层原方法上，Vue 只负责呈现与交互。
+ *
+ * 【接口分组】
+ *   工程   /api/project/open  /api/project/tree  /api/project/files
+ *   文件   /api/file/read    /api/file/write   /api/file/save
+ *   搜索   /api/search       /api/search/replace
+ *   导航   /api/nav/goto     /api/nav/callers  /api/nav/hierarchy
+ *   引擎   /api/engine/list  /api/engine/use   /api/engine/options
+ *   AI     /api/ai/chat(SSE) /api/ai/tools
+ *   历史   /api/history/list /api/history/restore
+ *   其它   /api/config       /api/i18n
+ */
+package cn.wxr.decompiler.core.http;
+
+import cn.wxr.decompiler.core.AiService;
+import cn.wxr.decompiler.core.Config;
+import cn.wxr.decompiler.core.EngineOptions;
+import cn.wxr.decompiler.core.GradleExporter;
+import cn.wxr.decompiler.core.I18n;
+import cn.wxr.decompiler.core.NavIndex;
+import cn.wxr.decompiler.core.Project;
+import cn.wxr.decompiler.core.TextLoader;
+import cn.wxr.decompiler.core.UserData;
+import cn.wxr.decompiler.engine.CfrEngine;
+import cn.wxr.decompiler.engine.Engine;
+import cn.wxr.decompiler.engine.FernflowerEngine;
+import cn.wxr.decompiler.engine.JadxEngine;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * v3.8.0 wxr 2026-12-04：把 core 能力注册为本地 HTTP 接口（Vue 前端对接层）。
+ */
+public final class ApiRoutes {
+
+    /** 共享的工程上下文（当前打开的工程）。 */
+    public static class Session {
+        public volatile Project project;
+        public volatile NavIndex nav;
+        public volatile String inputPath;
+
+        /** v3.8.0 wxr：引擎实例由桥接层自持（core.Config 里没有 engine 字段，
+         *  原 Swing 版把引擎放在 MainFrame 字段里，这里独立持有以便 Vue 端切换）。 */
+        public final Engine fernflower = new FernflowerEngine();
+        public final Engine cfr = new CfrEngine();
+        public final Engine jadx = new JadxEngine();
+        public volatile Engine engine;
+
+        /** 取当前工程，未打开则抛异常。 */
+        public Project require() {
+            Project p = project;
+            if (p == null) throw new IllegalStateException("尚未打开工程");
+            return p;
+        }
+
+        /** 取导航索引，未构建则惰性构建。 */
+        public NavIndex navIndex() {
+            NavIndex n = nav;
+            if (n == null) {
+                synchronized (this) {
+                    if (nav == null) {
+                        n = new NavIndex(require());
+                        nav = n;
+                    }
+                }
+            }
+            return nav;
+        }
+
+        /** 工程变化时失效索引。 */
+        public void invalidate() {
+            NavIndex n = nav;
+            if (n != null) n.invalidate();
+        }
+    }
+
+    /** v3.8.0 wxr：AI 专用工具名清单（与 MCP / AI_TOOLS.md 对齐）。 */
+    public static final String[] AI_TOOL_NAMES = {
+            "explain_class", "find_entries", "api_usage", "string_refs",
+            "security_hints", "bytecode_view", "list_entries", "read_source",
+            "search_code"};
+
+    private final LocalApiServer server;
+    private final Session session = new Session();
+
+    public ApiRoutes(LocalApiServer server) {
+        this.server = server;
+    }
+
+    public Session session() {
+        return session;
+    }
+
+    /** 注册全部路由。 */
+    public void register() {
+        registerProject();
+        registerFile();
+        registerSearch();
+        registerNav();
+        registerEngine();
+        registerAi();
+        registerHistory();
+        registerMisc();
+    }
+
+    // ================= 工程 =================
+
+    private void registerProject() {
+        server.post("/api/project/open", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                // v3.8.0 wxr：path 允许走 JSON body 或查询参数两种方式（前端/Electron 两种调用都方便）
+                String path = str(in.get("path"));
+                if (path == null || path.isEmpty()) path = c.q("path", null);
+                if (path == null || path.isEmpty()) {
+                    throw new IllegalArgumentException("缺少 path");
+                }
+                File f = new File(path);
+                if (!f.exists()) throw new IllegalArgumentException("文件不存在: " + path);
+                long t0 = System.currentTimeMillis();
+                Engine eng = session.engine == null ? session.fernflower : session.engine;
+                Project p = Project.open(f, eng);
+                session.project = p;
+                session.inputPath = path;
+                session.invalidate();
+                session.nav = null;
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("input", path);
+                r.put("singleFile", p.singleFile);
+                r.put("classCount", p.classCount());
+                r.put("fileCount", p.relFiles().size());
+                r.put("warnings", LocalApiServer.arr(new ArrayList<Object>(p.warnings)));
+                r.put("elapsedMs", System.currentTimeMillis() - t0);
+                return r;
+            }
+        });
+
+        server.get("/api/project/tree", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.project;
+                // v3.8.0 wxr：没打开工程时返回空树，不抛 500
+                if (p == null) {
+                    Map<String, Object> r0 = LocalApiServer.map("ok", true);
+                    r0.put("files", new ArrayList<Object>());
+                    r0.put("classCount", 0);
+                    return r0;
+                }
+                List<Object> out = new ArrayList<Object>();
+                for (String rel : p.relFiles()) {
+                    Map<String, Object> n = LocalApiServer.map("path", rel);
+                    n.put("name", baseName(rel));
+                    n.put("dir", dirName(rel));
+                    n.put("ext", extOf(rel));
+                    n.put("class", rel.endsWith(".class"));
+                    n.put("size", sizeOf(p, rel));
+                    out.add(n);
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("files", out);
+                r.put("classCount", p.classCount());
+                return r;
+            }
+        });
+
+        server.get("/api/project/info", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.project;
+                // v3.8.0 wxr：没打开工程时优雅返回（前端刷新页面后要靠这个探测"后端还开着工程吗"）
+                if (p == null) {
+                    Map<String, Object> r0 = LocalApiServer.map("ok", true);
+                    r0.put("input", "");
+                    r0.put("classCount", 0);
+                    r0.put("fileCount", 0);
+                    return r0;
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("input", session.inputPath);
+                r.put("singleFile", p.singleFile);
+                r.put("classCount", p.classCount());
+                r.put("fileCount", p.relFiles().size());
+                r.put("fullDone", p.fullDone());
+                r.put("warnings", LocalApiServer.arr(new ArrayList<Object>(p.warnings)));
+                return r;
+            }
+        });
+    }
+
+    // ================= 文件 =================
+
+    private void registerFile() {
+        server.get("/api/file/read", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.require();
+                String rel = c.q("rel", "");
+                if (rel.isEmpty()) throw new IllegalArgumentException("缺少 rel");
+                StringBuilder msg = new StringBuilder();
+                File java = p.javaFileFor(rel);
+                boolean decompiled = false;
+                if (java == null || !java.isFile()) {
+                    java = p.ensureDecompiled(rel, msg);
+                    decompiled = true;
+                }
+                if (java == null || !java.isFile()) {
+                    File raw = p.fileInUnpacked(rel);
+                    if (raw != null && raw.isFile()) {
+                        String text = TextLoader.readText(raw, 8L * 1024 * 1024);
+                        Map<String, Object> r = LocalApiServer.map("ok", true);
+                        r.put("rel", rel);
+                        r.put("text", text);
+                        r.put("binary", false);
+                        r.put("note", msg.toString());
+                        return r;
+                    }
+                    throw new IllegalStateException("无法读取: " + rel + (msg.length() > 0 ? " " + msg : ""));
+                }
+                String text = TextLoader.readText(java, 16L * 1024 * 1024);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("rel", rel);
+                r.put("text", text);
+                r.put("binary", false);
+                r.put("decompiled", decompiled);
+                r.put("note", msg.toString());
+                return r;
+            }
+        });
+
+        server.post("/api/file/write", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.require();
+                Map<String, Object> in = c.json();
+                String rel = str(in.get("rel"));
+                String text = in.get("text") == null ? "" : String.valueOf(in.get("text"));
+                if (rel == null || rel.isEmpty()) throw new IllegalArgumentException("缺少 rel");
+                File target = p.javaFileFor(rel);
+                if (target == null) {
+                    // 非 class 文件：写回解包缓存
+                    target = p.fileInUnpacked(rel);
+                }
+                if (target == null) throw new IllegalArgumentException("未知文件: " + rel);
+                java.io.OutputStream os = new java.io.FileOutputStream(target);
+                try {
+                    os.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } finally {
+                    os.close();
+                }
+                p.markEdited(rel);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("rel", rel);
+                r.put("editedCount", p.editedRels().size());
+                return r;
+            }
+        });
+    }
+
+    // ================= 搜索 =================
+
+    private void registerSearch() {
+        server.get("/api/search", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.require();
+                String kw = c.q("q", "");
+                if (kw.isEmpty()) throw new IllegalArgumentException("缺少 q");
+                boolean ic = c.qb("ignoreCase", true);
+                boolean re = c.qb("regex", false);
+                int type = c.qi("type", 0);
+                // v3.8.0 wxr：Project.search 的 8 参重载 = keyword/ic/regex/type/fuzzy/fuzzyName/log/prog
+                boolean fuzzy = c.qb("fuzzy", false);
+                boolean fuzzyName = c.qb("fuzzyName", false);
+                List<cn.wxr.decompiler.core.SearchHit> hits =
+                        p.search(kw, ic, re, type, fuzzy, fuzzyName, null, null);
+                List<Object> out = new ArrayList<Object>();
+                for (cn.wxr.decompiler.core.SearchHit h : hits) {
+                    Map<String, Object> m = LocalApiServer.map("rel", h.javaRel);
+                    m.put("line", h.line);
+                    m.put("text", h.text);
+                    m.put("tag", h.tag);
+                    out.add(m);
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("hits", out);
+                r.put("count", hits.size());
+                return r;
+            }
+        });
+
+        server.get("/api/search/references", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.require();
+                String word = c.q("word", "");
+                int kind = c.qi("kind", 0);
+                if (word.isEmpty()) throw new IllegalArgumentException("缺少 word");
+                List<cn.wxr.decompiler.core.SearchHit> hits = p.findReferences(word, kind, null, null);
+                List<Object> out = new ArrayList<Object>();
+                for (cn.wxr.decompiler.core.SearchHit h : hits) {
+                    Map<String, Object> m = LocalApiServer.map("rel", h.javaRel);
+                    m.put("line", h.line);
+                    m.put("text", h.text);
+                    m.put("tag", h.tag);
+                    out.add(m);
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("hits", out);
+                return r;
+            }
+        });
+    }
+
+    // ================= 导航 =================
+
+    private void registerNav() {
+        server.get("/api/nav/methods", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                NavIndex idx = session.navIndex();
+                String name = c.q("name", "");
+                if (name.isEmpty()) throw new IllegalArgumentException("缺少 name");
+                List<Object> out = new ArrayList<Object>();
+                for (NavIndex.Target t : idx.findMethods(name, c.q("prefer", null))) {
+                    out.add(targetJson(t));
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("targets", out);
+                return r;
+            }
+        });
+
+        server.get("/api/nav/classes", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                NavIndex idx = session.navIndex();
+                String name = c.q("name", "");
+                if (name.isEmpty()) throw new IllegalArgumentException("缺少 name");
+                List<Object> out = new ArrayList<Object>();
+                for (NavIndex.Target t : idx.findClasses(name, c.q("prefer", null))) {
+                    out.add(targetJson(t));
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("targets", out);
+                return r;
+            }
+        });
+
+        server.get("/api/nav/callers", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                NavIndex idx = session.navIndex();
+                String internal = c.q("internal", "");
+                String sig = c.q("sig", "");
+                if (internal.isEmpty()) throw new IllegalArgumentException("缺少 internal");
+                List<Object> out = new ArrayList<Object>();
+                for (NavIndex.Target t : idx.callersOf(internal, sig)) {
+                    out.add(targetJson(t));
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("targets", out);
+                return r;
+            }
+        });
+
+        server.get("/api/nav/hierarchy", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                NavIndex idx = session.navIndex();
+                String internal = c.q("internal", "");
+                if (internal.isEmpty()) throw new IllegalArgumentException("缺少 internal");
+                List<Object> out = new ArrayList<Object>();
+                for (NavIndex.Target t : idx.hierarchy(internal)) {
+                    out.add(targetJson(t));
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("targets", out);
+                return r;
+            }
+        });
+
+        server.get("/api/nav/line", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.require();
+                String rel = c.q("rel", "");
+                String method = c.q("method", "");
+                int line = NavIndex.methodLine(p.javaFileFor(rel), method);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("line", line);
+                return r;
+            }
+        });
+    }
+
+    // ================= 引擎 =================
+
+    private void registerEngine() {
+        server.get("/api/engine/list", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("current", currentEngineName());
+                r.put("preset", Config.get().ffPreset);
+                r.put("threads", Config.get().engineThreads);
+                r.put("prefetch", Config.get().prefetchEnabled);
+                r.put("prefetchSize", Config.get().prefetchSize);
+                List<Object> engines = new ArrayList<Object>();
+                for (Engine e : new Engine[]{session.fernflower, session.cfr, session.jadx}) {
+                    Map<String, Object> m = LocalApiServer.map("name", e.name());
+                    m.put("available", e.available());
+                    m.put("reason", e.unavailableReason());
+                    engines.add(m);
+                }
+                r.put("engines", engines);
+                List<Object> presets = new ArrayList<Object>();
+                for (String k : EngineOptions.PRESETS) {
+                    Map<String, Object> m = LocalApiServer.map("id", k);
+                    m.put("hint", EngineOptions.presetHint(k));
+                    presets.add(m);
+                }
+                r.put("presets", presets);
+                return r;
+            }
+        });
+
+        server.post("/api/engine/use", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                String name = str(in.get("engine"));
+                if (name == null) throw new IllegalArgumentException("缺少 engine");
+                Engine e;
+                if (session.fernflower.name().equalsIgnoreCase(name)) e = session.fernflower;
+                else if (session.cfr.name().equalsIgnoreCase(name)) e = session.cfr;
+                else if (session.jadx.name().equalsIgnoreCase(name)) e = session.jadx;
+                else throw new IllegalArgumentException("未知引擎: " + name);
+                session.engine = e;
+                Project p = session.project;
+                if (p != null) {
+                    p.useEngine(e);
+                    session.invalidate();
+                    session.nav = null;
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("engine", e.name());
+                return r;
+            }
+        });
+
+        // v3.8.0 wxr：引擎参数（预设 + 自定义 + 线程数 + 预取开关）
+        server.get("/api/engine/options", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Config cfg = Config.get();
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("preset", cfg.ffPreset);
+                r.put("threads", cfg.engineThreads);
+                r.put("prefetch", cfg.prefetchEnabled);
+                r.put("prefetchSize", cfg.prefetchSize);
+                r.put("customArgs", cfg.ffCustom);
+                List<Object> presets = new ArrayList<Object>();
+                for (String k : EngineOptions.PRESETS) {
+                    Map<String, Object> m = LocalApiServer.map("id", k);
+                    m.put("hint", EngineOptions.presetHint(k));
+                    presets.add(m);
+                }
+                r.put("presets", presets);
+                return r;
+            }
+        });
+
+        server.post("/api/engine/options", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                Config cfg = Config.get();
+                String preset = str(in.get("preset"));
+                if (preset != null && !preset.trim().isEmpty()) {
+                    EngineOptions.applyPreset(cfg, preset.trim());
+                }
+                String custom = str(in.get("customArgs"));
+                if (custom != null) cfg.ffCustom = custom;
+                Integer th = in.get("threads") instanceof Number
+                        ? Integer.valueOf(((Number) in.get("threads")).intValue()) : null;
+                if (th != null) {
+                    cfg.engineThreads = th.intValue();
+                    if (cfg.engineThreads < 1) cfg.engineThreads = 1;
+                    if (cfg.engineThreads > 16) cfg.engineThreads = 16;
+                }
+                Object pf = in.get("prefetch");
+                if (pf instanceof Boolean) cfg.prefetchEnabled = ((Boolean) pf).booleanValue();
+                Integer ps = in.get("prefetchSize") instanceof Number
+                        ? Integer.valueOf(((Number) in.get("prefetchSize")).intValue()) : null;
+                if (ps != null) {
+                    cfg.prefetchSize = ps.intValue();
+                    if (cfg.prefetchSize < 1) cfg.prefetchSize = 1;
+                }
+                cfg.save();
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("preset", cfg.ffPreset);
+                r.put("threads", cfg.engineThreads);
+                r.put("prefetch", cfg.prefetchEnabled);
+                r.put("prefetchSize", cfg.prefetchSize);
+                r.put("customArgs", cfg.ffCustom);
+                return r;
+            }
+        });
+
+        // v3.8.0 wxr：导出 Gradle 工程
+        server.post("/api/project/export", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.require();
+                Map<String, Object> in = c.json();
+                String dir = str(in.get("dir"));
+                if (dir == null || dir.trim().isEmpty()) throw new IllegalArgumentException("缺少导出目录");
+                final StringBuilder log = new StringBuilder();
+                GradleExporter.Result res = GradleExporter.export(p, new File(dir.trim()), log(log));
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("dir", new File(dir.trim()).getAbsolutePath());
+                r.put("deps", res.deps);
+                r.put("log", log.toString());
+                return r;
+            }
+        });
+    }
+
+    /** 引擎日志收集器（导出等长任务用）。 */
+    private static cn.wxr.decompiler.engine.EngineLog log(final StringBuilder sb) {
+        return new cn.wxr.decompiler.engine.EngineLog() {
+            public void info(String m) {
+                if (m != null && !m.isEmpty() && sb.length() < 8000) sb.append(m).append('\n');
+            }
+        };
+    }
+
+    /** 当前引擎名。 */
+    private String currentEngineName() {
+        Engine e = session.engine == null ? session.fernflower : session.engine;
+        return e.name();
+    }
+
+    // ================= AI =================
+
+    private void registerAi() {
+        // v3.8.0 wxr：真实 AI 对话。
+        //   普通模式（默认）：POST {message, scope, history[]} → {ok, reply, tools[]}
+        //   流式模式：POST {message, scope, history[], stream:true} → SSE，事件类型
+        //            open / delta / tool / done / error
+        server.post("/api/ai/chat", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                String message = str(in.get("message"));
+                if (message == null || message.trim().isEmpty()) {
+                    throw new IllegalArgumentException("消息为空");
+                }
+                String scope = str(in.get("scope"));
+                boolean full = "full".equals(scope);
+                boolean stream = Boolean.TRUE.equals(in.get("stream"));
+
+                List<String[]> history = readHistory(in.get("history"));
+                File input = session.inputPath == null ? null : new File(session.inputPath);
+
+                if (!stream) {
+                    AiService.Turn t = AiService.run(input, history, message, full, 4);
+                    Map<String, Object> r = LocalApiServer.map("ok", t.ok);
+                    r.put("reply", t.text);
+                    r.put("tools", toolCallsJson(t));
+                    if (t.error != null) r.put("error", t.error);
+                    return r;
+                }
+
+                // SSE 流式：开通道后后台跑对话，逐段回推
+                String sid0 = str(in.get("session"));
+                if (sid0 == null || sid0.isEmpty()) sid0 = "ai-" + System.currentTimeMillis();
+                final String sid = sid0;
+                final LocalApiServer.SseSession sse = server.openSse(c.exchange(), sid);
+                sse.send("open", "{\"ok\":true}");
+                final File fin = input;
+                final List<String[]> fh = history;
+                final String fmsg = message;
+                final boolean ffull = full;
+                Thread th = new Thread(new Runnable() {
+                    public void run() {
+                        try {
+                            AiService.Turn t = AiService.run(fin, fh, fmsg, ffull, 4);
+                            for (String[] tc : t.toolCalls) {
+                                Map<String, Object> m = LocalApiServer.map("name", tc[0]);
+                                m.put("output", tc[1]);
+                                sse.send("tool", cn.wxr.decompiler.core.Json.write(m));
+                            }
+                            if (t.ok) {
+                                Map<String, Object> m = LocalApiServer.map("reply", t.text);
+                                sse.send("done", cn.wxr.decompiler.core.Json.write(m));
+                            } else {
+                                Map<String, Object> m = LocalApiServer.map("error",
+                                        t.error == null ? "未知错误" : t.error);
+                                sse.send("error", cn.wxr.decompiler.core.Json.write(m));
+                            }
+                        } catch (Exception e) {
+                            try {
+                                Map<String, Object> m = LocalApiServer.map("error", String.valueOf(e));
+                                sse.send("error", cn.wxr.decompiler.core.Json.write(m));
+                            } catch (Exception ignored) {
+                            }
+                        } finally {
+                            server.closeSse(sid);
+                        }
+                    }
+                }, "cc-ai-sse");
+                th.setDaemon(true);
+                th.start();
+                return sse;
+            }
+        });
+
+        // AI 配置读写（Vue 设置中心用）
+        server.get("/api/ai/config", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Config cfg = Config.get();
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("baseUrl", cfg.aiBaseUrl);
+                r.put("model", cfg.aiModel);
+                r.put("proto", cfg.aiProto);
+                r.put("scope", cfg.aiScope);
+                // API Key 只回传是否已配置，不回传明文
+                r.put("hasKey", cfg.aiApiKey != null && !cfg.aiApiKey.trim().isEmpty());
+                r.put("keyMask", maskKey(cfg.aiApiKey));
+                return r;
+            }
+        });
+
+        server.post("/api/ai/config", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                Config cfg = Config.get();
+                String base = str(in.get("baseUrl"));
+                if (base != null && !base.trim().isEmpty()) cfg.aiBaseUrl = base.trim();
+                String model = str(in.get("model"));
+                if (model != null) cfg.aiModel = model.trim();
+                String proto = str(in.get("proto"));
+                if (proto != null) cfg.aiProto = "anthropic".equalsIgnoreCase(proto) ? "anthropic" : "openai";
+                String scope = str(in.get("scope"));
+                if (scope != null) cfg.aiScope = "full".equalsIgnoreCase(scope) ? "full" : "tool";
+                String key = str(in.get("apiKey"));
+                // 空字符串表示"保持原值"，传 "***clear***" 表示清除
+                if (key != null && !key.trim().isEmpty()) {
+                    if ("***clear***".equals(key.trim())) cfg.aiApiKey = "";
+                    else cfg.aiApiKey = key.trim();
+                }
+                cfg.save();
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("hasKey", cfg.aiApiKey != null && !cfg.aiApiKey.trim().isEmpty());
+                r.put("keyMask", maskKey(cfg.aiApiKey));
+                return r;
+            }
+        });
+
+        server.get("/api/ai/tools", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                // v3.8.0 wxr：工具清单与 AI_TOOLS.md 保持一致（见 tools/mcp 下的清单）
+                List<Object> tools = new ArrayList<Object>();
+                for (String n : AI_TOOL_NAMES) {
+                    tools.add(n);
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("tools", tools);
+                return r;
+            }
+        });
+    }
+
+    /** 工具调用记录 → JSON 数组。 */
+    private static List<Object> toolCallsJson(AiService.Turn t) {
+        List<Object> out = new ArrayList<Object>();
+        for (String[] tc : t.toolCalls) {
+            Map<String, Object> m = LocalApiServer.map("name", tc[0]);
+            m.put("output", tc[1]);
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** 请求里的 history 数组 → {role, content} 表。 */
+    @SuppressWarnings("unchecked")
+    private static List<String[]> readHistory(Object raw) {
+        List<String[]> out = new ArrayList<String[]>();
+        if (!(raw instanceof List)) return out;
+        for (Object o : (List<Object>) raw) {
+            if (!(o instanceof Map)) continue;
+            Map<String, Object> m = (Map<String, Object>) o;
+            Object role = m.get("role");
+            Object content = m.get("content");
+            if (role == null || content == null) continue;
+            out.add(new String[]{String.valueOf(role), String.valueOf(content)});
+        }
+        return out;
+    }
+
+    /** API Key 掩码显示。 */
+    private static String maskKey(String k) {
+        if (k == null || k.trim().isEmpty()) return "";
+        String t = k.trim();
+        if (t.length() <= 8) return t.substring(0, 1) + "****";
+        return t.substring(0, 4) + "****" + t.substring(t.length() - 4);
+    }
+
+    // ================= 历史 =================
+
+    private void registerHistory() {
+        server.get("/api/history/list", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.require();
+                List<Object> out = new ArrayList<Object>();
+                for (String rel : p.editedRels()) {
+                    Map<String, Object> m = LocalApiServer.map("rel", rel);
+                    out.add(m);
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("edited", out);
+                return r;
+            }
+        });
+
+        server.get("/api/bookmarks", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                List<Object> out = new ArrayList<Object>();
+                for (UserData.Bookmark b : UserData.bookmarks()) {
+                    Map<String, Object> m = LocalApiServer.map("rel", b.rel);
+                    m.put("input", b.input);
+                    m.put("label", b.label);
+                    m.put("line", b.line);
+                    m.put("note", b.note);
+                    m.put("created", b.created);
+                    out.add(m);
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("bookmarks", out);
+                return r;
+            }
+        });
+    }
+
+    // ================= 其它 =================
+
+    private void registerMisc() {
+        server.get("/api/config", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("version", Config.VERSION);
+                r.put("lang", Config.get().uiLanguage);
+                r.put("fontSize", Config.get().uiFontSize);
+                r.put("scale", Config.get().uiScale);
+                r.put("theme", Config.get().theme);
+                return r;
+            }
+        });
+
+        server.get("/api/i18n", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("lang", I18n.lang());
+                // 前端文案表由前端自持，这里只回传当前语言，供前端切换资源包
+                return r;
+            }
+        });
+
+        // v3.8.0 wxr：写配置（字号 / 缩放 / 主题 / 语言 / 编辑器字号）
+        server.post("/api/config", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                Config cfg = Config.get();
+                int fs = intOf(in.get("fontSize"), cfg.uiFontSize);
+                if (fs < 10 || fs > 22) fs = 13;
+                cfg.uiFontSize = fs;
+                int sc = intOf(in.get("scale"), cfg.uiScale);
+                if (sc < 80 || sc > 150) sc = 100;
+                cfg.uiScale = sc;
+                int ef = intOf(in.get("editorFontSize"), cfg.editorFontSize);
+                if (ef < 11 || ef > 30) ef = 15;
+                cfg.editorFontSize = ef;
+                String th = str(in.get("theme"));
+                if (th != null && !th.trim().isEmpty()) cfg.theme = th.trim();
+                String lang = str(in.get("lang"));
+                if (lang != null && !lang.trim().isEmpty()) cfg.uiLanguage = lang.trim();
+                cfg.save();
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("version", cfg.VERSION);
+                r.put("lang", cfg.uiLanguage);
+                r.put("fontSize", cfg.uiFontSize);
+                r.put("scale", cfg.uiScale);
+                r.put("editorFontSize", cfg.editorFontSize);
+                r.put("theme", cfg.theme);
+                return r;
+            }
+        });
+    }
+
+    /** 请求里的整数（容错）。 */
+    private static int intOf(Object o, int def) {
+        if (o instanceof Number) return ((Number) o).intValue();
+        if (o == null) return def;
+        try {
+            return Integer.parseInt(String.valueOf(o).trim());
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    // ---------- 工具 ----------
+
+    private static Map<String, Object> targetJson(NavIndex.Target t) {
+        Map<String, Object> m = LocalApiServer.map("kind", t.kind);
+        m.put("internal", t.internal);
+        m.put("sig", t.sig);
+        m.put("display", t.display);
+        m.put("javaRel", t.javaRel());
+        return m;
+    }
+
+    private static String str(Object o) {
+        return o == null ? null : String.valueOf(o);
+    }
+
+    private static String baseName(String rel) {
+        int i = rel.lastIndexOf('/');
+        return i < 0 ? rel : rel.substring(i + 1);
+    }
+
+    private static String dirName(String rel) {
+        int i = rel.lastIndexOf('/');
+        return i < 0 ? "" : rel.substring(0, i);
+    }
+
+    private static String extOf(String rel) {
+        String b = baseName(rel);
+        int i = b.lastIndexOf('.');
+        return i <= 0 ? "" : b.substring(i + 1);
+    }
+
+    private static long sizeOf(Project p, String rel) {
+        try {
+            File f = p.javaFileFor(rel);
+            if (f == null || !f.isFile()) f = p.fileInUnpacked(rel);
+            return (f != null && f.isFile()) ? f.length() : 0L;
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+}

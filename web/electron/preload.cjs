@@ -1,0 +1,52 @@
+/**
+ * electron/preload.cjs —— Claude 大小姐反编译工坊 · Electron 预加载脚本
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.8.0）
+ *
+ * 职责：把后端基址与令牌安全地注入 window.__CC_API__，
+ * 让渲染进程里的 Vue 代码能访问本地 HTTP 接口。
+ */
+const { contextBridge, ipcRenderer } = require('electron')
+const { webUtils } = require('electron')
+
+/**
+ * v3.8.0 wxr：同步取后端信息。
+ *
+ * 时序关键：主进程改成「先起后端、后建窗口」，所以 preload 执行时
+ * 后端已经就绪，这里用 sendSync 一次拿到，页面 load 时 __CC_API__ 即可用。
+ * （原来用 ipcRenderer.on 异步等推送，页面早已加载完，前端拿不到基址。）
+ */
+let backend = null
+try {
+  backend = ipcRenderer.sendSync('cc-backend-info-sync')
+} catch {
+  backend = null
+}
+
+const api = {
+  baseUrl: backend ? backend.baseUrl : '',
+  port: backend ? backend.port : 0,
+  token: backend ? backend.token : '',
+}
+
+contextBridge.exposeInMainWorld('__CC_API__', api)
+
+contextBridge.exposeInMainWorld('ccElectron', {
+  /** 取后端信息（同步）。 */
+  backendInfo: () => backend,
+  /** 弹系统文件选择框，拿真实磁盘路径。 */
+  pickFile: () => ipcRenderer.invoke('cc-pick-file'),
+  /**
+   * v3.8.0 wxr：取拖入文件的真实路径。
+   * Electron ≥32 起 File.path 被移除，必须走 webUtils.getPathForFile。
+   */
+  pathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file)
+    } catch {
+      return ''
+    }
+  },
+})

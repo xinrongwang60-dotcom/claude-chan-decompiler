@@ -12,3 +12,16 @@ themes/
 任务-反编译工具.md
 
 _release/
+
+# v3.8.0 wxr：Vue 前端工程的构建产物与依赖，不入库
+web/node_modules/
+web/release/
+web/dist/
+web/runtime_jre/
+web/runtime/
+web/shots/
+web/.vite/
+web/.cache/
+
+# v3.8.0 wxr：i18n 批量修复前的备份目录
+_bak_i18n_380/

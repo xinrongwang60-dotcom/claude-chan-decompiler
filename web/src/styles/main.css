@@ -1,0 +1,54 @@
+/**
+ * styles/main.css —— Claude 大小姐反编译工坊 · 全局样式
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.8.0）
+ */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC',
+    'Hiragino Sans GB', 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* 滚动条：细一点，别抢视觉 */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--el-border-color-darker);
+  border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--el-text-color-disabled);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 代码区等宽字体统一 */
+.cc-monaco,
+.cc-fallback-text,
+.cc-hit-row,
+.cc-search-row,
+.cc-nav-display {
+  font-family: 'Cascadia Mono', 'Consolas', 'JetBrains Mono', monospace;
+}

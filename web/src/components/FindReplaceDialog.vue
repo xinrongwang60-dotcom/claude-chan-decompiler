@@ -1,0 +1,245 @@
+<script setup lang="ts">
+/**
+ * FindReplaceDialog.vue —— Claude 大小姐反编译工坊 · 查找/替换对话框
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.8.0）
+ *
+ * v3.8.0 重写：替代 Swing 侧 FindReplaceDialog.java（约 1400 行）。
+ * 用户 v3.8.0 反馈"查找的组件和 UI 观感很差"，这里用 Element Plus 表单栅格
+ * 重做：标签列对齐、输入框统一高度、选项区成行、按钮列统一尺寸。
+ *
+ * 【三种范围】
+ *   当前文件 / 全部文件 / 工程全文 —— 对应 Swing 侧五个页签的核心能力
+ */
+import { computed, ref, watch } from 'vue'
+import { useAppStore } from '@/stores/app'
+import { api } from '@/api/client'
+import { ElMessage } from 'element-plus'
+
+const props = defineProps<{ modelValue: boolean; mode: 'find' | 'replace' }>()
+const emit = defineEmits<{ 'update:modelValue': [boolean] }>()
+
+const store = useAppStore()
+
+const visible = computed({
+  get: () => props.modelValue,
+  set: (v) => emit('update:modelValue', v),
+})
+
+/** 范围：当前文件 / 全部文件 / 工程全文 */
+const scope = ref<'current' | 'files' | 'project'>('current')
+const query = ref('')
+const replacement = ref('')
+/** 匹配方式：普通 / 扩展 / 正则 */
+const matchType = ref<'plain' | 'extended' | 'regex'>('plain')
+const ignoreCase = ref(true)
+const wholeWord = ref(false)
+const wrapAround = ref(true)
+const useRegex = computed(() => matchType.value === 'regex')
+
+const hits = ref<{ rel: string; line: number; text: string }[]>([])
+const running = ref(false)
+
+watch(() => props.mode, (m) => {
+  // 打开时预填选中文本
+  const sel = window.getSelection?.()?.toString()?.trim()
+  if (sel && sel.length < 200) query.value = sel
+})
+
+/** 在当前标签文本里查找，返回命中位置列表。 */
+function findInCurrent(): { start: number; end: number; line: number }[] {
+  const text = store.activeTab?.text || ''
+  const out: { start: number; end: number; line: number }[] = []
+  if (!query.value) return out
+  let flags = ignoreCase.value ? 'gi' : 'g'
+  let re: RegExp
+  try {
+    const pat = useRegex.value ? query.value : escapeRe(query.value)
+    re = new RegExp(wholeWord.value ? `\\b${pat}\\b` : pat, flags)
+  } catch {
+    return out
+  }
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) {
+    if (m.index === re.lastIndex) re.lastIndex++
+    const line = text.slice(0, m.index).split('\n').length
+    out.push({ start: m.index, end: m.index + m[0].length, line })
+    if (out.length > 2000) break
+  }
+  return out
+}
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+async function doFind() {
+  if (!query.value) return
+  running.value = true
+  try {
+    if (scope.value === 'current') {
+      const local = findInCurrent()
+      hits.value = local.map((x) => ({
+        rel: store.activeTab?.rel || '',
+        line: x.line,
+        text: (store.activeTab?.text || '').split('\n')[x.line - 1] || '',
+      }))
+      ElMessage.success(`当前文件命中 ${local.length} 处`)
+    } else {
+      const r = await api.search(query.value, {
+        ignoreCase: ignoreCase.value,
+        regex: useRegex.value,
+        type: scope.value === 'project' ? 0 : 0,
+        fuzzy: false,
+      })
+      hits.value = r.hits || []
+      ElMessage.success(`命中 ${r.count} 处`)
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
+  } finally {
+    running.value = false
+  }
+}
+
+async function doReplace() {
+  const t = store.activeTab
+  if (!t || !query.value) {
+    ElMessage.warning('没有可替换的文本标签页')
+    return
+  }
+  const local = findInCurrent()
+  if (!local.length) {
+    ElMessage.warning('未找到匹配')
+    return
+  }
+  let text = t.text
+  // 从后往前替换，避免偏移错乱
+  for (let i = local.length - 1; i >= 0; i--) {
+    const h = local[i]
+    text = text.slice(0, h.start) + replacement.value + text.slice(h.end)
+  }
+  store.updateText(t.key, text)
+  ElMessage.success(`已替换 ${local.length} 处（记得 Ctrl+S 保存）`)
+}
+
+/** 点击命中列表跳转到对应行。 */
+function jumpTo(h: { rel: string; line: number }) {
+  if (h.rel !== store.activeTab?.rel) {
+    store.openFile(h.rel).then(() => {})
+  }
+}
+</script>
+
+<template>
+  <el-dialog v-model="visible" :title="$t('find.title')" width="720px" :close-on-click-modal="false">
+    <el-form label-width="88px" label-position="left" class="cc-find-form">
+      <el-form-item :label="$t('find.query')">
+        <el-input v-model="query" placeholder="要查找的文本" clearable @keyup.enter="doFind" />
+      </el-form-item>
+
+      <el-form-item v-if="mode === 'replace'" :label="$t('find.replacement')">
+        <el-input v-model="replacement" placeholder="替换后的文本" clearable />
+      </el-form-item>
+
+      <el-form-item :label="$t('find.scope')">
+        <el-radio-group v-model="scope">
+          <el-radio-button value="current">{{ $t('find.scopeCurrent') }}</el-radio-button>
+          <el-radio-button value="files">{{ $t('find.scopeFiles') }}</el-radio-button>
+          <el-radio-button value="project">{{ $t('find.scopeProject') }}</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+
+      <el-form-item :label="$t('find.match')">
+        <el-radio-group v-model="matchType">
+          <el-radio-button value="plain">{{ $t('find.plain') }}</el-radio-button>
+          <el-radio-button value="extended">{{ $t('find.extended') }}</el-radio-button>
+          <el-radio-button value="regex">{{ $t('find.regex') }}</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+
+      <el-form-item :label="$t('find.options')">
+        <el-checkbox v-model="ignoreCase">{{ $t('find.ignoreCase') }}</el-checkbox>
+        <el-checkbox v-model="wholeWord">{{ $t('find.wholeWord') }}</el-checkbox>
+        <el-checkbox v-model="wrapAround">{{ $t('find.wrap') }}</el-checkbox>
+      </el-form-item>
+    </el-form>
+
+    <div v-if="hits.length" class="cc-find-hits">
+      <div class="cc-find-hits-title">{{ hits.length }} {{ $t('find.hits') }}</div>
+      <el-scrollbar height="180px">
+        <div
+          v-for="(h, i) in hits"
+          :key="i"
+          class="cc-hit-row"
+          @click="jumpTo(h)"
+        >
+          <span class="cc-hit-rel">{{ h.rel }}</span>
+          <span class="cc-hit-line">{{ h.line }}</span>
+          <span class="cc-hit-text">{{ h.text.trim() }}</span>
+        </div>
+      </el-scrollbar>
+    </div>
+
+    <template #footer>
+      <el-button @click="visible = false">{{ $t('find.close') }}</el-button>
+      <el-button type="primary" :loading="running" @click="doFind">{{ $t('find.findBtn') }}</el-button>
+      <el-button v-if="mode === 'replace'" type="warning" :loading="running" @click="doReplace">
+        {{ $t('find.replaceBtn') }}
+      </el-button>
+    </template>
+  </el-dialog>
+</template>
+
+<style scoped>
+.cc-find-form :deep(.el-form-item) {
+  margin-bottom: 14px;
+}
+
+.cc-find-hits {
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.cc-find-hits-title {
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+}
+
+.cc-hit-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: var(--el-font-family-monospace, monospace);
+}
+
+.cc-hit-row:hover {
+  background: var(--el-fill-color-light);
+}
+
+.cc-hit-rel {
+  color: var(--el-color-primary);
+  flex: none;
+}
+
+.cc-hit-line {
+  color: var(--el-text-color-secondary);
+  flex: none;
+  min-width: 40px;
+}
+
+.cc-hit-text {
+  color: var(--el-text-color-regular);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

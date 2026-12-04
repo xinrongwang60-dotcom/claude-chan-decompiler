@@ -37,6 +37,14 @@ public final class AiBridge {
 
     /** 给 system prompt 的工具目录（权限档不同内容不同） */
     public static String catalog() {
+        return catalog(fullScope());
+    }
+
+    /**
+     * v3.8.0 wxr：按指定权限档生成工具目录。
+     * Vue 前端每次请求都可能带自己的权限档（不再依赖全局 Config.aiScope）。
+     */
+    public static String catalog(boolean full) {
         StringBuilder sb = new StringBuilder();
         sb.append("可用工具（调用格式：<tool>{\"name\":\"工具名\",\"args\":{参数}}</tool>，一行一个调用；")
           .append("无需调用时正常回答即可）：\n");
@@ -52,7 +60,7 @@ public final class AiBridge {
         sb.append("  apk_info {}                              APK 信息（权限/组件/签名摘要）\n");
         sb.append("  read_file {path:D:\\a\\b.txt, maxKB:100}   读本地文本文件\n");
         sb.append("  list_files {path:D:\\dir}                 列本地目录\n");
-        if (fullScope()) {
+        if (full) {
             sb.append("【完全权限】以下写操作可用：\n");
             sb.append("  decompile_all {}                         全量反编译当前包（返回输出目录）\n");
             sb.append("  export_gradle {dir:D:\\out}               导出 Gradle 工程\n");
@@ -72,9 +80,17 @@ public final class AiBridge {
      * @param args  参数表（MiniJson.parse 出来的 Map）
      */
     public static String exec(File input, String name, Map<String, Object> args) {
+        return exec(input, name, args, fullScope());
+    }
+
+    /**
+     * v3.8.0 wxr：按指定权限档执行一次工具调用。
+     * Vue 前端每次请求自带权限档时走这个重载，不污染全局 Config.aiScope。
+     */
+    public static String exec(File input, String name, Map<String, Object> args, boolean full) {
         long t0 = System.currentTimeMillis();
         try {
-            String out = doExec(input, name, args);
+            String out = doExec(input, name, args, full);
             String tail = "  [" + (System.currentTimeMillis() - t0) + "ms]";
             if (out == null) out = "OK（无输出）";
             return truncate(out + tail);
@@ -83,7 +99,7 @@ public final class AiBridge {
         }
     }
 
-    private static String doExec(File input, String name, Map<String, Object> args) throws Exception {
+    private static String doExec(File input, String name, Map<String, Object> args, boolean full) throws Exception {
         if (name == null) return "FAIL: 工具名为空";
         name = name.trim();
         String cls = argStr(args, "class");
@@ -103,7 +119,7 @@ public final class AiBridge {
         if ("read_file".equals(name))       return readFile(new File(argStr(args, "path")), argInt(args, "maxKB", 100));
         if ("list_files".equals(name))      return listFiles(new File(argStr(args, "path")));
         // 写操作（仅 full 档）
-        if (fullScope()) {
+        if (full) {
             if ("decompile_all".equals(name)) {
                 Project p = Project.open(input, null);
                 StringBuilder msg = new StringBuilder();
@@ -135,7 +151,7 @@ public final class AiBridge {
                         : "FAIL: 补丁失败\n编译错误:\n" + join(r.errors) + "\n" + msg;
             }
         }
-        return "FAIL: 未知工具或权限不足: " + name + (fullScope() ? "" : "（当前为只读权限档）");
+        return "FAIL: 未知工具或权限不足: " + name + (full ? "" : "（当前为只读权限档）");
     }
 
     // ---------- 参数助手 ----------

@@ -48,14 +48,41 @@ jobs:
           javac -encoding UTF-8 -source 1.8 -target 1.8 -nowarn -cp build -d build/_test \
             _test/HistoryStoreTest.java _test/FormatDetectTest.java _test/I18nTest.java \
             _test/cn/wxr/decompiler/ui/SyntaxSniffTest.java _test/cn/wxr/decompiler/core/EngineOptionsTest.java \
-            _test/HexTextTest.java
+            _test/HexTextTest.java \
+            _test/NavIndex370Test.java \
+            _test/UpdateChecker370Test.java \
+            _test/ApiServer380Test.java \
+            _test/AiService380Test.java
           java -Dfile.encoding=UTF-8 -cp build:build/_test HistoryStoreTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.FormatDetectTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.I18nTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.SyntaxSniffTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.EngineOptionsTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test HexTextTest
+          java -Dfile.encoding=UTF-8 -cp build:build/_test NavIndex370Test
+          java -Dfile.encoding=UTF-8 -cp build:build/_test UpdateChecker370Test
+          # v3.8.0 wxr：HTTP 桥接层端到端测试（真实打开 lib/cfr-bcv.jar）
+          java -Dfile.encoding=UTF-8 -cp build:build/_test ApiServer380Test lib/cfr-bcv.jar
+          # v3.8.0 wxr：AI 编排与 AI 配置接口测试
+          java -Dfile.encoding=UTF-8 -cp build:build/_test AiService380Test
           echo "core tests passed"
+
+      # v3.8.0 wxr：Vue 前端类型检查 + 构建门禁
+      # 前端编译不过就不允许发版（此前只测 Java 侧，前端崩了没人拦）
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build Vue frontend (gate)
+        working-directory: web
+        run: |
+          set -euxo pipefail
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build:only
 
       # wxr 2026-12-04：发版门禁——README 下载段版本标注必须与 Config.VERSION 一致，
       # 防止发新版后忘记同步 README「下载安装」展示信息（latest 直链本身由下面步骤自动复制）
@@ -219,3 +246,89 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: installer/*.msi
+
+  # wxr 2026-12-04: v3.8.0 Vue 3 前端 + Electron 桌面版安装包
+  # 与上面的 jpackage MSI 并行产出，互为补充：
+  #   - jpackage MSI：Swing 原生版，体积小、启动快
+  #   - Electron 版：Vue 3 现代界面，界面观感与组件体验更好
+  electron-installer:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 8 (for javac)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Set up JDK 21 (for jlink)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build backend jar
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p build dist/lib
+          find src -name '*.java' > build/sources.txt
+          javac -encoding UTF-8 -source 1.8 -target 1.8 -g -nowarn -cp lib/rsyntaxtextarea.jar -d build @build/sources.txt
+          mkdir -p build/res/i18n
+          cp res/i18n/*.properties build/res/i18n/
+          cp res/donate.png build/donate.png
+          ( cd build && jar xf ../lib/rsyntaxtextarea.jar )
+          jar cfe dist/ClaudeChan.jar cn.wxr.decompiler.Main -C build .
+          cp lib/cfr-bcv.jar lib/dex2jar-bcv.jar dist/lib/
+          mkdir -p dist/themes
+
+      - name: Build Electron desktop package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cd web
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build:only
+          # 内置精简 JRE：用户免装 JDK
+          # jdk.httpserver 必须带上——HTTP 桥接层用 com.sun.net.httpserver，缺了后端直接 NoClassDefFoundError
+          $mods = @(
+            'java.base','java.logging','java.management','java.naming','java.sql',
+            'java.xml','java.desktop','java.datatransfer','jdk.unsupported',
+            'jdk.crypto.ec','jdk.localedata','jdk.charsets','jdk.compiler',
+            'jdk.zipfs','jdk.httpserver'
+          ) -join ','
+          & "$env:JAVA_HOME_21_X64\bin\jlink.exe" `
+            --add-modules $mods `
+            --no-header-files --no-man-pages --compress=2 `
+            --include-locales=zh,en,ja,ko `
+            --output runtime_jre
+          # app-builder 需要 7za 解压 winCodeSign/nsis；npm 包里自带，放进 PATH
+          $env:PATH = "$PWD\node_modules\7zip-bin\win\x64;$env:PATH"
+          $env:ELECTRON_BUILDER_BINARIES_MIRROR = 'https://registry.npmmirror.com/-/binary/electron-builder-binaries/'
+          $env:NO_PROXY = '*'
+          npx electron-builder --config electron-builder.config.ts --win nsis msi
+          Get-ChildItem release | Select-Object Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeChan-electron
+          path: web/release/*.exe
+          path: web/release/*.msi
+
+      - name: Attach electron installer to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: web/release/*.exe

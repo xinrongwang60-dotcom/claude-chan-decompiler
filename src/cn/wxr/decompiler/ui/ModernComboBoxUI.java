@@ -8,6 +8,7 @@
 package cn.wxr.decompiler.ui;
 
 import javax.swing.BorderFactory;
+import javax.swing.ComboBoxEditor;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.Icon;
 import javax.swing.JButton;
@@ -15,6 +16,7 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JTextField;
 import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicComboBoxUI;
 import java.awt.BasicStroke;
@@ -26,10 +28,18 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.util.ArrayList;
+import java.util.List;
 
 /** 圆角下拉框：自绘边框、细箭头、留白渲染器、选中行柔和底色 */
 public final class ModernComboBoxUI extends BasicComboBoxUI {
     private static final String FONT = "Microsoft YaHei UI";
+
+    /**
+     * v3.8.0 wxr 2026-12-04：已应用过的可编辑下拉框登记在册，
+     * 主题切换后统一刷新编辑器配色（否则换肤后输入框底色仍是旧主题色）。
+     */
+    private static final List<JComboBox> EDITABLES = new ArrayList<JComboBox>();
 
     public static void apply(JComboBox combo) {
         if (!(combo.getUI() instanceof ModernComboBoxUI)) combo.setUI(new ModernComboBoxUI());
@@ -39,8 +49,55 @@ public final class ModernComboBoxUI extends BasicComboBoxUI {
         }
         combo.setOpaque(false);
         combo.setForeground(ModernUI.TEXT);
-        combo.setFont(new Font(FONT, Font.PLAIN, 13));
+        // v3.8.0 wxr：字号跟随全局设置（原来写死 13，设置中心调字号对下拉框无效）
+        combo.setFont(new Font(FONT, Font.PLAIN, ModernUI.scaledFontSize()));
         combo.setBorder(new EmptyBorder(0, 10, 0, 2));
+        if (combo.isEditable()) {
+            styleEditor(combo);
+            boolean known = false;
+            for (JComboBox c : EDITABLES) {
+                if (c == combo) { known = true; break; }
+            }
+            if (!known) EDITABLES.add(combo);
+        }
+    }
+
+    /**
+     * v3.8.0 wxr 2026-12-04：可编辑下拉框的编辑器此前是
+     * BasicComboBoxEditor$BorderlessTextField（无背景、无边框），
+     * 在浅色主题下与面板同色 —— 界面上"看不见输入框"，只剩一根闪烁光标，
+     * 看起来像输入框塌成了 3px 细线。这里统一补底色、边框、最小高度与内边距。
+     */
+    static void styleEditor(JComboBox combo) {
+        if (combo == null) return;
+        ComboBoxEditor ed = combo.getEditor();
+        if (ed == null) return;
+        Component c = ed.getEditorComponent();
+        if (!(c instanceof JTextField)) return;
+        JTextField tf = (JTextField) c;
+        Color bg = ModernUI.SURFACE != null ? ModernUI.SURFACE : Color.WHITE;
+        Color fg = ModernUI.TEXT != null ? ModernUI.TEXT : Color.DARK_GRAY;
+        Color line = ModernUI.BORDER != null ? ModernUI.BORDER : new Color(0xC8, 0xC8, 0xC8);
+        Color accent = ModernUI.ACCENT != null ? ModernUI.ACCENT : new Color(0xE2, 0x6A, 0x4A);
+        tf.setOpaque(true);
+        tf.setBackground(bg);
+        tf.setForeground(fg);
+        tf.setCaretColor(accent);
+        tf.setSelectionColor(ModernUI.ACCENT_SOFT != null
+                ? ModernUI.ACCENT_SOFT : new Color(0xF2, 0xD5, 0xCC));
+        tf.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 1, 1, 1, line),
+                BorderFactory.createEmptyBorder(1, 6, 1, 6)));
+        tf.setMinimumSize(new Dimension(80, 24));
+        if (tf.getColumns() < 8) tf.setColumns(8);
+    }
+
+    /** v3.8.0 wxr：主题切换后刷新所有可编辑下拉框的编辑器配色 */
+    public static void refreshEditors() {
+        for (JComboBox c : new ArrayList<JComboBox>(EDITABLES)) {
+            styleEditor(c);
+            c.repaint();
+        }
     }
 
     protected JButton createArrowButton() {

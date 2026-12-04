@@ -3,7 +3,7 @@
  *
  * 开发者：wxr
  * 联系邮箱：2807660832@qq.com
- * 更新时间：2026-12-04（v3.6.0）
+ * 更新时间：2026-12-04（v3.7.0）
  */
 package cn.wxr.decompiler.ui;
 
@@ -75,6 +75,11 @@ final class CodeView extends JPanel {
         void onWord(String word);
     }
 
+    /** 代码导航动作（v3.7.0 wxr）：kind 0=跳转定义 1=调用者 2=继承层级 */
+    public interface NavAction {
+        void navigate(String word, int kind);
+    }
+
     /** 当前文件动作：打开所在位置 / 复制路径 */
     public interface FileAction {
         void openLocation();
@@ -101,6 +106,7 @@ final class CodeView extends JPanel {
     private PosListener posListener;
     private WordAction wordAction;
     private WordAction mappingAction;
+    private NavAction navAction;
     private FileAction fileAction;
     private ExternalAction externalAction;
 
@@ -251,11 +257,48 @@ final class CodeView extends JPanel {
         pop.add(miRef);
         pop.add(miMap);
         pop.addSeparator();
+        final JMenuItem miGoto = new JMenuItem(I18n.t("CodeView.s391"));
+        miGoto.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent e) { fireNav(0); }
+        });
+        final JMenuItem miCallers = new JMenuItem(I18n.t("CodeView.s392"));
+        miCallers.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent e) { fireNav(1); }
+        });
+        final JMenuItem miHierarchy = new JMenuItem(I18n.t("CodeView.s393"));
+        miHierarchy.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent e) { fireNav(2); }
+        });
+        pop.add(miGoto);
+        pop.add(miCallers);
+        pop.add(miHierarchy);
+        pop.addSeparator();
         pop.add(miLoc);
         pop.add(miPath);
         pop.add(miExt);
         ModernMenuUI.applyPopup(pop);
         pane.addMouseListener(new MouseAdapter() {
+            public void mouseClicked(MouseEvent e) {
+                // v3.7.0 wxr：Ctrl+左键点击方法名直接跳转定义
+                if (navAction != null && e.isControlDown() && !e.isPopupTrigger()
+                        && e.getButton() == MouseEvent.BUTTON1) {
+                    try {
+                        int off = pane.viewToModel(e.getPoint());
+                        if (off >= 0) {
+                            String text = pane.getText();
+                            int a = off, b = off;
+                            if (a < text.length() && isIdent(text.charAt(a))) {
+                                while (a > 0 && isIdent(text.charAt(a - 1))) a--;
+                                while (b < text.length() && isIdent(text.charAt(b))) b++;
+                                String w = text.substring(a, b);
+                                if (!w.isEmpty()) navAction.navigate(w, 0);
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+
             public void mousePressed(MouseEvent e) {
                 maybeShow(e);
             }
@@ -271,6 +314,9 @@ final class CodeView extends JPanel {
                 miRef.setText(w == null ? I18n.t("CodeView.s373") : I18n.t("MainFrame.s295") + w + "」");
                 miMap.setEnabled(mappingAction != null && w != null);
                 miMap.setText(w == null ? I18n.t("CodeView.s374") : I18n.t("CodeView.s375") + w + "」");
+                miGoto.setEnabled(navAction != null && w != null);
+                miCallers.setEnabled(navAction != null && w != null);
+                miHierarchy.setEnabled(navAction != null && w != null);
                 miLoc.setEnabled(fileAction != null);
                 miPath.setEnabled(fileAction != null);
                 miExt.setEnabled(externalAction != null);
@@ -291,9 +337,20 @@ final class CodeView extends JPanel {
         mappingAction = a;
     }
 
+    /** 注册代码导航动作（v3.7.0）：Ctrl+点击跳定义 / 右键调用者与继承 */
+    void setNavAction(NavAction a) {
+        navAction = a;
+    }
+
     /** 注册外部编辑器动作（v2.9.4）：MainFrame 传入当前文件路径，右键菜单直接启动 */
     void setExternalAction(ExternalAction a) {
         externalAction = a;
+    }
+
+    /** 触发导航动作（v3.7.0 wxr） */
+    private void fireNav(int kind) {
+        String w = selectedWord();
+        if (w != null && navAction != null) navAction.navigate(w, kind);
     }
 
     /** 取选中文本；没有选区则取光标附近的标识符（字母数字 _$） */

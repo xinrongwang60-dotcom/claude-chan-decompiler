@@ -1,0 +1,275 @@
+/**
+ * api/client.ts —— Claude 大小姐反编译工坊 · Vue 前端 API 客户端
+ *
+ * 开发者：wxr
+ * 联系邮箱：2807660832@qq.com
+ * 更新时间：2026-12-04（v3.8.0）
+ *
+ * 对接后端 core/http/LocalApiServer：
+ *  - 基址：开发期走 Vite 代理（相对路径 /api），打包后走 Electron 注入的绝对地址
+ *  - 鉴权：所有业务请求带 X-CC-Token 头（后端随机生成，bootstrap 时下发）
+ */
+
+export interface ApiResult<T = any> {
+  ok: boolean
+  error?: string
+  [key: string]: any
+}
+
+/** 后端基址。Electron 启动时由 preload 注入到 window.__CC_API__。 */
+function baseUrl(): string {
+  const w = window as any
+  if (w.__CC_API__ && w.__CC_API__.baseUrl) return w.__CC_API__.baseUrl
+  return ''
+}
+
+/** 令牌缓存。 */
+let token = ''
+
+export function setToken(t: string) {
+  token = t || ''
+}
+
+export function getToken(): string {
+  return token
+}
+/**
+ * v3.8.0 wxr：统一请求封装。
+ * 自动带 token，自动解析 JSON，出错时抛出带后端错误信息的 Error。
+ */
+export async function request<T = any>(
+  path: string,
+  options: { method?: string; body?: any; query?: Record<string, any> } = {},
+): Promise<T> {
+  const method = options.method || 'GET'
+  let url = baseUrl() + path
+  const qs = options.query ? toQuery(options.query) : ''
+  if (qs) url += (url.includes('?') ? '&' : '?') + qs
+
+  const headers: Record<string, string> = {}
+  if (token) headers['X-CC-Token'] = token
+  let body: string | undefined
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify(options.body)
+  }
+
+  const res = await fetch(url, { method, headers, body })
+  const text = await res.text()
+  let json: any = null
+  try {
+    json = text ? JSON.parse(text) : null
+  } catch {
+    throw new Error(`响应不是 JSON: ${text.slice(0, 200)}`)
+  }
+  if (!res.ok) {
+    throw new Error(json?.error || `请求失败 HTTP ${res.status}`)
+  }
+  if (json && json.ok === false) {
+    throw new Error(json.error || '请求失败')
+  }
+  return json as T
+}
+
+function toQuery(obj: Record<string, any>): string {
+  const parts: string[] = []
+  for (const k of Object.keys(obj)) {
+    const v = obj[k]
+    if (v === undefined || v === null || v === '') continue
+    parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+  }
+  return parts.join('&')
+}
+
+/** 拉取后端令牌（应用启动时调一次）。 */
+export async function bootstrap(): Promise<{ token: string; version: string }> {
+  // v3.8.0 wxr：Electron 下 preload 已同步注入 baseUrl + token，
+  // 直接用注入的令牌，不必再请求一次 /api/bootstrap。
+  const injected = (window as any).__CC_API__
+  if (injected && injected.token) {
+    token = injected.token
+    return { token, version: '' }
+  }
+  const r = await request<{ token: string; version: string }>('/api/bootstrap')
+  token = r.token
+  return r
+}
+
+// ---------------- 业务接口 ----------------
+
+export interface TreeFile {
+  path: string
+  name: string
+  dir: string
+  ext: string
+  class: boolean
+  size: number
+}
+
+export interface NavTarget {
+  kind: string
+  internal: string
+  sig: string
+  display: string
+  javaRel: string
+}
+
+export interface SearchHit {
+  rel: string
+  line: number
+  text: string
+  tag: string
+}
+
+export const api = {
+  ping: () => request<{ ok: boolean; version: string }>('/api/ping'),
+
+  openProject: (path: string) =>
+    request<{ ok: boolean; classCount: number; fileCount: number; elapsedMs: number }>(
+      '/api/project/open',
+      { method: 'POST', body: { path } },
+    ),
+
+  tree: () => request<{ files: TreeFile[]; classCount: number }>('/api/project/tree'),
+
+  projectInfo: () => request<{ input: string; classCount: number; fileCount: number }>('/api/project/info'),
+
+  readFile: (rel: string) =>
+    request<{ rel: string; text: string; binary: boolean; decompiled?: boolean; note: string }>(
+      '/api/file/read',
+      { query: { rel } },
+    ),
+
+  writeFile: (rel: string, text: string) =>
+    request<{ rel: string; editedCount: number }>('/api/file/write', {
+      method: 'POST',
+      body: { rel, text },
+    }),
+
+  search: (q: string, opts: { ignoreCase?: boolean; regex?: boolean; type?: number; fuzzy?: boolean } = {}) =>
+    request<{ hits: SearchHit[]; count: number }>('/api/search', {
+      query: { q, ignoreCase: opts.ignoreCase ?? true, regex: opts.regex ?? false, type: opts.type ?? 0, fuzzy: opts.fuzzy ?? false },
+    }),
+
+  references: (word: string, kind = 0) =>
+    request<{ hits: SearchHit[] }>('/api/search/references', { query: { word, kind } }),
+
+  navMethods: (name: string, prefer?: string) =>
+    request<{ targets: NavTarget[] }>('/api/nav/methods', { query: { name, prefer } }),
+
+  navClasses: (name: string, prefer?: string) =>
+    request<{ targets: NavTarget[] }>('/api/nav/classes', { query: { name, prefer } }),
+
+  navCallers: (internal: string, sig?: string) =>
+    request<{ targets: NavTarget[] }>('/api/nav/callers', { query: { internal, sig } }),
+
+  navHierarchy: (internal: string) =>
+    request<{ targets: NavTarget[] }>('/api/nav/hierarchy', { query: { internal } }),
+
+  navLine: (rel: string, method: string) =>
+    request<{ line: number }>('/api/nav/line', { query: { rel, method } }),
+
+  engines: () =>
+    request<{
+      current: string
+      presets: { id: string; hint: string }[]
+      engines: { name: string; available: boolean; reason: string }[]
+    }>('/api/engine/list'),
+
+  useEngine: (engine: string) =>
+    request<{ engine: string }>('/api/engine/use', { method: 'POST', body: { engine } }),
+
+  /** 读引擎参数。 */
+  engineOptions: () =>
+    request<{
+      ok: boolean
+      preset: string
+      threads: number
+      prefetch: boolean
+      prefetchSize: number
+      customArgs: string
+      presets: { id: string; hint: string }[]
+    }>('/api/engine/options'),
+
+  /** 写引擎参数（下次反编译生效）。 */
+  setEngineOptions: (cfg: {
+    preset?: string
+    threads?: number
+    prefetch?: boolean
+    prefetchSize?: number
+    customArgs?: string
+  }) =>
+    request<{
+      ok: boolean
+      preset: string
+      threads: number
+      prefetch: boolean
+      prefetchSize: number
+      customArgs: string
+    }>('/api/engine/options', { method: 'POST', body: cfg }),
+
+  /** 导出 Gradle 工程。 */
+  exportGradle: (dir: string) =>
+    request<{ ok: boolean; dir: string; deps: string[]; log: string }>('/api/project/export', {
+      method: 'POST',
+      body: { dir },
+    }),
+
+  aiTools: () => request<{ tools: string[] }>('/api/ai/tools'),
+
+  /** AI 对话（普通 JSON 模式，SSE 不可用时的降级路径）。 */
+  aiChat: (message: string, scope: string, history: { role: string; content: string }[] = []) =>
+    request<{ ok: boolean; reply: string; tools?: { name: string; output: string }[]; error?: string }>(
+      '/api/ai/chat',
+      { method: 'POST', body: { message, scope, history } },
+    ),
+
+  /** 读 AI 配置（API Key 只回传掩码，不回传明文）。 */
+  aiConfig: () =>
+    request<{
+      ok: boolean
+      baseUrl: string
+      model: string
+      proto: string
+      scope: string
+      hasKey: boolean
+      keyMask: string
+    }>('/api/ai/config'),
+
+  /** 写 AI 配置（apiKey 传空串表示保持原值）。 */
+  setAiConfig: (cfg: {
+    baseUrl?: string
+    model?: string
+    proto?: string
+    scope?: string
+    apiKey?: string
+  }) => request<{ ok: boolean; hasKey: boolean; keyMask: string }>('/api/ai/config', {
+    method: 'POST',
+    body: cfg,
+  }),
+
+  bookmarks: () => request<{ bookmarks: any[] }>('/api/bookmarks'),
+
+  editedFiles: () => request<{ edited: { rel: string }[] }>('/api/history/list'),
+
+  config: () =>
+    request<{ version: string; lang: string; fontSize: number; scale: number; theme: string }>('/api/config'),
+
+  /** 写界面配置（字号 / 缩放 / 主题 / 语言）。 */
+  setConfig: (cfg: {
+    fontSize?: number
+    scale?: number
+    editorFontSize?: number
+    theme?: string
+    lang?: string
+  }) =>
+    request<{
+      ok: boolean
+      version: string
+      lang: string
+      fontSize: number
+      scale: number
+      editorFontSize: number
+      theme: string
+    }>('/api/config', { method: 'POST', body: cfg }),
+}

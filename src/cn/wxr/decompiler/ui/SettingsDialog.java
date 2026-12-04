@@ -100,6 +100,8 @@ public class SettingsDialog extends JDialog {
     // v3.6.0 wxr：全局界面字号与缩放
     private final JComboBox<Integer> uiFontBox = new JComboBox<Integer>();
     private final JComboBox<Integer> uiScaleBox = new JComboBox<Integer>();
+    /** v3.7.0 wxr：启动时自动检查更新开关 */
+    private final JCheckBox updateEnabledBox = new JCheckBox(I18n.t("SettingsDialog.s39"));
     // 历史备份
     private final JCheckBox histEnabled = new JCheckBox(I18n.t("SettingsDialog.s14"));
     private final JTextField histKeep = new JTextField(6);
@@ -108,6 +110,8 @@ public class SettingsDialog extends JDialog {
     private final JTextField histThrottle = new JTextField(6);
     // 外部编辑器
     private final JTextField editorPath = new JTextField(28);
+    // v3.8.0 wxr：启动时自动展开 AI 助手（默认关闭，用户可在此开启）
+    private final JCheckBox aiAutoOpenBox = new JCheckBox(I18n.t("SettingsDialog.s42"));
     // AI 助手
     private final JComboBox<String> aiBase = new JComboBox<String>();
     private final JPasswordField aiKey = new JPasswordField("", 22);
@@ -261,6 +265,21 @@ public class SettingsDialog extends JDialog {
         JLabel tip = new JLabel(I18n.t("SettingsDialog.s10"));
         tip.setFont(small);
         p.add(tip, gc);
+
+        // v3.7.0 wxr：更新检查设置（低风险版，只检查/只提示）
+        gc.gridy++;
+        gc.insets = new Insets(12, 4, 4, 4);
+        JPanel updateRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        updateRow.setOpaque(false);
+        updateRow.add(updateEnabledBox);
+        JButton checkNow = new JButton(I18n.t("SettingsDialog.s40"));
+        checkNow.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if (main != null) main.checkUpdateAsync(true);
+            }
+        });
+        updateRow.add(checkNow);
+        p.add(updateRow, gc);
 
         JScrollPane sp = new JScrollPane(p);
         sp.setBorder(null);
@@ -462,6 +481,11 @@ public class SettingsDialog extends JDialog {
                 p.add(aiScope, gc);
             }
         }
+        // v3.8.0 wxr：AI 助手默认关闭，这里给一个可见开关
+        gc.gridx = 0; gc.gridy = labels.length; gc.fill = GridBagConstraints.NONE; gc.weightx = 0;
+        p.add(new JLabel(""), gc);
+        gc.gridx = 1; gc.fill = GridBagConstraints.HORIZONTAL; gc.weightx = 1;
+        p.add(aiAutoOpenBox, gc);
         return p;
     }
 
@@ -482,6 +506,10 @@ public class SettingsDialog extends JDialog {
         fontBox.setSelectedItem(Integer.valueOf(c.editorFontSize));
         uiFontBox.setSelectedItem(Integer.valueOf(c.uiFontSize));
         uiScaleBox.setSelectedItem(Integer.valueOf(c.uiScale));
+        // v3.7.0 wxr：更新检查开关
+        updateEnabledBox.setSelected(c.updateCheckEnabled);
+        // v3.8.0 wxr：AI 助手启动时自动展开开关
+        aiAutoOpenBox.setSelected(c.aiDockAutoOpen);
         // 历史备份
         histEnabled.setSelected(c.historyEnabled);
         histKeep.setText(String.valueOf(c.historyKeep));
@@ -517,6 +545,8 @@ public class SettingsDialog extends JDialog {
             c.uiFontSize = ufs == null ? 13 : ufs;
             Integer us = (Integer) uiScaleBox.getSelectedItem();
             c.uiScale = us == null ? 100 : us;
+            // v3.7.0 wxr：更新检查开关
+            c.updateCheckEnabled = updateEnabledBox.isSelected();
             // 历史备份
             c.historyEnabled = histEnabled.isSelected();
             c.historyKeep = Math.max(1, Integer.parseInt(histKeep.getText().trim()));
@@ -534,6 +564,8 @@ public class SettingsDialog extends JDialog {
             c.aiModel = m == null ? "" : m.toString().trim();
             c.aiProto = aiProto.getSelectedIndex() == 1 ? "anthropic" : "openai";
             c.aiScope = aiScope.getSelectedIndex() == 1 ? "full" : "tool";
+            // v3.8.0 wxr：AI 助手默认关闭，此开关决定启动时是否自动展开面板
+            c.aiDockAutoOpen = aiAutoOpenBox.isSelected();
             c.save();
         } catch (NumberFormatException nfe) {
             JOptionPane.showMessageDialog(this,
