@@ -148,10 +148,19 @@ async function bootBackend() {
   }
 }
 
-app.whenReady().then(async () => {
-  // 先起后端，再开窗口（保证 preload 能同步取到后端信息）
-  await bootBackend()
+app.whenReady().then(() => {
+  // wxr 2026-12-04 fix：先建窗口，再异步起后端。
+  // 原写法 await bootBackend() 卡住时（内置 JRE/jar 启动慢或失败），窗口永远不创建，
+  // 用户看到的就是「双击没反应」。窗口先出来，后端好了再广播 cc-backend-ready。
   createWindow()
+  bootBackend().then((ok) => {
+    if (!ok) return
+    // 后端就绪后推送给渲染进程；preload 的同步值此时仍是 null，
+    // 前端 bootstrap() 会 fallback 到 /api/bootstrap，拿到 token 即可用。
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send('cc-backend-ready', backendInfo)
+    }
+  })
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

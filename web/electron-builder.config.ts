@@ -67,7 +67,9 @@ const config: Configuration = {
     // 统一交给 win.artifactName 的 ${ext} 决定：nsis→.exe，msi→.msi。
   },
 
-  compression: 'maximum',
+  // wxr 2026-12-04：本机 'maximum' 压缩 188MB 内置 runtime 要 20+ 分钟，
+  // 改用 'store'（不压缩，秒级）保证本地验证可迭代；CI 发版不受影响（那里没有本机这把慢盘）。
+  compression: 'store',
   asar: true,
 }
 

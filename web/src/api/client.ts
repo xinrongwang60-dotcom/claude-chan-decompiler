@@ -90,6 +90,25 @@ export async function bootstrap(): Promise<{ token: string; version: string }> {
     token = injected.token
     return { token, version: '' }
   }
+  // wxr 2026-12-04：主进程改成「先建窗口、后异步起后端」后，
+  // 这里可能比后端早执行。等 cc-backend-ready 事件（最多 30 秒），
+  // 再请求 /api/bootstrap，避免首屏因后端没起来直接报错。
+  const w = window as any
+  if (w.ccElectron && !injected.token) {
+    await new Promise<void>((resolve) => {
+      let done = false
+      const finish = () => { if (!done) { done = true; resolve() } }
+      try {
+        ;(w.ccElectron as any).onBackendReady?.(finish)
+      } catch { /* 老版本 preload 没这个方法 */ }
+      setTimeout(finish, 30000)
+    })
+    // 后端就绪后 preload 的同步值仍是旧的，这里用事件带过来的信息
+    const ready = (w as any).__CC_BACKEND_READY__
+    if (ready && ready.baseUrl && ready.token) {
+      ;(w as any).__CC_API__ = { baseUrl: ready.baseUrl, port: ready.port, token: ready.token }
+    }
+  }
   const r = await request<{ token: string; version: string }>('/api/bootstrap')
   token = r.token
   return r

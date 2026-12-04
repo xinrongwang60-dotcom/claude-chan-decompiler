@@ -1,0 +1,43 @@
+{
+  "appId": "cn.wxr.decompiler",
+  "productName": "ClaudeChan",
+  "copyright": "Copyright © 2026 wxr (2807660832@qq.com)",
+  "directories": {
+    "output": "release",
+    "buildResources": "build-resources"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*",
+    "package.json",
+    "!node_modules/**/*"
+  ],
+  "extraResources": [
+    { "from": "../dist/ClaudeChan.jar", "to": "app/ClaudeChan.jar" },
+    { "from": "../dist/lib", "to": "app/lib" },
+    { "from": "../dist/themes", "to": "app/themes" },
+    { "from": "./runtime_jre", "to": "runtime" }
+  ],
+  "win": {
+    "target": [
+      { "target": "nsis", "arch": ["x64"] },
+      { "target": "msi", "arch": ["x64"] }
+    ],
+    "icon": "../icons/claude_chan_256.png",
+    "artifactName": "ClaudeChan-latest.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Claude 大小姐反编译工坊"
+  },
+  "msi": {
+    "perMachine": false
+  },
+  "compression": "store",
+  "asar": true,
+  "electronDist": "node_modules/electron/dist"
+}

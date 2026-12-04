@@ -36,6 +36,21 @@ contextBridge.exposeInMainWorld('__CC_API__', api)
 contextBridge.exposeInMainWorld('ccElectron', {
   /** 取后端信息（同步）。 */
   backendInfo: () => backend,
+  /**
+   * wxr 2026-12-04：主进程先建窗口、后端异步起来后发 cc-backend-ready。
+   * 前端 bootstrap() 等这个事件再取令牌，避免首屏竞态。
+   */
+  onBackendReady: (cb) => {
+    ipcRenderer.once('cc-backend-ready', (_e, info) => {
+      try {
+        if (info && info.baseUrl && info.token) {
+          window.__CC_API__ = { baseUrl: info.baseUrl, port: info.port, token: info.token }
+          window.__CC_BACKEND_READY__ = info
+        }
+      } catch { /* ignore */ }
+      try { cb && cb() } catch { /* ignore */ }
+    })
+  },
   /** 弹系统文件选择框，拿真实磁盘路径。 */
   pickFile: () => ipcRenderer.invoke('cc-pick-file'),
   /**
