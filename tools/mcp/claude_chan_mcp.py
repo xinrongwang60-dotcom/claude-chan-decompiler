@@ -21,9 +21,11 @@ import sys
 
 # ---------------------------------------------------------------- 常量
 
-PROTOCOL_VERSION = "2024-11-05"
+# wxr 2026-12-06：协议升到 2025-06-18（兼容旧客户端：initialize 时按客户端请求版本回协商）
+PROTOCOL_VERSION = "2025-06-18"
+SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 SERVER_NAME = "claudechan-decompiler"
-SERVER_VERSION = "3.0.0"
+SERVER_VERSION = "3.8.5"
 
 # 输出上限（字符），防止撑爆 Agent 上下文
 MAX_OUTPUT = 48000
@@ -257,7 +259,8 @@ def t_apk_info(a):
     if not ok:
         return False, cap(out)
     # --limit 0 时 list 只给统计行
-    head = out.splitlines()[0] if out else ""    ok2, deps = run_cli(["--deps", path, "-o", None or _temp_out(path, "deps.txt")], timeout=300)
+    head = out.splitlines()[0] if out else ""
+    ok2, deps = run_cli(["--deps", path, "-o", None or _temp_out(path, "deps.txt")], timeout=300)
     summary = head
     if ok2:
         try:
@@ -291,6 +294,43 @@ def t_deps_callgraph(a):
         args += ["--entry", a["entry"], "--depth", str(int(a.get("depth", 4)))]
     ok, out = run_cli(args, timeout=300)
     return ok, cap(out)
+
+
+def t_read_file(a):
+    """读本地文本文件（限 8MB，UTF-8 失败回退 GBK）。"""
+    path = (a.get("path") or "").strip()
+    if not path:
+        return False, "缺少 path"
+    max_kb = int(a.get("maxKB") or 100)
+    if not os.path.isfile(path):
+        return False, "文件不存在: %s" % path
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        raw = f.read(min(size, max_kb * 1024))
+    for enc in ("utf-8", "gbk", "latin-1"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        text = raw.decode("utf-8", "replace")
+    note = "" if size <= max_kb * 1024 else "\n[已截断，共 %d 字节]" % size
+    return True, text + note
+
+
+def t_list_files(a):
+    """列本地目录（最多 500 项）。"""
+    path = (a.get("path") or "").strip()
+    if not path:
+        return False, "缺少 path"
+    if not os.path.isdir(path):
+        return False, "目录不存在: %s" % path
+    out = []
+    for name in sorted(os.listdir(path))[:500]:
+        full = os.path.join(path, name)
+        out.append(("[D] " if os.path.isdir(full) else "[F] ") + name)
+    return True, "\n".join(out) or "(空目录)"
 
 
 def t_engine_status(a=None):
@@ -503,6 +543,33 @@ TOOLS = [
         },
         "fn": t_bytecode_view,
     },
+    {
+        "name": "read_file",
+        "title": "读取本地文本文件",
+        "description": "读取本地文本文件（默认最多 100KB，UTF-8/GBK 自动回退）。用于看配置、脚本、清单等辅助文件。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "文件完整路径"},
+                "maxKB": {"type": "integer", "description": "最多读取 KB，默认 100", "default": 100},
+            },
+            "required": ["path"],
+        },
+        "fn": t_read_file,
+    },
+    {
+        "name": "list_files",
+        "title": "列出本地目录",
+        "description": "列出本地目录内容（[D] 目录 / [F] 文件，最多 500 项）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "目录完整路径"},
+            },
+            "required": ["path"],
+        },
+        "fn": t_list_files,
+    },
 ]
 
 
@@ -524,19 +591,31 @@ def reply_error(msg_id, code, message):
 
 def handle(method, params, msg_id):
     if method == "initialize":
+        # 协商：客户端带协议版本且受支持就按它的回；否则回本服务最高版本
+        want = params.get("protocolVersion") or ""
+        proto = want if want in SUPPORTED_PROTOCOLS else PROTOCOL_VERSION
         reply(msg_id, {
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {"tools": {}},
+            "protocolVersion": proto,
+            "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+            "instructions": "反编译工坊 MCP：先用 engine_status 自检，再 list_entries 探路、"
+                            "find_entries 找入口、explain_class 解读、api_usage/string_refs 追踪、"
+                            "security_hints 扫风险、read_class_source 深读。",
         })
         return
     if method == "ping":
         reply(msg_id, {})
         return
     if method == "tools/list":
-        reply(msg_id, {"tools": [
-            {"name": t["name"], "description": t["description"],
-             "inputSchema": t["inputSchema"]} for t in TOOLS]})
+        out = []
+        for t in TOOLS:
+            item = {"name": t["name"], "description": t["description"],
+                    "inputSchema": t["inputSchema"],
+                    "annotations": {"readOnlyHint": t["name"] not in ("decompile", "export_gradle_project")}}
+            if t.get("title"):
+                item["title"] = t["title"]
+            out.append(item)
+        reply(msg_id, {"tools": out})
         return
     if method == "tools/call":
         name = params.get("name")

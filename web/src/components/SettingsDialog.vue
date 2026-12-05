@@ -60,6 +60,23 @@ const aiKeyMask = ref('')
 const aiModel = ref('deepseek-chat')
 const aiProto = ref('openai')
 const aiScope = ref('tool')
+/** wxr 2026-12-06：常用模型一键填充（地址/协议/模型名一起带出）。 */
+const MODEL_PRESETS = [
+  { label: 'Claude Fable 5.2（Anthropic）', model: 'claude-fable-5-2', baseUrl: 'https://api.anthropic.com', proto: 'anthropic' },
+  { label: 'Claude Opus 5.5（Anthropic）', model: 'claude-opus-5-5', baseUrl: 'https://api.anthropic.com', proto: 'anthropic' },
+  { label: 'Claude Sonnet 5.5（推荐）', model: 'claude-sonnet-5-5', baseUrl: 'https://api.anthropic.com', proto: 'anthropic' },
+  { label: 'Claude Haiku 5.5（轻量）', model: 'claude-haiku-5-5', baseUrl: 'https://api.anthropic.com', proto: 'anthropic' },
+  { label: 'DeepSeek Chat（OpenAI 兼容）', model: 'deepseek-chat', baseUrl: 'https://api.deepseek.com/v1', proto: 'openai' },
+]
+const presetKey = ref('')
+
+function applyPreset(k: string) {
+  const p = MODEL_PRESETS.find((x) => x.model === k)
+  if (!p) return
+  aiModel.value = p.model
+  aiBaseUrl.value = p.baseUrl
+  aiProto.value = p.proto
+}
 
 const LANGS2 = LANGS
 
@@ -205,6 +222,11 @@ async function onLangChange(code: string) {
       <!-- AI 助手 -->
       <el-tab-pane label="AI 助手" name="ai">
         <el-form label-width="110px" class="cc-form">
+          <el-form-item label="常用模型">
+            <el-select v-model="presetKey" placeholder="选择后自动填充地址/协议/模型" style="width: 320px" @change="applyPreset">
+              <el-option v-for="p in MODEL_PRESETS" :key="p.model" :label="p.label" :value="p.model" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="API 地址">
             <el-input v-model="aiBaseUrl" placeholder="https://api.deepseek.com/v1" />
           </el-form-item>
@@ -300,6 +322,7 @@ async function onLangChange(code: string) {
               <li>视图 → 历史面板：列出编辑过的文件，点击可重新打开。</li>
               <li>右侧「AI 助手」：在设置 → AI 助手里填 API 地址、Key、模型后即可对话。</li>
               <li>权限「仅本工具 / 完全访问」控制 AI 能调用的操作范围；Ctrl+Enter 发送。</li>
+              <li>MCP 接入：tools/mcp/claude_chan_mcp.py（17 个工具，协议 2025-06-18），配置见 tools/mcp/README.md。</li>
             </ul>
           </section>
           <section>

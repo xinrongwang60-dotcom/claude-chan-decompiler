@@ -1,5 +1,14 @@
 # 更新日志
 
+## 3.8.5 AI / MCP 接入更新（wxr 2026-12-06）
+
+- **MCP 协议升级**：`tools/mcp/claude_chan_mcp.py` protocolVersion 升到 `2025-06-18`（兼容回协商 2025-03-26 / 2024-11-05），initialize 增加 instructions，tools/list 带 title 与 readOnlyHint 注解。
+- **MCP 工具补全**：新增 `read_file`、`list_files`，工具总数 15 → 17，与内置 AI 工具目录对齐。
+- **内置 AI 工具清单**：`/api/ai/tools` 与 AiBridge 目录同步为 15 项（12 只读 + 3 写操作），不再只报 9 项。
+- **AI 设置常用模型**：新增一键填充（Claude Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / DeepSeek Chat），自动带出 API 地址与协议；模型名仍可手填。
+- **操作说明**：AI 章节补充 MCP 接入位置。
+- 版本 3.8.5 / BUILD_TAG 20261206.3。
+
 ## 3.8.4 安全加固（wxr 2026-12-06）
 
 - **HTTP 桥接 CORS 收紧**：不再返回 `Access-Control-Allow-Origin: *`；仅允许 Electron 渲染进程（Origin: null）与本地 Vite dev server（localhost/127.0.0.1）。

@@ -124,7 +124,7 @@ public final class Cli {
             if ("--tools".equals(cmd)) {
                 // wxr 2026-12-04: v3.4.0 AI 工具目录——任何 Agent 一条命令看清本工具全部可调用能力
                 System.out.println("AI Tools Catalog (" + Config.APP_NAME + " v" + Config.VERSION + ")");
-                System.out.println("CLI: ClaudeChanCLI.bat/sh --tools | MCP: tools/mcp/claude_chan_mcp.py (15 tools)");
+                System.out.println("CLI: ClaudeChanCLI.bat/sh --tools | MCP: tools/mcp/claude_chan_mcp.py (17 tools)");
                 System.out.println(AiBridge.catalog());
                 return 0;
             }

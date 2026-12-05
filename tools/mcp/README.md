@@ -9,7 +9,7 @@ jar/apk/dex 反编译、源码读取、全文搜索、Gradle 工程导出等能�
 - 可选环境变量：`CLAUDECHAN_JAR` 指定 jar 路径（默认自动定位）
 - **维护约定：本文件的工具清单随每个版本更新同步**（工具增删/参数变化必须反映在这里与配套 Skill）
 
-## 暴露的 15 个工具（v3.0.0：按任务拆分的 AI 专用工具）
+## 暴露的 17 个工具（v3.8.5：MCP 协议 2025-06-18，兼容 2024-11-05 旧客户端）
 
 | 工具 | 作用 |
 |---|---|
@@ -28,6 +28,8 @@ jar/apk/dex 反编译、源码读取、全文搜索、Gradle 工程导出等能�
 | **string_refs** | AI 任务·字符串引用：关键字在哪些类的常量池里（找 URL/配置/密钥） |
 | **security_hints** | AI 任务·安全线索：硬编码 URL/口令/加密/反射/动态加载/命令执行 |
 | **bytecode_view** | AI 任务·字节码视图：javap -p -c（需 JDK） |
+| **read_file** | 读取本地文本文件（默认 ≤100KB，UTF-8/GBK 自动回退） |
+| **list_files** | 列出本地目录（[D]/[F]，最多 500 项） |
 
 典型 AI 工作流：`engine_status` → `list_entries` 探路 → `find_entries` 找入口 → `explain_class` 逐类解读 → `api_usage`/`string_refs` 追踪调用与数据 → `security_hints` 扫可疑行为 → `read_class_source` 深读源码。
 

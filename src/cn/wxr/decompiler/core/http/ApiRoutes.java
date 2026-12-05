@@ -110,9 +110,9 @@ public final class ApiRoutes {
 
     /** v3.8.0 wxr：AI 专用工具名清单（与 MCP / AI_TOOLS.md 对齐）。 */
     public static final String[] AI_TOOL_NAMES = {
-            "explain_class", "find_entries", "api_usage", "string_refs",
-            "security_hints", "bytecode_view", "list_entries", "read_source",
-            "search_code"};
+            "list_entries", "find_entries", "explain_class", "read_source", "search_code",
+            "api_usage", "string_refs", "security_hints", "bytecode_view", "apk_info",
+            "read_file", "list_files", "decompile_all", "export_gradle", "patch_jar"};
 
     private final LocalApiServer server;
     private final Session session = new Session();
