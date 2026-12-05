@@ -2,9 +2,9 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-![Version](https://img.shields.io/badge/version-3.8.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.8.2-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
-面向 Java / Android 的中文反编译桌面工具，Swing 界面，开箱即用。
+面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
 
 **Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, Gradle export, hot-patch recompile, MCP tools for AI agents, i18n (zh/en/ja/ko), 中文反编译工具, AI assistant, deobfuscation
 
@@ -24,7 +24,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 📦 **一键导出反编译工程**（Ctrl+Shift+E，完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开，215MB fat jar 33 秒）
 - ✏️ **源码直接编辑**（v2.9.4 起 RSyntaxTextArea 内核，40+ 语言分词高亮、代码折叠、括号匹配、极光主题分词配色；Ctrl+S 保存、另存为、撤销/重做、未保存标记与关闭确认）
 - **代码导航（看懂速度）**：Ctrl+点击/F12 跳方法定义，Ctrl+Alt+H 查调用者，Ctrl+Alt+U 看继承层级；基于字节码解析，无需反编译即可给出调用与继承关系。
-- 🖥 **Vue 3 前端重写（v3.8.0）**：后端 Java 逻辑一行未改，全部能力经新增的**本地 HTTP 桥接层**（25+ 个接口、随机端口 + token 校验、零第三方依赖）开放给前端；界面改用 Vue 3 + Element Plus + Monaco Editor 重做，菜单/对话框/表单观感由成熟组件库保证，大文件自动切轻量视图不卡顿。旧版 Swing 界面保留可用，两条通道并行。
+- 🖥 **Vue 3 重写版（v3.8.0 起为唯一正式界面）**：后端 Java 逻辑一行未改，全部能力经**本地 HTTP 桥接层**（25+ 个接口、随机端口 + token 校验、零第三方依赖）开放给前端；界面为 Vue 3 + Element Plus + Monaco Editor，菜单/对话框/表单观感由成熟组件库保证，大文件自动切轻量视图不卡顿，登录动画与桌面图标沿用原版。**旧版 Swing 界面已打包封存，不再维护、不再发布。**
 - 🤖 **AI 助手真接通（v3.8.0）**：LLM 调用下沉到 core 层，Swing 与 Vue 共用同一份实现；OpenAI 兼容与 Anthropic 官方双协议；AI 可经工具桥调用本工具的分析能力（列清单/找入口/解读类/读源码/搜代码/查 API 调用/找字符串引用/看安全线索/看字节码），结果回喂后继续回答；权限两档（仅本工具只读 / 完全访问），API Key 只回传掩码不明文回显。
 - ⚙️ **Vue 设置中心（v3.8.0）**：界面（字号/整体缩放/编辑器字号/主题/语言）、AI 助手（地址/协议/Key/模型/默认权限）、关于三页签；语言切换**立即生效**并写回后端配置；另有引擎参数面板与历史备份面板，与 Swing 侧同一套后端配置。
 - 🔔 **应用内更新检查**：启动后台检查新版本（24h 一次，可关），发现新版弹提示并显示更新说明，一键打开下载页；只提示不替换文件，零破坏风险。
@@ -61,24 +61,25 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 下载安装
 
-> 📌 **当前最新版本：v3.8.0**（2026-12-04）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）
+> 📌 **当前最新版本：v3.8.2**（2026-12-05）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）
 
 
 
 | 下载 | 直链 | 说明 |
 |---|---|---|
 | 🪟 **EXE 安装向导（v3.8.0 新界面）** | [ClaudeChan-latest.exe](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases/latest/download/ClaudeChan-latest.exe) | Vue 3 + Element Plus 新版界面，**内置精简 JRE**，零 Java 环境也能跑；安装向导可自选目录，桌面/开始菜单快捷方式 |
-| 🪟 **MSI 安装包（经典界面）** | [ClaudeChan-latest.msi](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases/latest/download/ClaudeChan-latest.msi) | Windows 安装程序，**内置精简 JRE + javac**，无需自装 Java、零依赖、功能完整（含热修补 / 十六进制协议转换 / 全局字号缩放），开始菜单/桌面快捷方式，免管理员权限 |
+| 🪟 **MSI 安装包（新界面）** | [ClaudeChan-latest.msi](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases/latest/download/ClaudeChan-latest.msi) | Vue 3 新界面，Windows 安装程序，**内置精简 JRE + javac**，无需自装 Java、零依赖、功能完整（含热修补 / 十六进制协议转换 / 全局字号缩放），开始菜单/桌面快捷方式，免管理员权限。与上方 EXE 界面相同，仅安装格式不同 |
 | 📦 **绿色版 zip** | [ClaudeChan-latest-cross.zip](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases/latest/download/ClaudeChan-latest-cross.zip) | 解压即用，Windows（需 Java 8+）/ Linux / macOS；含 12 项编码切换、HTML/XML 全 token 高亮 |
 | 🗂 **历史全部版本** | [Releases 页](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases) | 每个版本的安装包 / 更新日志 |
 
 ## 使用
 
 - **Windows 用户（推荐）**：点上方「EXE 安装向导」下载 `ClaudeChan-latest.exe` 双击按提示装——**Vue 3 新界面**，自带精简 JRE，**无需自己安装 Java**，可自选安装目录，桌面/开始菜单自动建快捷方式
-- **偏好经典界面**：下载 `ClaudeChan-latest.msi` 双击安装，功能完全一致，界面为 Swing 原生版
+- **偏好 MSI 格式**：下载 `ClaudeChan-latest.msi` 双击安装，与 EXE 同为 Vue 3 新界面，仅安装格式不同
 - **绿色版**：下载 `ClaudeChan-latest-cross.zip` 解压后双击 `ClaudeChan.exe`（Windows 需自备 Java 8+）；Linux / macOS 用 `ClaudeChan.sh`
 - 文件或文件夹直接拖进窗口
 - 完整操作见 `dist/使用说明.md`
+- **Swing 老界面**：已封存为 `archive/ClaudeChan-Swing-legacy-20261204.zip`，仅归档留念，不再维护、不再提供更新
 
 ## AI / MCP 接入（v3.4.0）
 

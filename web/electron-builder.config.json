@@ -23,7 +23,7 @@
       { "target": "nsis", "arch": ["x64"] },
       { "target": "msi", "arch": ["x64"] }
     ],
-    "icon": "../icons/claude_chan_256.png",
+    "icon": "../icons/claude_chan_v2.ico",
     "artifactName": "ClaudeChan-latest.${ext}"
   },
   "nsis": {

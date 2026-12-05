@@ -236,31 +236,54 @@ async function beforeUnload(e: BeforeUnloadEvent) {
         <span class="cc-ver">v{{ store.version }}</span>
       </div>
       <div class="cc-topbar-actions">
-        <el-dropdown trigger="click" @command="onMenu">
-          <el-button size="small">
-            {{ $t('app.menu') }}<el-icon class="cc-caret"><arrow-down /></el-icon>
+        <el-dropdown trigger="click" popper-class="cc-menu-dropdown" @command="onMenu">
+          <el-button size="small" class="cc-menu-btn">
+            <el-icon class="cc-menu-ic"><icon-menu /></el-icon>
+            <span>{{ $t('app.menu') }}</span>
+            <el-icon class="cc-caret"><arrow-down /></el-icon>
           </el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="open">{{ $t('app.open') }}</el-dropdown-item>
-              <el-dropdown-item command="save">{{ $t('app.saveAll') }}</el-dropdown-item>
-              <el-dropdown-item command="find" divided>{{ $t('app.find') }}</el-dropdown-item>
-              <el-dropdown-item command="replace">{{ $t('app.replace') }}</el-dropdown-item>
-              <el-dropdown-item command="search" divided>{{ $t('app.search') }}</el-dropdown-item>
-              <el-dropdown-item command="nav">{{ $t('app.nav') }}</el-dropdown-item>
-              <el-dropdown-item command="engine" divided>{{ $t('app.engine') }}</el-dropdown-item>
-              <el-dropdown-item command="export">{{ $t('app.export') }}</el-dropdown-item>
-              <el-dropdown-item command="history" divided>{{ $t('app.history') }}</el-dropdown-item>
-              <el-dropdown-item command="settings">{{ $t('app.settings') }}</el-dropdown-item>
+              <el-dropdown-item command="open">
+                <el-icon class="cc-mi"><folder-opened /></el-icon>{{ $t('app.open') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="save">
+                <el-icon class="cc-mi"><files /></el-icon>{{ $t('app.saveAll') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="find" divided>
+                <el-icon class="cc-mi"><search /></el-icon>{{ $t('app.find') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="replace">
+                <el-icon class="cc-mi"><edit-pen /></el-icon>{{ $t('app.replace') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="search" divided>
+                <el-icon class="cc-mi"><zoom-in /></el-icon>{{ $t('app.search') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="nav">
+                <el-icon class="cc-mi"><position /></el-icon>{{ $t('app.nav') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="engine" divided>
+                <el-icon class="cc-mi"><cpu /></el-icon>{{ $t('app.engine') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="export">
+                <el-icon class="cc-mi"><download /></el-icon>{{ $t('app.export') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="history" divided>
+                <el-icon class="cc-mi"><clock /></el-icon>{{ $t('app.history') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="settings">
+                <el-icon class="cc-mi"><setting /></el-icon>{{ $t('app.settings') }}
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
         <el-button
           size="small"
+          class="cc-ai-btn"
           :type="store.aiVisible ? 'primary' : 'default'"
           @click="store.toggleAi()"
         >
-          {{ $t('app.ai') }}
+          <span>{{ $t('app.ai') }}</span>
         </el-button>
       </div>
     </header>
@@ -408,6 +431,42 @@ async function beforeUnload(e: BeforeUnloadEvent) {
 .cc-topbar-actions {
   display: flex;
   gap: 6px;
+}
+
+/* wxr 2026-12-05：菜单按钮图标 + 下拉项图标（用户反馈「菜单没有图标不完整」） */
+.cc-menu-btn :deep(span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cc-menu-ic {
+  font-size: 14px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.cc-caret {
+  font-size: 12px;
+  margin-left: 2px;
+  opacity: 0.7;
+}
+
+/* 下拉菜单被 teleport 到 body，scoped 样式命不中，必须用 :global */
+:global(.cc-menu-dropdown .el-dropdown-menu__item) {
+  min-width: 178px;
+  padding-right: 16px;
+}
+
+:global(.cc-menu-dropdown .el-dropdown-menu__item .cc-mi) {
+  margin-right: 8px;
+  font-size: 14px;
+  vertical-align: -2px;
+  color: var(--el-text-color-regular);
+}
+
+:global(.cc-menu-dropdown .el-dropdown-menu__item:hover .cc-mi) {
+  color: var(--el-color-primary);
 }
 
 .cc-body {

@@ -15,7 +15,7 @@
  * Electron 主进程直接跑 JS，不走 Vite 编译；写成 .cjs 免去额外的
  * TS→JS 编译步骤与 tsconfig 的 moduleResolution 坑，打包最稳。
  */
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
 const path = require('path')
 const { spawn } = require('child_process')
 const { existsSync } = require('fs')
@@ -172,6 +172,11 @@ function createWindow() {
     show: false,
     backgroundColor: '#1e1e1e',
     title: 'Claude 大小姐反编译工坊',
+    // wxr 2026-12-05：显式指定多尺寸 .ico 作为窗口图标。
+    // 之前没指定，Windows 拿到的是单尺寸图标，标题栏 16x16 位置
+    // 只画出图标的一条横边（用户反馈「图标被遮住 / 不完整」）。
+    // 这个 ico 与桌面快捷方式用同一套图，视觉不变，只是补全了 16/32/48/64/128/256。
+    icon: path.join(__dirname, 'claude_chan_window.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -221,6 +226,15 @@ async function bootBackend() {
 }
 
 app.whenReady().then(() => {
+  /**
+   * wxr 2026-12-05：移除 Electron 默认原生菜单栏。
+   * 不设置时 Windows 会自动生成英文的 File / Edit / View / Window / Help，
+   * 出现在窗口左上角，与产品「默认全中文」的约定冲突。
+   * 界面内已有自己的中文顶栏菜单（Vue 侧 el-dropdown），原生菜单栏纯属多余，
+   * 直接置空即可，不影响任何快捷键（Ctrl+C/V 等由渲染进程与系统处理）。
+   */
+  Menu.setApplicationMenu(null)
+
   // wxr 2026-12-04：先播登录动画（产品约定，与 Swing 版一致），后端同时异步启动。
   // 动画结束（cc-splash-done）后淡出并建主窗口；后端此时大概率已就绪。
   createSplashWindow()

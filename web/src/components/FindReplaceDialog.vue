@@ -134,7 +134,24 @@ function jumpTo(h: { rel: string; line: number }) {
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="$t('find.title')" width="720px" :close-on-click-modal="false">
+  <!--
+    wxr 2026-12-05：用户反馈「查找状态后面居然是黑的，周围一片暗，应该不影响后面编辑」。
+    改为非模态浮窗：modal=false 去掉黑色遮罩，trap-focus=false 不抢键盘焦点，
+    draggable 可拖动，top=4vh 贴在顶部，背后代码照常可点可改。
+  -->
+  <el-dialog
+    v-model="visible"
+    :title="$t('find.title')"
+    width="680px"
+    :modal="false"
+    :trap-focus="false"
+    :lock-scroll="false"
+    modal-class="cc-find-nomodal"
+    class="cc-find-panel"
+    draggable
+    top="4vh"
+    append-to-body
+  >
     <el-form label-width="88px" label-position="left" class="cc-find-form">
       <el-form-item :label="$t('find.query')">
         <el-input v-model="query" placeholder="要查找的文本" clearable @keyup.enter="doFind" />
@@ -194,6 +211,22 @@ function jumpTo(h: { rel: string; line: number }) {
 </template>
 
 <style scoped>
+/* wxr 2026-12-05：非模态浮窗——背景不变暗、不拦截点击，背后代码可继续编辑。
+   dialog 被 teleport 到 body，所以这些选择器要写成 :global。 */
+:global(.cc-find-nomodal) {
+  pointer-events: none !important;
+  background: transparent !important;
+}
+
+:global(.cc-find-nomodal .el-overlay-dialog) {
+  pointer-events: none !important;
+}
+
+:global(.cc-find-nomodal .el-dialog) {
+  pointer-events: auto !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+}
+
 .cc-find-form :deep(.el-form-item) {
   margin-bottom: 14px;
 }

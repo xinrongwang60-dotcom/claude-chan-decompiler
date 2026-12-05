@@ -1,5 +1,37 @@
 # 更新日志
 
+## 3.8.2 界面细节（wxr 2026-12-05 15:20）
+
+**用户反馈两处观感问题：标题栏图标被裁成一条、查找框周围一片黑。**
+
+- **标题栏图标不完整（真因：打包配置用了单尺寸 PNG 当 exe 图标）**：`electron-builder.config.json` 的 `win.icon` 原本指向 `../icons/claude_chan_256.png`，转换出的图标只有一个 256×256 尺寸；Windows 标题栏 16×16 的位置只画出图标顶部一条横边（截图实测约 9×2 像素）。现改为指向多尺寸 `../icons/claude_chan_v2.ico`（内含 16/32/48/64/128/256 六档），并在 `main.cjs` 的 `BrowserWindow` 上显式 `icon: claude_chan_window.ico` 兜底。图形与桌面快捷方式完全同一套，视觉不变，只是补全了小尺寸。实测标题栏已是完整的 16×16 头像。
+- **菜单项没有图标（观感不完整）**：顶栏「菜单」按钮与 10 个下拉项全部补上图标——打开工程（文件夹）/ 保存全部（文件）/ 查找（放大镜）/ 替换（笔）/ 全文搜索（缩放）/ 代码导航（定位）/ 引擎参数（芯片）/ 导出 Gradle 工程（下载）/ 历史备份（时钟）/ 设置（齿轮），按钮本身也加了汉堡图标。`Menu` 图标以 `IconMenu` 名注册，避免与 HTML 原生 `<menu>` 标签冲突。实测 10 项全部命中 `.el-icon`。
+- **查找框周围发黑、挡住代码（真因：el-dialog 默认带全屏深色遮罩）**：`FindReplaceDialog.vue` 改为非模态浮窗——`:modal="false"` 去掉黑色遮罩、`:trap-focus="false"` 不再抢键盘焦点、`draggable` 可拖动、`top="4vh"` 贴顶部。另加样式把遮罩层 `pointer-events` 设为 `none`、弹窗本身设为 `auto`，保证背后代码照常可点可改。实测遮罩背景为 `rgba(0,0,0,0)`、`pointer-events=none`，弹窗 `pointer-events=auto`。
+- **版本号同步**：Config.VERSION 3.8.0 → 3.8.2、BUILD_TAG 20261204.2 → 20261205.1；README 横幅/徽章与 `dist/使用说明.md` 同步为 v3.8.2（2026-12-05）。CI 的 README 门禁按 `Config.VERSION` 校验，必须一致，否则发版直接失败。
+- **验证方式**：`vite build`（2930 模块 / 36s）→ `electron-builder --dir`（8.5s，asar 17MB）→ 启动实测 + CDP 校验 + 截图确认：标题栏图标完整、菜单 10 项均有图标、查找浮窗无黑底且背景可交互。
+- **不变项**：登录动画、桌面图标 `icons/claude_chan_v2.ico`、桌面快捷方式 `ClaudeChan.lnk` 均未改动。
+- **注意**：本次仍只重建 `win-unpacked`；GitHub Release 上的 nsis / msi 安装包需重新发版才会带上这些改动。
+
+## 3.8.1 修复（wxr 2026-12-05 14:50）
+
+**两个用户可见问题：桌面图标点不开、左上角出现英文菜单。**
+
+- **桌面快捷方式打不开（真因：手工构造的 lnk 文件损坏）**：`ClaudeChan.lnk` 只有 429 字节，是此前用纯字节拼接生成的，结构不完整。实测 `ShellExecute(lnk)` 返回 **5（拒绝访问）**，而直接启动 exe 返回 42（成功）——说明 exe 没问题，坏的是快捷方式本身。现改用系统标准接口（WScript.Shell）重建，1158 字节，`ShellExecute` 返回 42，双击可正常启动。旧文件备份在 `D:\workbuddy-workspace\_ClaudeChan.lnk.bak`。目标路径、图标（`icons/claude_chan_v2.ico`）、工作目录均保持不变。
+- **左上角英文菜单（真因：Electron 默认原生菜单栏未移除）**：`web/electron/main.cjs` 里从未调用 `Menu.setApplicationMenu`，Electron 在 Windows 上会自动生成英文的 `File / Edit / View / Window / Help` 菜单栏，显示在窗口最左上角。现改为 `Menu.setApplicationMenu(null)` 直接置空——界面内已有自己的中文顶栏菜单，原生菜单栏纯属多余，移除不影响 Ctrl+C/V 等快捷键。
+- **组件文案中英混杂（Element Plus 未指定语言包）**：`web/src/main.ts` 里 `app.use(ElementPlus)` 未传 `locale`，分页「Total」、表格「No Data」、日期选择器月份/星期等内置文案默认英文。现显式传入 `zhCn`（`element-plus/es/locale/lang/zh-cn`），与产品「默认全中文」一致。
+- **验证**：重建 asar（16.7MB，含新 `main.cjs` 与中文前端）→ 启动实测：t=1s 登录动画、t=5s 主界面；截图确认左上角无英文菜单栏，界面全中文（菜单 / AI 助手 / 过滤文件 / 尚未打开文件 / 把文件拖进来就能开始）。登录动画与桌面图标未改动。
+- **注意**：本次只重建了 `win-unpacked`（桌面快捷方式指向的运行目录）。GitHub Release 上的 nsis / msi 安装包仍是旧版，需要重新发版才会带上这两处修复。
+
+## 3.8.0 界面定版（wxr 2026-12-04 20:45）
+
+**决策：Vue 3 新界面为唯一正式界面，Swing 老界面封存。**
+
+- **封存 Swing 老版**：老版可运行产物（exe / jar / sh / CLI / 使用说明 / lib 引擎）打包为 `archive/ClaudeChan-Swing-legacy-20261204.zip`，附封存说明。仅归档留念，不再维护、不再发布、不再提供更新。
+- **文档口径统一**：README 与使用说明改为「Vue 3 唯一正式界面」；下载表格里 MSI 从「经典界面」改为「新界面」，并说明与 EXE 界面相同、仅安装格式不同；移除「偏好经典界面」入口。
+- **CI 收口**：`release.yml` 的经典 Swing MSI job（`installer`）设 `if: false` 停用——它产出的 `ClaudeChan-latest.msi` 与 Vue 版同名，继续发布会互相覆盖。代码保留供追溯，去掉 `if: false` 即可恢复。现在对外发布的 Windows 安装包只有 Vue 版的 exe / msi / cross.zip。
+- **不变项**：登录动画、桌面图标（`icons/claude_chan_v2.ico`）、桌面唯一快捷方式 `ClaudeChan.lnk` 均保持原样；已实测该快捷方式指向 Vue 版 exe。
+- 验证：workflow 语法门禁 PASS（无重复键 / 无 Tab）；README 版本号门禁条件保留（v3.8.0 横幅 + 徽章）；封存包 9.5MB / 9 个条目齐全。
+
 ## 3.8.0（2026-12-04）「前端重写：Vue 3 + 后端桥接」
 
 ### 修复（同版本第四批）：CI 发版流水线三个断点

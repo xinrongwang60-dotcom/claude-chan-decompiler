@@ -166,8 +166,12 @@ jobs:
           # wxr 2026-12-03: Release 标题带项目名，仓库页/订阅通知里一眼可辨
           name: Claude 大小姐反编译工坊 ${{ github.ref_name }}
 
-  # wxr 2026-12-04: v3.3.0 Windows 安装程序（jpackage msi + jlink 精简 JRE）
+  # wxr 2026-12-04：经典 Swing 界面版 MSI（jpackage + jlink 精简 JRE）。
+  # 已随 v3.8.0 界面定版封存——新界面（Vue）为唯一正式版，经典版不再构建/发布。
+  # 原因：该 job 产出的 ClaudeChan-latest.msi 与 Vue 版同名，继续发布会互相覆盖。
+  # 代码保留供追溯；需要恢复时把下面的 if: false 去掉即可。
   installer:
+    if: false
     runs-on: windows-latest
     permissions:
       contents: write
@@ -284,10 +288,9 @@ jobs:
         with:
           files: installer/*.msi
 
-  # wxr 2026-12-04: v3.8.0 Vue 3 前端 + Electron 桌面版安装包
-  # 与上面的 jpackage MSI 并行产出，互为补充：
-  #   - jpackage MSI：Swing 原生版，体积小、启动快
-  #   - Electron 版：Vue 3 现代界面，界面观感与组件体验更好
+  # wxr 2026-12-04：v3.8.0 Vue 3 新界面 + Electron 桌面版安装包（唯一正式版）。
+  # 经典 Swing 版已封存、其 MSI job 已停用；本 job 产出的 exe / msi / cross.zip
+  # 是_release 对外发布的全部 Windows 安装包。界面为 Vue 3，图标与登录动画沿用原版。
   electron-installer:
     runs-on: windows-latest
     permissions:
