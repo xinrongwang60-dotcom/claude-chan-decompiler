@@ -1,12 +1,12 @@
 # 稳定版说明
 
-> 维护者：wxr ｜ 邮箱：2807660832@qq.com ｜ 定版时间：2026-12-05 ｜ 当前版本：v3.8.3（2026-12-06 迭代）
+> 维护者：wxr ｜ 邮箱：2807660832@qq.com ｜ 定版时间：2026-12-05 ｜ 当前版本：v3.8.4（2026-12-06 迭代）
 
 这份文件只有一个目的：**说清楚什么时候该动这个项目，什么时候别动。**
 
 ## 当前状态
 
-- v3.8.3 为当前版本，Vue 3 界面是唯一正式入口，Swing 老版已打包封存，不再维护。v3.8.2 的稳定策略仍适用：优先修实际影响使用的问题，不为“看起来该有”而加功能。
+- v3.8.4 为当前版本，Vue 3 界面是唯一正式入口，Swing 老版已打包封存，不再维护。v3.8.2 的稳定策略仍适用：优先修实际影响使用的问题，不为“看起来该有”而加功能。
 - 桌面只有一个 `ClaudeChan.lnk`，指向 Vue 版 exe；图标 `claude_chan_v2.ico` 与登录动画是产品约定，**任何改动都不能动这两样**。
 - 对外只发 Vue 版安装包：exe / msi / cross.zip，固定直链 `ClaudeChan-latest.*` 指向最新版。
 - 已验证可用：反编译、搜索替换、代码导航、一键导出 Gradle 工程、热修补回写、AI 助手、历史备份。日常够用。
@@ -44,7 +44,7 @@
 |---|---|
 | 源码 | `src/`、`web/src/`、`web/electron/` |
 | 本机可运行版 | `web/release/win-unpacked/ClaudeChan.exe`（桌面快捷方式指向它） |
-| 正式安装包 | GitHub Releases v3.8.3 |
+| 正式安装包 | GitHub Releases v3.8.4 |
 | 封存的老版 | `archive/ClaudeChan-Swing-legacy-20261204.zip` |
 | 源码封存包 | `archive/ClaudeChan-v3.8.2-source.zip`（v3.8.2 快照） |
 | 本机调试脚本备份 | `D:\workbuddy-workspace\_cc_stable_backup\` |

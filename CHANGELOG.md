@@ -1,5 +1,12 @@
 # 更新日志
 
+## 3.8.4 安全加固（wxr 2026-12-06）
+
+- **HTTP 桥接 CORS 收紧**：不再返回 `Access-Control-Allow-Origin: *`；仅允许 Electron 渲染进程（Origin: null）与本地 Vite dev server（localhost/127.0.0.1）。
+- **/api/bootstrap 来源校验**：普通网页来源一律 403，避免本地 token 被任意网站读取；Electron 仍走 preload 注入，不依赖该接口。
+- **文件路径约束**：`/api/file/read`、`/api/file/write`、`/api/file/save-as`、`/api/nav/line` 的 rel 拒绝绝对路径/盘符/`..` 回溯；写目标经 canonical 校验必须落在解包目录或反编译目录内。
+- 版本 3.8.4 / BUILD_TAG 20261206.2。
+
 ## 3.8.3 基础功能补全（wxr 2026-12-06）
 
 **Vue 版补齐日常工作流，界面重新分组；Swing 封存不变，登录动画/桌面图标/快捷方式未动。**

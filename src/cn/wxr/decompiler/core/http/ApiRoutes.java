@@ -232,6 +232,7 @@ public final class ApiRoutes {
                 Project p = session.require();
                 String rel = c.q("rel", "");
                 if (rel.isEmpty()) throw new IllegalArgumentException("缺少 rel");
+                rel = safeRel(rel);
                 // wxr 2026-12-06：搜索/引用/导航返回的是反编译后的 .java 相对路径，
                 // 但读取/反编译按 .class 组织；没有对应源文件时把 .java 映射回 .class，
                 // 避免界面跳转报「找不到 class 文件: xxx.java」。
@@ -291,6 +292,7 @@ public final class ApiRoutes {
                 String rel = str(in.get("rel"));
                 String text = in.get("text") == null ? "" : String.valueOf(in.get("text"));
                 if (rel == null || rel.isEmpty()) throw new IllegalArgumentException("缺少 rel");
+                rel = safeRel(rel);
                 // wxr 2026-12-06：支持按指定编码写回（编码转换基础能力）
                 String enc = str(in.get("encoding"));
                 java.nio.charset.Charset cs = java.nio.charset.StandardCharsets.UTF_8;
@@ -311,6 +313,7 @@ public final class ApiRoutes {
                     target = (raw != null && raw.isFile()) ? raw : p.javaFileFor(rel);
                 }
                 if (target == null) throw new IllegalArgumentException("未知文件: " + rel);
+                requireInside(p, target, rel);
                 java.io.OutputStream os = new java.io.FileOutputStream(target);
                 try {
                     os.write(text.getBytes(cs));
@@ -333,6 +336,7 @@ public final class ApiRoutes {
                 String rel = str(in.get("rel"));
                 String dest = str(in.get("dest"));
                 if (rel == null || rel.isEmpty()) throw new IllegalArgumentException("缺少 rel");
+                rel = safeRel(rel);
                 if (dest == null || dest.trim().isEmpty()) throw new IllegalArgumentException("缺少目标路径");
                 StringBuilder msg = new StringBuilder();
                 File src;
@@ -512,6 +516,7 @@ public final class ApiRoutes {
             public Object handle(LocalApiServer.Ctx c) throws Exception {
                 Project p = session.require();
                 String rel = c.q("rel", "");
+                rel = safeRel(rel);
                 String method = c.q("method", "");
                 int line = NavIndex.methodLine(p.javaFileFor(rel), method);
                 Map<String, Object> r = LocalApiServer.map("ok", true);
@@ -940,6 +945,31 @@ public final class ApiRoutes {
         m.put("display", t.display);
         m.put("javaRel", t.javaRel());
         return m;
+    }
+
+    /**
+     * wxr 2026-12-06 安全加固：客户端传入的 rel 必须是工程内相对路径。
+     * 拒绝绝对路径、盘符路径和 .. 回溯，防止越界读写。
+     */
+    private static String safeRel(String rel) {
+        if (rel == null) return null;
+        String r = rel.replace('\\', '/');
+        while (r.startsWith("./")) r = r.substring(2);
+        if (r.startsWith("/") || r.matches("^[A-Za-z]:.*") || "..".equals(r)
+                || r.contains("../") || r.endsWith("/..")) {
+            throw new IllegalArgumentException("非法文件路径: " + rel);
+        }
+        return r;
+    }
+
+    /** 写目标必须落在解包目录或反编译目录内。 */
+    private static void requireInside(Project p, File target, String rel) throws Exception {
+        String canon = target.getCanonicalPath();
+        String dec = p.decompiledDir.getCanonicalPath();
+        String unp = p.unpackedDir.getCanonicalPath();
+        boolean ok = canon.equals(dec) || canon.startsWith(dec + File.separator)
+                || canon.equals(unp) || canon.startsWith(unp + File.separator);
+        if (!ok) throw new IllegalArgumentException("拒绝访问工程目录之外的文件: " + rel);
     }
 
     private static String str(Object o) {

@@ -305,8 +305,19 @@ public class LocalApiServer {
             String qs = ex.getRequestURI().getRawQuery();
             Map<String, String> query = parseQuery(qs);
 
-            // CORS：允许 Vite dev server 直连
-            ex.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+            // wxr 2026-12-06 安全加固：不再全局放开 CORS。
+            // 只允许 Electron 渲染进程（file:// 的 Origin: null）与本地 Vite dev server；
+            // 普通网页来源拿不到 CORS 头，也就读不到任何响应。
+            String origin = ex.getRequestHeaders().getFirst("Origin");
+            boolean devOrigin = origin != null
+                    && origin.matches("^http://(localhost|127\\.0\\.0\\.1)(:\\d+)?$");
+            if (devOrigin) {
+                ex.getResponseHeaders().add("Access-Control-Allow-Origin", origin);
+                ex.getResponseHeaders().add("Vary", "Origin");
+            } else if ("null".equals(origin)) {
+                ex.getResponseHeaders().add("Access-Control-Allow-Origin", "null");
+                ex.getResponseHeaders().add("Vary", "Origin");
+            }
             ex.getResponseHeaders().add("Access-Control-Allow-Headers", "Content-Type, X-CC-Token");
             ex.getResponseHeaders().add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
             if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) {
@@ -321,8 +332,14 @@ public class LocalApiServer {
                         "port", port));
                 return;
             }
-            // 前端引导页：返回 token（仅回环可达）
+            // 前端引导页：返回 token
+            // wxr 2026-12-06 安全加固：只允许本地开发来源或无 Origin 的本机进程读取；
+            // Electron 渲染进程的 token 由 preload 直接从后端 stdout 注入，不依赖此接口。
             if ("/api/bootstrap".equals(path)) {
+                if (origin != null && !devOrigin) {
+                    writeJson(ex, 403, map("ok", false, "error", "来源不被允许"));
+                    return;
+                }
                 writeJson(ex, 200, map("ok", true, "token", token,
                         "version", cn.wxr.decompiler.core.Config.VERSION));
                 return;
