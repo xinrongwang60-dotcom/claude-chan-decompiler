@@ -7,6 +7,7 @@ jar/apk/dex 反编译、源码读取、全文搜索、Gradle 工程导出等能�
 - 底层 jar：`dist/ClaudeChan.jar`（v3.2.0+）
 - 运行需要：Python 3.8+ 和 Java 8+（自动探测 java；找不到时设环境变量 `CLAUDECHAN_JAVA` 指向 java.exe）
 - 可选环境变量：`CLAUDECHAN_JAR` 指定 jar 路径（默认自动定位）
+- `read_file` / `list_files` 默认关闭：需设 `CLAUDECHAN_ALLOW_FS=1` 开启；可再设 `CLAUDECHAN_FS_ROOTS`（用系统路径分隔符分隔多个根目录）把访问限制在指定目录内
 - **维护约定：本文件的工具清单随每个版本更新同步**（工具增删/参数变化必须反映在这里与配套 Skill）
 
 ## 暴露的 17 个工具（v3.8.5：MCP 协议 2025-06-18，兼容 2024-11-05 旧客户端）

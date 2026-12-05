@@ -32,6 +32,12 @@ MAX_OUTPUT = 48000
 # 单次 CLI 调用超时（秒）
 CLI_TIMEOUT = 600
 
+# 本地文件工具（read_file / list_files）安全开关：
+# 默认关闭，需显式 CLAUDECHAN_ALLOW_FS=1 开启；
+# 可选 CLAUDECHAN_FS_ROOTS（os.pathsep 分隔）把访问限制在指定根目录内。
+ALLOW_FS = os.environ.get("CLAUDECHAN_ALLOW_FS", "") == "1"
+FS_ROOTS = [os.path.realpath(p) for p in os.environ.get("CLAUDECHAN_FS_ROOTS", "").split(os.pathsep) if p.strip()]
+
 # ---------------------------------------------------------------- 路径探测
 
 
@@ -296,16 +302,30 @@ def t_deps_callgraph(a):
     return ok, cap(out)
 
 
+def _fs_guard(path):
+    """本地文件访问闸门：默认关闭；开启后可再用 FS_ROOTS 限定范围。"""
+    if not ALLOW_FS:
+        return False, None, ("本地文件工具默认关闭；设置环境变量 CLAUDECHAN_ALLOW_FS=1 开启"
+                             "（可选 CLAUDECHAN_FS_ROOTS 用 %s 分隔限定目录）" % os.pathsep)
+    real = os.path.realpath(path)
+    if FS_ROOTS and not any(real == r or real.startswith(r + os.sep) for r in FS_ROOTS):
+        return False, None, "路径不在允许根目录内: %s" % path
+    return True, real, None
+
+
 def t_read_file(a):
-    """读本地文本文件（限 8MB，UTF-8 失败回退 GBK）。"""
+    """读本地文本文件（默认最多 100KB，UTF-8/GBK 自动回退）。"""
     path = (a.get("path") or "").strip()
     if not path:
         return False, "缺少 path"
+    ok, real, err = _fs_guard(path)
+    if not ok:
+        return False, err
     max_kb = int(a.get("maxKB") or 100)
-    if not os.path.isfile(path):
+    if not os.path.isfile(real):
         return False, "文件不存在: %s" % path
-    size = os.path.getsize(path)
-    with open(path, "rb") as f:
+    size = os.path.getsize(real)
+    with open(real, "rb") as f:
         raw = f.read(min(size, max_kb * 1024))
     for enc in ("utf-8", "gbk", "latin-1"):
         try:
@@ -324,11 +344,14 @@ def t_list_files(a):
     path = (a.get("path") or "").strip()
     if not path:
         return False, "缺少 path"
-    if not os.path.isdir(path):
+    ok, real, err = _fs_guard(path)
+    if not ok:
+        return False, err
+    if not os.path.isdir(real):
         return False, "目录不存在: %s" % path
     out = []
-    for name in sorted(os.listdir(path))[:500]:
-        full = os.path.join(path, name)
+    for name in sorted(os.listdir(real))[:500]:
+        full = os.path.join(real, name)
         out.append(("[D] " if os.path.isdir(full) else "[F] ") + name)
     return True, "\n".join(out) or "(空目录)"
 
