@@ -153,17 +153,27 @@ export const api = {
 
   projectInfo: () => request<{ input: string; classCount: number; fileCount: number }>('/api/project/info'),
 
-  readFile: (rel: string) =>
-    request<{ rel: string; text: string; binary: boolean; decompiled?: boolean; note: string }>(
+  readFile: (rel: string, encoding?: string) =>
+    request<{ rel: string; text: string; binary: boolean; decompiled?: boolean; encoding?: string; note: string }>(
       '/api/file/read',
-      { query: { rel } },
+      { query: encoding ? { rel, encoding } : { rel } },
     ),
 
-  writeFile: (rel: string, text: string) =>
+  writeFile: (rel: string, text: string, encoding?: string) =>
     request<{ rel: string; editedCount: number }>('/api/file/write', {
       method: 'POST',
-      body: { rel, text },
+      body: encoding ? { rel, text, encoding } : { rel, text },
     }),
+
+  saveAs: (rel: string, dest: string, encoding?: string) =>
+    request<{ dest: string }>('/api/file/save-as', {
+      method: 'POST',
+      body: encoding ? { rel, dest, encoding } : { rel, dest },
+    }),
+
+  recent: () => request<{ recents: string[] }>('/api/recent'),
+
+  clearRecent: () => request<{ ok: boolean }>('/api/recent/clear', { method: 'POST' }),
 
   search: (q: string, opts: { ignoreCase?: boolean; regex?: boolean; type?: number; fuzzy?: boolean } = {}) =>
     request<{ hits: SearchHit[]; count: number }>('/api/search', {

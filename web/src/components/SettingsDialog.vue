@@ -10,14 +10,15 @@
  * 分组：界面 / AI 助手 / 关于。
  * 界面项（字号、缩放、主题、语言）落到后端 Config，AI 项落到 /api/ai/config。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 import { useI18n } from 'vue-i18n'
 import { LANGS } from '@/locales'
+import donateImg from '@/assets/donate.png'
 
-const props = defineProps<{ modelValue: boolean }>()
+const props = defineProps<{ modelValue: boolean; initialTab?: string }>()
 const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void }>()
 
 const store = useAppStore()
@@ -27,7 +28,23 @@ const visible = computed({
   set: (v) => emit('update:modelValue', v),
 })
 
-const tab = ref<'ui' | 'ai' | 'about'>('ui')
+const TABS = ['ui', 'ai', 'support', 'help', 'about'] as const
+const tab = ref<(typeof TABS)[number]>('ui')
+const helpRef = ref<HTMLElement | null>(null)
+
+/** 外部（帮助菜单/齿轮）打开时定位到指定页签。 */
+watch(
+  () => props.modelValue,
+  (v) => {
+    if (!v) return
+    const t = props.initialTab || 'ui'
+    tab.value = (TABS as readonly string[]).includes(t) ? (t as (typeof TABS)[number]) : 'ui'
+    // 操作说明页每次从顶部开始，避免沿用上次滚动位置
+    if (tab.value === 'help') {
+      nextTick(() => helpRef.value?.scrollTo({ top: 0 }))
+    }
+  },
+)
 
 /** 界面设置 */
 const fontSize = ref(13)
@@ -223,6 +240,93 @@ async function onLangChange(code: string) {
         </el-form>
       </el-tab-pane>
 
+      <!-- 支持开发者（wxr 2026-12-06：恢复收款码入口，图片随前端打包） -->
+      <el-tab-pane label="支持开发者" name="support">
+        <div class="cc-donate">
+          <p class="cc-donate-tip">如果这个工具帮到了你，欢迎请我喝杯咖啡 ☕</p>
+          <img class="cc-donate-img" :src="donateImg" alt="微信收款码" />
+          <p class="cc-donate-sub">微信扫码 · 金额随意 · 感谢支持</p>
+        </div>
+      </el-tab-pane>
+
+      <!-- 操作说明（wxr 2026-12-06：帮助菜单/设置里的一页功能说明） -->
+      <el-tab-pane label="操作说明" name="help">
+        <div ref="helpRef" class="cc-help">
+          <section>
+            <h4>1. 打开与反编译</h4>
+            <ul>
+              <li>文件菜单「打开文件 / 打开文件夹」，或把文件、文件夹直接拖进窗口。</li>
+              <li>支持 class、jar、war、ear、zip、apk、dex、目录，以及任意普通文件。</li>
+              <li>class 自动反编译；jar / apk 打开后左侧文件树浏览，apk 资源也可查看。</li>
+              <li>工具 → 引擎参数：切换 Fernflower / CFR / jadx 预设、线程数、懒加载。</li>
+            </ul>
+          </section>
+          <section>
+            <h4>2. 浏览与编辑</h4>
+            <ul>
+              <li>单击文件树节点或搜索结果打开文件，多文件以标签页并存。</li>
+              <li>标签右键：关闭其他、关闭左侧、关闭右侧、全部关闭；有未保存修改会先确认。</li>
+              <li>文本类文件都能修改：java、xml、json、yml、sql、js、css、md 等；二进制给十六进制预览。</li>
+            </ul>
+          </section>
+          <section>
+            <h4>3. 保存与编码</h4>
+            <ul>
+              <li>保存 Ctrl+S，保存全部 Ctrl+Alt+S，另存为 Ctrl+Shift+S（文件菜单同款）。</li>
+              <li>普通文件保存直接写回原文件；反编译 class 的修改保存在工程缓存里。</li>
+              <li>中文乱码时用状态栏右侧「编码」切到 GBK / GB18030，会按新编码重新读取（未保存修改会提示）。</li>
+            </ul>
+          </section>
+          <section>
+            <h4>4. 搜索与导航</h4>
+            <ul>
+              <li>Ctrl+F 查找、Ctrl+H 替换；工具菜单里也有入口。</li>
+              <li>视图 → 搜索面板：跨工程全文搜索，点击结果跳到对应行。</li>
+              <li>视图 → 代码导航或 F12：搜索方法、类、调用者、继承；结果行内可查「引用」。</li>
+              <li>Ctrl+G 输入行号跳转。</li>
+            </ul>
+          </section>
+          <section>
+            <h4>5. 视图、主题与设置</h4>
+            <ul>
+              <li>视图菜单：搜索 / 代码导航 / 历史面板开关，放大 / 缩小 / 重置界面字号。</li>
+              <li>视图 → 浅色 / 深色 / 极光 切换主题，立即生效并记住。</li>
+              <li>右上角齿轮（或文件 → 设置）打开设置：界面字号、整体缩放、编辑器字号、语言。</li>
+            </ul>
+          </section>
+          <section>
+            <h4>6. 历史与 AI 助手</h4>
+            <ul>
+              <li>视图 → 历史面板：列出编辑过的文件，点击可重新打开。</li>
+              <li>右侧「AI 助手」：在设置 → AI 助手里填 API 地址、Key、模型后即可对话。</li>
+              <li>权限「仅本工具 / 完全访问」控制 AI 能调用的操作范围；Ctrl+Enter 发送。</li>
+            </ul>
+          </section>
+          <section>
+            <h4>7. 导出与退出</h4>
+            <ul>
+              <li>文件 → 导出 Gradle 工程：按包目录导出当前工程，Android 工程自动补 Gradle 结构。</li>
+              <li>文件 → 最近打开：查看历史打开记录，可一键清空。</li>
+              <li>关闭文件或退出前，有未保存修改都会弹确认。</li>
+            </ul>
+          </section>
+          <section>
+            <h4>8. 快捷键</h4>
+            <div class="cc-keys">
+              <span><b>Ctrl+F</b> 查找</span>
+              <span><b>Ctrl+H</b> 替换</span>
+              <span><b>Ctrl+G</b> 跳行</span>
+              <span><b>F12</b> 代码导航</span>
+              <span><b>Ctrl+S</b> 保存</span>
+              <span><b>Ctrl+Alt+S</b> 保存全部</span>
+              <span><b>Ctrl+Shift+S</b> 另存为</span>
+              <span><b>Ctrl+W</b> 关闭当前</span>
+              <span><b>Ctrl+Enter</b> 发送 AI 消息</span>
+            </div>
+          </section>
+        </div>
+      </el-tab-pane>
+
       <!-- 关于 -->
       <el-tab-pane label="关于" name="about">
         <div class="cc-about">
@@ -283,5 +387,76 @@ async function onLangChange(code: string) {
   gap: 16px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+/* wxr 2026-12-06：支持开发者收款码 */
+.cc-donate {
+  text-align: center;
+  padding: 8px 0 20px;
+}
+
+.cc-donate-tip {
+  margin: 0 0 14px;
+  color: var(--el-text-color-regular);
+}
+
+.cc-donate-img {
+  width: 220px;
+  max-width: 60%;
+  border-radius: 10px;
+  border: 1px solid var(--el-border-color-light);
+  background: #fff;
+  padding: 6px;
+}
+
+.cc-donate-sub {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+/* wxr 2026-12-06：操作说明页 */
+.cc-help {
+  max-height: 58vh;
+  overflow-y: auto;
+  padding-right: 10px;
+  line-height: 1.75;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+}
+
+.cc-help section {
+  margin-bottom: 14px;
+}
+
+.cc-help h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.cc-help ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.cc-help li {
+  margin: 3px 0;
+}
+
+.cc-keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 18px;
+}
+
+.cc-keys b {
+  display: inline-block;
+  min-width: 86px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  font-family: Consolas, monospace;
+  font-size: 12px;
 }
 </style>

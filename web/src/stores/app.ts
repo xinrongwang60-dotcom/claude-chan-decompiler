@@ -25,6 +25,8 @@ export interface TabItem {
   dirty: boolean
   /** 是否为二进制/不可编辑 */
   binary: boolean
+  /** wxr 2026-12-06：当前文件编码（保存按此编码写回） */
+  encoding: string
 }
 
 export const useAppStore = defineStore('app', {
@@ -49,11 +51,11 @@ export const useAppStore = defineStore('app', {
     engines: [] as { name: string; available: boolean; reason: string }[],
     currentEngine: '',
 
-    /** 界面偏好 */
+    /** 界面偏好（wxr 2026-12-06：默认浅色，跟随设置里的主题选择） */
     lang: 'zh',
     fontSize: 13,
     scale: 100,
-    theme: 'dark',
+    theme: 'light',
 
     /** 导航结果 */
     navTargets: [] as NavTarget[],
@@ -150,8 +152,22 @@ export const useAppStore = defineStore('app', {
       await this.refreshTree()
     },
 
+    /**
+     * wxr 2026-12-06：统一 rel 口径。
+     * 搜索/引用/导航返回的是反编译后的 .java 相对路径，而文件树和读取接口用 .class；
+     * 这里优先映射回树里存在的 .class，避免跳转报「找不到 class 文件: xxx.java」。
+     */
+    normalizeRel(rel: string): string {
+      const r = (rel || '').replace(/\\/g, '/')
+      if (!r.endsWith('.java')) return r
+      const cls = r.slice(0, -5) + '.class'
+      if (this.tree.some((f) => f.path === cls)) return cls
+      return r
+    },
+
     /** 打开一个文件到标签页。 */
     async openFile(rel: string) {
+      rel = this.normalizeRel(rel)
       const exist = this.tabs.find((t) => t.rel === rel)
       if (exist) {
         this.activeTabKey = exist.key
@@ -165,6 +181,7 @@ export const useAppStore = defineStore('app', {
         text: r.text ?? '',
         dirty: false,
         binary: !!r.binary,
+        encoding: r.encoding || 'UTF-8',
       }
       this.tabs.push(tab)
       this.activeTabKey = tab.key
@@ -173,13 +190,50 @@ export const useAppStore = defineStore('app', {
 
     /** 关闭标签页。 */
     closeTab(key: string) {
-      const i = this.tabs.findIndex((t) => t.key === key)
-      if (i < 0) return
-      this.tabs.splice(i, 1)
-      if (this.activeTabKey === key) {
-        const next = this.tabs[Math.min(i, this.tabs.length - 1)]
-        this.activeTabKey = next ? next.key : ''
+      this.closeTabs([key])
+    },
+
+    /**
+     * wxr 2026-12-06：批量关闭标签页。
+     * 关闭后若当前激活标签被移除，优先选原位置右侧的第一个，否则选最后一个。
+     */
+    closeTabs(keys: string[]) {
+      if (!keys.length) return
+      const drop = new Set(keys)
+      const active = this.activeTabKey
+      const activeIdx = this.tabs.findIndex((t) => t.key === active)
+      this.tabs = this.tabs.filter((t) => !drop.has(t.key))
+      if (!drop.has(active)) return
+      if (!this.tabs.length) {
+        this.activeTabKey = ''
+        return
       }
+      const idx = Math.max(0, Math.min(activeIdx, this.tabs.length - 1))
+      this.activeTabKey = this.tabs[idx].key
+    },
+
+    /** 关闭除指定标签外的其他标签。 */
+    closeOtherTabs(key: string) {
+      this.closeTabs(this.tabs.filter((t) => t.key !== key).map((t) => t.key))
+    },
+
+    /** 关闭指定标签左侧的全部标签。 */
+    closeLeftTabs(key: string) {
+      const i = this.tabs.findIndex((t) => t.key === key)
+      if (i <= 0) return
+      this.closeTabs(this.tabs.slice(0, i).map((t) => t.key))
+    },
+
+    /** 关闭指定标签右侧的全部标签。 */
+    closeRightTabs(key: string) {
+      const i = this.tabs.findIndex((t) => t.key === key)
+      if (i < 0 || i >= this.tabs.length - 1) return
+      this.closeTabs(this.tabs.slice(i + 1).map((t) => t.key))
+    },
+
+    /** 关闭全部标签。 */
+    closeAllTabs() {
+      this.closeTabs(this.tabs.map((t) => t.key))
     },
 
     /** 更新标签内容（编辑时）。 */
@@ -196,16 +250,30 @@ export const useAppStore = defineStore('app', {
     async saveTab(key: string) {
       const t = this.tabs.find((x) => x.key === key)
       if (!t) return
-      await api.writeFile(t.rel, t.text)
+      await api.writeFile(t.rel, t.text, t.encoding)
       t.dirty = false
     },
 
     /** 保存全部。 */
     async saveAll() {
       for (const t of this.tabs) {
-        if (t.dirty) await api.writeFile(t.rel, t.text)
+        if (t.dirty) await api.writeFile(t.rel, t.text, t.encoding)
         t.dirty = false
       }
+    },
+
+    /**
+     * wxr 2026-12-06：按新编码重新读取当前文件（编码转换）。
+     * 会丢弃未保存修改，调用方负责先确认。
+     */
+    async reloadEncoding(encoding: string) {
+      const t = this.activeTab
+      if (!t) return
+      const r = await api.readFile(t.rel, encoding)
+      t.text = r.text ?? ''
+      t.encoding = r.encoding || encoding
+      t.dirty = false
+      window.dispatchEvent(new Event('cc-reload-text'))
     },
 
     /** 切换 AI 面板。 */

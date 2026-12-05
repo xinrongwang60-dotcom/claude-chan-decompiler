@@ -161,6 +161,8 @@ public final class ApiRoutes {
                 session.inputPath = path;
                 session.invalidate();
                 session.nav = null;
+                // wxr 2026-12-06：最近打开记录（与 Swing 版共用 userdata.json）
+                UserData.addRecent(f.getAbsolutePath());
                 Map<String, Object> r = LocalApiServer.map("ok", true);
                 r.put("input", path);
                 r.put("singleFile", p.singleFile);
@@ -230,6 +232,25 @@ public final class ApiRoutes {
                 Project p = session.require();
                 String rel = c.q("rel", "");
                 if (rel.isEmpty()) throw new IllegalArgumentException("缺少 rel");
+                // wxr 2026-12-06：搜索/引用/导航返回的是反编译后的 .java 相对路径，
+                // 但读取/反编译按 .class 组织；没有对应源文件时把 .java 映射回 .class，
+                // 避免界面跳转报「找不到 class 文件: xxx.java」。
+                if (rel.endsWith(".java")) {
+                    File rawJava = p.fileInUnpacked(rel);
+                    if (rawJava == null || !rawJava.isFile()) {
+                        rel = rel.substring(0, rel.length() - 5) + ".class";
+                    }
+                }
+                // wxr 2026-12-06：支持按指定编码读取（编码转换基础能力）
+                String enc = c.q("encoding", null);
+                java.nio.charset.Charset forced = null;
+                if (enc != null && !enc.trim().isEmpty()) {
+                    try {
+                        forced = java.nio.charset.Charset.forName(enc.trim());
+                    } catch (Exception e) {
+                        throw new IllegalArgumentException("未知编码: " + enc);
+                    }
+                }
                 StringBuilder msg = new StringBuilder();
                 File java = p.javaFileFor(rel);
                 boolean decompiled = false;
@@ -240,22 +261,24 @@ public final class ApiRoutes {
                 if (java == null || !java.isFile()) {
                     File raw = p.fileInUnpacked(rel);
                     if (raw != null && raw.isFile()) {
-                        String text = TextLoader.readText(raw, 8L * 1024 * 1024);
+                        String text = TextLoader.readText(raw, 8L * 1024 * 1024, forced);
                         Map<String, Object> r = LocalApiServer.map("ok", true);
                         r.put("rel", rel);
                         r.put("text", text);
                         r.put("binary", false);
+                        r.put("encoding", forced != null ? enc.trim() : TextLoader.detectEncoding(raw));
                         r.put("note", msg.toString());
                         return r;
                     }
                     throw new IllegalStateException("无法读取: " + rel + (msg.length() > 0 ? " " + msg : ""));
                 }
-                String text = TextLoader.readText(java, 16L * 1024 * 1024);
+                String text = TextLoader.readText(java, 16L * 1024 * 1024, forced);
                 Map<String, Object> r = LocalApiServer.map("ok", true);
                 r.put("rel", rel);
                 r.put("text", text);
                 r.put("binary", false);
                 r.put("decompiled", decompiled);
+                r.put("encoding", forced != null ? enc.trim() : TextLoader.detectEncoding(java));
                 r.put("note", msg.toString());
                 return r;
             }
@@ -268,15 +291,29 @@ public final class ApiRoutes {
                 String rel = str(in.get("rel"));
                 String text = in.get("text") == null ? "" : String.valueOf(in.get("text"));
                 if (rel == null || rel.isEmpty()) throw new IllegalArgumentException("缺少 rel");
-                File target = p.javaFileFor(rel);
-                if (target == null) {
-                    // 非 class 文件：写回解包缓存
-                    target = p.fileInUnpacked(rel);
+                // wxr 2026-12-06：支持按指定编码写回（编码转换基础能力）
+                String enc = str(in.get("encoding"));
+                java.nio.charset.Charset cs = java.nio.charset.StandardCharsets.UTF_8;
+                if (enc != null && !enc.trim().isEmpty()) {
+                    try {
+                        cs = java.nio.charset.Charset.forName(enc.trim());
+                    } catch (Exception e) {
+                        throw new IllegalArgumentException("未知编码: " + enc);
+                    }
+                }
+                // wxr 2026-12-06：写回目标按文件类型区分——
+                // .class 写反编译出的 .java；其他文件写回解包目录里的原文件。
+                File target;
+                if (rel.endsWith(".class")) {
+                    target = p.javaFileFor(rel);
+                } else {
+                    File raw = p.fileInUnpacked(rel);
+                    target = (raw != null && raw.isFile()) ? raw : p.javaFileFor(rel);
                 }
                 if (target == null) throw new IllegalArgumentException("未知文件: " + rel);
                 java.io.OutputStream os = new java.io.FileOutputStream(target);
                 try {
-                    os.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    os.write(text.getBytes(cs));
                 } finally {
                     os.close();
                 }
@@ -285,6 +322,71 @@ public final class ApiRoutes {
                 r.put("rel", rel);
                 r.put("editedCount", p.editedRels().size());
                 return r;
+            }
+        });
+
+        // wxr 2026-12-06：另存为（把当前文件/反编译源码复制到指定路径）
+        server.post("/api/file/save-as", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.require();
+                Map<String, Object> in = c.json();
+                String rel = str(in.get("rel"));
+                String dest = str(in.get("dest"));
+                if (rel == null || rel.isEmpty()) throw new IllegalArgumentException("缺少 rel");
+                if (dest == null || dest.trim().isEmpty()) throw new IllegalArgumentException("缺少目标路径");
+                StringBuilder msg = new StringBuilder();
+                File src;
+                if (rel.endsWith(".class")) {
+                    src = p.ensureDecompiled(rel, msg);
+                } else {
+                    src = p.fileInUnpacked(rel);
+                }
+                if (src == null || !src.isFile()) {
+                    throw new IllegalStateException("无法读取源文件: " + rel + (msg.length() > 0 ? " " + msg : ""));
+                }
+                File out = new File(dest.trim());
+                File parent = out.getAbsoluteFile().getParentFile();
+                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                    throw new IllegalStateException("无法创建目录: " + parent);
+                }
+                String enc = str(in.get("encoding"));
+                java.io.OutputStream os = new java.io.FileOutputStream(out);
+                try {
+                    if (enc != null && !enc.trim().isEmpty()) {
+                        java.nio.charset.Charset cs = java.nio.charset.Charset.forName(enc.trim());
+                        String text = TextLoader.readText(src, 64L * 1024 * 1024);
+                        os.write(text == null ? new byte[0] : text.getBytes(cs));
+                    } else {
+                        java.io.InputStream is = new java.io.FileInputStream(src);
+                        try {
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
+                        } finally {
+                            is.close();
+                        }
+                    }
+                } finally {
+                    os.close();
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("dest", out.getAbsolutePath());
+                return r;
+            }
+        });
+
+        // wxr 2026-12-06：最近打开（与 Swing 共用 UserData）
+        server.get("/api/recent", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("recents", LocalApiServer.arr(new ArrayList<Object>(UserData.recents())));
+                return r;
+            }
+        });
+        server.post("/api/recent/clear", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                UserData.clearRecents();
+                return LocalApiServer.map("ok", true);
             }
         });
     }

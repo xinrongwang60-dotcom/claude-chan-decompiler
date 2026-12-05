@@ -9,7 +9,8 @@
  * v3.8.0 重写：替代原 Swing MainFrame.java（约 4400 行）的界面骨架。
  * 布局：左文件树 / 中标签页+代码区 / 右 AI 面板（默认关闭，按需展开）。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import FileTree from '@/components/FileTree.vue'
 import CodeEditor from '@/components/CodeEditor.vue'
@@ -24,19 +25,47 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '@/api/client'
 
 const store = useAppStore()
+const { t } = useI18n()
 const findDlg = ref(false)
 const findMode = ref<'find' | 'replace'>('find')
 const showSearch = ref(false)
 const showNav = ref(false)
 const dragging = ref(false)
 const showSettings = ref(false)
+const settingsTab = ref('ui')
 const showHistory = ref(false)
 const showEngine = ref(false)
+const showRecent = ref(false)
+const recentList = ref<string[]>([])
+const mainRef = ref<HTMLElement | null>(null)
+
+/** wxr 2026-12-06：编码转换下拉选项。 */
+const ENCODINGS = ['UTF-8', 'GBK', 'GB18030', 'UTF-16LE', 'UTF-16BE', 'ISO-8859-1']
+
+/** wxr 2026-12-06：标签右键菜单状态（fixed 定位，坐标取鼠标位置）。 */
+const tabMenu = ref({ visible: false, x: 0, y: 0, key: '' })
+const tabMenuRef = ref<HTMLElement | null>(null)
 
 const dirtyLabel = computed(() => {
   const n = store.dirtyCount
   return n > 0 ? ` (${n} 个未保存)` : ''
 })
+
+/**
+ * wxr 2026-12-06：主题落到根节点。
+ * Element Plus 的暗色变量挂在 html.dark 上；浅色是默认变量，移除 dark 即可。
+ * aurora 仍按深色处理（它是深色变体）。
+ */
+function applyThemeClass(th: string) {
+  const root = document.documentElement
+  const dark = th !== 'light'
+  root.classList.toggle('dark', dark)
+  // wxr 2026-12-06：极光主题独立配色（深蓝底 + 青色主色），不再等同深色
+  root.classList.toggle('theme-aurora', th === 'aurora')
+  root.style.colorScheme = dark ? 'dark' : 'light'
+}
+
+watch(() => store.theme, applyThemeClass, { immediate: true })
 
 onMounted(async () => {
   await store.init()
@@ -57,6 +86,16 @@ onMounted(async () => {
   })
   // v3.8.0 wxr：全局快捷键（与 Swing 侧保持一致）
   window.addEventListener('keydown', onGlobalKey)
+  // wxr 2026-12-06：点击空白 / Esc 关闭标签右键菜单
+  window.addEventListener('mousedown', onDocMouseDown)
+  window.addEventListener('keydown', onDocKeyDown)
+  window.addEventListener('blur', closeTabMenu)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('mousedown', onDocMouseDown)
+  window.removeEventListener('keydown', onDocKeyDown)
+  window.removeEventListener('blur', closeTabMenu)
 })
 
 /**
@@ -80,8 +119,19 @@ async function filePathOf(f: File | undefined | null): Promise<string> {
 /** 打开文件/工程（Electron 下能拿到真实路径，浏览器下退化提示）。 */
 async function handleOpen(path: string) {
   try {
-    await store.openProject(path)
+    const r: any = await store.openProject(path)
     ElMessage.success(`已打开：${path}`)
+    // wxr 2026-12-06：单个文件（或只有一个文件的工程）打开后直接把内容显示出来，
+    // 不然用户只看到树上多了一个节点，以为“没操作”。
+    if (r && r.fileCount === 1) {
+      try {
+        const tr = await api.tree()
+        const first = tr.files && tr.files[0]
+        if (first) await store.openFile(first.path)
+      } catch {
+        /* 单文件打不开时保留文件树，不额外报错 */
+      }
+    }
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }
@@ -105,7 +155,12 @@ function onGlobalKey(e: KeyboardEvent) {
     promptGoto()
   } else if (ctrl && e.key.toLowerCase() === 's') {
     e.preventDefault()
-    saveAll()
+    if (e.shiftKey) saveAsActive()
+    else if (e.altKey) saveAll()
+    else saveActive()
+  } else if (ctrl && e.key.toLowerCase() === 'w') {
+    e.preventDefault()
+    closeActive()
   } else if (e.key === 'F12') {
     e.preventDefault()
     showNav.value = !showNav.value
@@ -144,13 +199,40 @@ function openFind(mode: 'find' | 'replace') {
 }
 
 /** 菜单命令分发。 */
-function onMenu(cmd: string) {
+async function onMenu(cmd: string) {
   switch (cmd) {
+    case 'openFile':
+      pickOpen('file')
+      break
+    case 'openFolder':
+      pickOpen('folder')
+      break
     case 'open':
-      pickOpen()
+      // 兼容旧命令
+      pickOpen('file')
       break
     case 'save':
+      saveActive()
+      break
+    case 'saveAll':
       saveAll()
+      break
+    case 'saveAs':
+      saveAsActive()
+      break
+    case 'recent':
+      openRecent()
+      break
+    case 'closeFile':
+      closeActive()
+      break
+    case 'closeAll': {
+      const keys = store.tabs.map((x) => x.key)
+      if (keys.length && (await confirmClose(keys))) store.closeTabs(keys)
+      break
+    }
+    case 'quit':
+      quitApp()
       break
     case 'find':
       openFind('find')
@@ -174,8 +256,99 @@ function onMenu(cmd: string) {
       doExport()
       break
     case 'settings':
-      showSettings.value = true
+      openSettings('ui')
       break
+    case 'usage':
+      openSettings('help')
+      break
+    case 'about':
+      openSettings('about')
+      break
+    case 'viewSearch':
+      showSearch.value = !showSearch.value
+      break
+    case 'viewNav':
+      showNav.value = !showNav.value
+      break
+    case 'viewHistory':
+      showHistory.value = !showHistory.value
+      break
+    case 'zoomIn':
+      zoomUi(1)
+      break
+    case 'zoomOut':
+      zoomUi(-1)
+      break
+    case 'zoomReset':
+      zoomUi('reset')
+      break
+    case 'toggleAi':
+      store.toggleAi()
+      break
+    case 'themeLight':
+      onThemePick('light')
+      break
+    case 'themeDark':
+      onThemePick('dark')
+      break
+    case 'themeAurora':
+      onThemePick('aurora')
+      break
+  }
+}
+
+/** 打开设置中心并定位到指定页签。 */
+function openSettings(tab: string) {
+  settingsTab.value = tab
+  showSettings.value = true
+}
+
+/** 视图菜单字号缩放：10~22，与设置中心一致，顺手持久化。 */
+async function zoomUi(delta: number | 'reset') {
+  const next = delta === 'reset' ? 13 : Math.max(10, Math.min(22, store.fontSize + delta))
+  if (next === store.fontSize) return
+  store.fontSize = next
+  try {
+    await api.setConfig({ fontSize: next })
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
+  }
+}
+
+/** 顶栏主题切换：立即生效并持久化到后端配置。 */
+async function onThemePick(th: string) {
+  if (th !== 'light' && th !== 'dark' && th !== 'aurora') return
+  const old = store.theme
+  store.theme = th
+  try {
+    await api.setConfig({ theme: th })
+    ElMessage.success(t('app.themeSaved', { name: t('app.theme' + th.charAt(0).toUpperCase() + th.slice(1)) }))
+  } catch (e: any) {
+    store.theme = old
+    ElMessage.error(e?.message || String(e))
+  }
+}
+
+/** 切换当前文件编码：重新按新编码读取（未保存修改先确认）。 */
+async function onEncodingChange(enc: string) {
+  const tab = store.activeTab
+  if (!tab || tab.binary || tab.encoding === enc) return
+  if (tab.dirty) {
+    try {
+      await ElMessageBox.confirm(
+        t('app.encodingDirtyMsg'),
+        t('app.encoding'),
+        { type: 'warning', confirmButtonText: t('app.closeConfirm'), cancelButtonText: t('app.cancel') },
+      )
+    } catch {
+      return
+    }
+  }
+  try {
+    await store.reloadEncoding(enc)
+    ElMessage.success(t('app.encodingChanged', { name: enc }))
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
   }
 }
 
@@ -198,15 +371,97 @@ async function doExport() {
   }
 }
 
-/** 打开工程（Electron 弹窗选文件，浏览器退化提示）。 */
-async function pickOpen() {
+/** 打开文件 / 文件夹（Electron 弹窗；openFile 与 openDirectory 不能同设）。 */
+async function pickOpen(kind: 'file' | 'folder') {
   const w = window as any
-  if (w.ccElectron && w.ccElectron.pickFile) {
-    const p = await w.ccElectron.pickFile()
+  const fn = kind === 'folder' ? w.ccElectron?.pickFolder : w.ccElectron?.pickFile
+  if (fn) {
+    const p = await fn()
     if (p) await handleOpen(p)
     return
   }
   ElMessage.info('请直接把文件拖进窗口')
+}
+
+/** 单个/批量关闭前的未保存确认；返回 true 表示可以关闭。 */
+async function confirmClose(keys: string[]): Promise<boolean> {
+  const dirty = store.tabs.filter((t) => keys.includes(t.key) && t.dirty).length
+  if (dirty === 0) return true
+  try {
+    await ElMessageBox.confirm(
+      t('app.closeDirtyMsg', { n: dirty }),
+      t('app.closeDirtyTitle'),
+      { type: 'warning', confirmButtonText: t('app.closeConfirm'), cancelButtonText: t('app.cancel') },
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** el-tabs 的 × 关闭（单标签）。 */
+async function onTabRemove(key: string) {
+  if (await confirmClose([key])) store.closeTab(key)
+}
+
+/** 标签右键菜单：定位并记录被右键的标签。 */
+function onTabsContextMenu(e: MouseEvent) {
+  const el = e.target as HTMLElement
+  const item = el.closest('.el-tabs__item') as HTMLElement | null
+  if (!item || !item.closest('.cc-tabs')) return
+  const root = mainRef.value
+  if (!root) return
+  const items = Array.from(root.querySelectorAll('.cc-tabs .el-tabs__item'))
+  const idx = items.indexOf(item)
+  const tab = store.tabs[idx]
+  if (!tab) return
+  e.preventDefault()
+  e.stopPropagation()
+  tabMenu.value = { visible: true, x: e.clientX, y: e.clientY, key: tab.key }
+  nextTick(() => {
+    const box = tabMenuRef.value
+    if (!box) return
+    const r = box.getBoundingClientRect()
+    let x = tabMenu.value.x
+    let y = tabMenu.value.y
+    if (x + r.width > window.innerWidth - 8) x = window.innerWidth - r.width - 8
+    if (y + r.height > window.innerHeight - 8) y = window.innerHeight - r.height - 8
+    tabMenu.value = { ...tabMenu.value, x: Math.max(8, x), y: Math.max(8, y) }
+  })
+}
+
+function closeTabMenu() {
+  if (tabMenu.value.visible) tabMenu.value = { ...tabMenu.value, visible: false }
+}
+
+function onDocMouseDown(e: MouseEvent) {
+  if (!tabMenu.value.visible) return
+  const box = tabMenuRef.value
+  if (box && box.contains(e.target as Node)) return
+  closeTabMenu()
+}
+
+function onDocKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape') closeTabMenu()
+}
+
+const tabMenuIndex = computed(() => store.tabs.findIndex((x) => x.key === tabMenu.value.key))
+
+/** 执行右键菜单动作。 */
+async function onTabMenu(action: 'close' | 'others' | 'left' | 'right' | 'all') {
+  const key = tabMenu.value.key
+  const idx = tabMenuIndex.value
+  closeTabMenu()
+  if (idx < 0) return
+  let keys: string[] = []
+  if (action === 'close') keys = [key]
+  else if (action === 'others') keys = store.tabs.filter((x) => x.key !== key).map((x) => x.key)
+  else if (action === 'left') keys = store.tabs.slice(0, idx).map((x) => x.key)
+  else if (action === 'right') keys = store.tabs.slice(idx + 1).map((x) => x.key)
+  else if (action === 'all') keys = store.tabs.map((x) => x.key)
+  if (!keys.length) return
+  if (!(await confirmClose(keys))) return
+  store.closeTabs(keys)
 }
 
 async function saveAll() {
@@ -216,6 +471,81 @@ async function saveAll() {
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }
+}
+
+/** 保存当前文件。 */
+async function saveActive() {
+  const tab = store.activeTab
+  if (!tab) {
+    ElMessage.info('请先打开一个文件')
+    return
+  }
+  try {
+    await store.saveTab(tab.key)
+    ElMessage.success('已保存：' + tab.title)
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
+  }
+}
+
+/** 另存为：选目标路径后复制当前文件（按当前编码转换）。 */
+async function saveAsActive() {
+  const tab = store.activeTab
+  if (!tab) {
+    ElMessage.info('请先打开一个文件')
+    return
+  }
+  const w = window as any
+  if (!w.ccElectron?.saveFile) {
+    ElMessage.info('当前环境不支持另存为')
+    return
+  }
+  const dest = await w.ccElectron.saveFile(tab.title)
+  if (!dest) return
+  try {
+    await api.saveAs(tab.rel, dest, tab.encoding)
+    ElMessage.success('已另存为：' + dest)
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
+  }
+}
+
+/** 关闭当前文件标签。 */
+async function closeActive() {
+  const tab = store.activeTab
+  if (!tab) return
+  if (await confirmClose([tab.key])) store.closeTab(tab.key)
+}
+
+/** 退出应用。 */
+function quitApp() {
+  const w = window as any
+  if (w.ccElectron?.quit) w.ccElectron.quit()
+}
+
+/** 最近打开列表。 */
+async function openRecent() {
+  showRecent.value = true
+  try {
+    const r = await api.recent()
+    recentList.value = r.recents || []
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
+  }
+}
+
+async function clearRecents() {
+  try {
+    await api.clearRecent()
+    recentList.value = []
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
+  }
+}
+
+async function openRecentPath(p: string) {
+  showRecent.value = false
+  await handleOpen(p)
 }
 
 async function beforeUnload(e: BeforeUnloadEvent) {
@@ -235,48 +565,118 @@ async function beforeUnload(e: BeforeUnloadEvent) {
         <span class="cc-title">Claude 大小姐反编译工坊</span>
         <span class="cc-ver">v{{ store.version }}</span>
       </div>
-      <div class="cc-topbar-actions">
+      <nav class="cc-menubar">
         <el-dropdown trigger="click" popper-class="cc-menu-dropdown" @command="onMenu">
-          <el-button size="small" class="cc-menu-btn">
-            <el-icon class="cc-menu-ic"><icon-menu /></el-icon>
-            <span>{{ $t('app.menu') }}</span>
-            <el-icon class="cc-caret"><arrow-down /></el-icon>
-          </el-button>
+          <span class="cc-menu-link">{{ $t('app.menuFile') }}</span>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="open">
-                <el-icon class="cc-mi"><folder-opened /></el-icon>{{ $t('app.open') }}
+              <el-dropdown-item command="openFile">
+                <el-icon class="cc-mi"><document /></el-icon>{{ $t('app.openFile') }}
               </el-dropdown-item>
-              <el-dropdown-item command="save">
+              <el-dropdown-item command="openFolder">
+                <el-icon class="cc-mi"><folder-opened /></el-icon>{{ $t('app.openFolder') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="recent">
+                <el-icon class="cc-mi"><clock /></el-icon>{{ $t('app.recent') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="save" divided>
+                <el-icon class="cc-mi"><files /></el-icon>{{ $t('app.save') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="saveAll">
                 <el-icon class="cc-mi"><files /></el-icon>{{ $t('app.saveAll') }}
               </el-dropdown-item>
-              <el-dropdown-item command="find" divided>
+              <el-dropdown-item command="saveAs">
+                <el-icon class="cc-mi"><document /></el-icon>{{ $t('app.saveAs') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="closeFile" divided>
+                <el-icon class="cc-mi"><close /></el-icon>{{ $t('app.closeFile') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="closeAll">
+                <el-icon class="cc-mi"><close /></el-icon>{{ $t('app.closeAll') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="export" divided>
+                <el-icon class="cc-mi"><download /></el-icon>{{ $t('app.export') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="quit" divided>
+                <el-icon class="cc-mi"><switch-button /></el-icon>{{ $t('app.quit') }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-dropdown trigger="click" popper-class="cc-menu-dropdown" @command="onMenu">
+          <span class="cc-menu-link">{{ $t('app.menuTools') }}</span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="find">
                 <el-icon class="cc-mi"><search /></el-icon>{{ $t('app.find') }}
               </el-dropdown-item>
               <el-dropdown-item command="replace">
                 <el-icon class="cc-mi"><edit-pen /></el-icon>{{ $t('app.replace') }}
               </el-dropdown-item>
-              <el-dropdown-item command="search" divided>
-                <el-icon class="cc-mi"><zoom-in /></el-icon>{{ $t('app.search') }}
-              </el-dropdown-item>
-              <el-dropdown-item command="nav">
-                <el-icon class="cc-mi"><position /></el-icon>{{ $t('app.nav') }}
-              </el-dropdown-item>
               <el-dropdown-item command="engine" divided>
                 <el-icon class="cc-mi"><cpu /></el-icon>{{ $t('app.engine') }}
-              </el-dropdown-item>
-              <el-dropdown-item command="export">
-                <el-icon class="cc-mi"><download /></el-icon>{{ $t('app.export') }}
-              </el-dropdown-item>
-              <el-dropdown-item command="history" divided>
-                <el-icon class="cc-mi"><clock /></el-icon>{{ $t('app.history') }}
-              </el-dropdown-item>
-              <el-dropdown-item command="settings">
-                <el-icon class="cc-mi"><setting /></el-icon>{{ $t('app.settings') }}
               </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
+        <el-dropdown trigger="click" popper-class="cc-menu-dropdown" @command="onMenu">
+          <span class="cc-menu-link">{{ $t('app.menuView') }}</span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="viewSearch">
+                <el-icon class="cc-mi"><search /></el-icon>{{ $t('app.viewSearch') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="viewNav">
+                <el-icon class="cc-mi"><position /></el-icon>{{ $t('app.viewNav') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="viewHistory">
+                <el-icon class="cc-mi"><clock /></el-icon>{{ $t('app.viewHistory') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="zoomIn" divided>
+                <el-icon class="cc-mi"><zoom-in /></el-icon>{{ $t('app.zoomIn') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="zoomOut">
+                <el-icon class="cc-mi"><zoom-out /></el-icon>{{ $t('app.zoomOut') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="zoomReset">
+                <el-icon class="cc-mi"><refresh /></el-icon>{{ $t('app.zoomReset') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="themeLight" divided>
+                <span class="cc-check">{{ store.theme === 'light' ? '✓' : '' }}</span>
+                <el-icon class="cc-mi"><sunny /></el-icon>{{ $t('app.themeLight') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="themeDark">
+                <span class="cc-check">{{ store.theme === 'dark' ? '✓' : '' }}</span>
+                <el-icon class="cc-mi"><moon /></el-icon>{{ $t('app.themeDark') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="themeAurora">
+                <span class="cc-check">{{ store.theme === 'aurora' ? '✓' : '' }}</span>
+                <el-icon class="cc-mi"><magic-stick /></el-icon>{{ $t('app.themeAurora') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="toggleAi" divided>
+                <el-icon class="cc-mi"><star /></el-icon>{{ $t('app.ai') }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-dropdown trigger="click" popper-class="cc-menu-dropdown" @command="onMenu">
+          <span class="cc-menu-link">{{ $t('app.menuHelp') }}</span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="usage">
+                <el-icon class="cc-mi"><document /></el-icon>{{ $t('app.usage') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="about">
+                <el-icon class="cc-mi"><star /></el-icon>{{ $t('app.about') }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </nav>
+      <div class="cc-topbar-right">
+        <el-button size="small" circle class="cc-tb-icon" :title="$t('app.settings')" @click="openSettings('ui')">
+          <el-icon><setting /></el-icon>
+        </el-button>
         <el-button
           size="small"
           class="cc-ai-btn"
@@ -308,7 +708,7 @@ async function beforeUnload(e: BeforeUnloadEvent) {
       </aside>
 
       <!-- 中：标签页 + 代码区 -->
-      <main class="cc-main">
+      <main ref="mainRef" class="cc-main" @contextmenu="onTabsContextMenu">
         <div v-if="!store.hasProject" class="cc-empty">
           <div class="cc-empty-card">
             <div class="cc-empty-mark">✦</div>
@@ -335,13 +735,14 @@ async function beforeUnload(e: BeforeUnloadEvent) {
             v-model="store.activeTabKey"
             type="card"
             class="cc-tabs"
-            @tab-remove="store.closeTab"
+            @tab-remove="onTabRemove"
           >
             <el-tab-pane
               v-for="t in store.tabs"
               :key="t.key"
               :name="t.key"
               :label="t.title + (t.dirty ? ' *' : '')"
+              closable
             />
           </el-tabs>
           <div class="cc-editor">
@@ -363,6 +764,17 @@ async function beforeUnload(e: BeforeUnloadEvent) {
       <span>{{ store.classCount }} {{ $t('app.classes') }}</span>
       <span class="cc-status-sep">·</span>
       <span>{{ $t('app.engineLabel') }} {{ store.currentEngine || '-' }}</span>
+      <span v-if="store.activeTab && !store.activeTab.binary" class="cc-enc">
+        <span>{{ $t('app.encoding') }}</span>
+        <el-select
+          :model-value="store.activeTab.encoding"
+          size="small"
+          class="cc-enc-select"
+          @change="onEncodingChange"
+        >
+          <el-option v-for="e in ENCODINGS" :key="e" :label="e" :value="e" />
+        </el-select>
+      </span>
       <span class="cc-status-right">{{ dirtyLabel }}</span>
     </footer>
 
@@ -370,10 +782,71 @@ async function beforeUnload(e: BeforeUnloadEvent) {
     <FindReplaceDialog v-model="findDlg" :mode="findMode" />
 
     <!-- 设置中心 -->
-    <SettingsDialog v-model="showSettings" />
+    <SettingsDialog v-model="showSettings" :initial-tab="settingsTab" />
+
+    <!-- 最近打开（wxr 2026-12-06） -->
+    <el-dialog v-model="showRecent" :title="$t('app.recentTitle')" width="560px" top="12vh">
+      <div v-if="!recentList.length" class="cc-recent-empty">{{ $t('app.recentEmpty') }}</div>
+      <div v-else class="cc-recent-list">
+        <div
+          v-for="p in recentList"
+          :key="p"
+          class="cc-recent-item"
+          :title="p"
+          @click="openRecentPath(p)"
+        >
+          {{ p }}
+        </div>
+      </div>
+      <template #footer>
+        <el-button size="small" @click="clearRecents">{{ $t('app.recentClear') }}</el-button>
+        <el-button size="small" type="primary" @click="showRecent = false">
+          {{ $t('find.close') }}
+        </el-button>
+      </template>
+    </el-dialog>
 
     <!-- 拖放高亮 -->
     <div v-if="dragging" class="cc-drop-mask">{{ $t('app.dropHint') }}</div>
+
+    <!-- 标签右键菜单（wxr 2026-12-06） -->
+    <div
+      v-if="tabMenu.visible"
+      ref="tabMenuRef"
+      class="cc-tab-menu"
+      :style="{ left: tabMenu.x + 'px', top: tabMenu.y + 'px' }"
+      @contextmenu.prevent
+    >
+      <div class="cc-tab-menu-item" @click="onTabMenu('close')">
+        {{ $t('app.tabClose') }}
+      </div>
+      <div
+        class="cc-tab-menu-item"
+        :class="{ disabled: store.tabs.length <= 1 }"
+        @click="store.tabs.length > 1 && onTabMenu('others')"
+      >
+        {{ $t('app.tabCloseOthers') }}
+      </div>
+      <div class="cc-tab-menu-sep" />
+      <div
+        class="cc-tab-menu-item"
+        :class="{ disabled: tabMenuIndex <= 0 }"
+        @click="tabMenuIndex > 0 && onTabMenu('left')"
+      >
+        {{ $t('app.tabCloseLeft') }}
+      </div>
+      <div
+        class="cc-tab-menu-item"
+        :class="{ disabled: tabMenuIndex < 0 || tabMenuIndex >= store.tabs.length - 1 }"
+        @click="tabMenuIndex >= 0 && tabMenuIndex < store.tabs.length - 1 && onTabMenu('right')"
+      >
+        {{ $t('app.tabCloseRight') }}
+      </div>
+      <div class="cc-tab-menu-sep" />
+      <div class="cc-tab-menu-item" @click="onTabMenu('all')">
+        {{ $t('app.tabCloseAll') }}
+      </div>
+    </div>
   </div>
 </template>
 
@@ -390,7 +863,7 @@ async function beforeUnload(e: BeforeUnloadEvent) {
 .cc-topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 18px;
   height: 44px;
   padding: 0 12px;
   background: var(--el-bg-color);
@@ -428,28 +901,40 @@ async function beforeUnload(e: BeforeUnloadEvent) {
   color: var(--el-text-color-secondary);
 }
 
-.cc-topbar-actions {
+/* wxr 2026-12-06：顶栏改成 IDE 式纯文字菜单条（用户反馈按钮堆叠观感差） */
+.cc-menubar {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 2px;
 }
 
-/* wxr 2026-12-05：菜单按钮图标 + 下拉项图标（用户反馈「菜单没有图标不完整」） */
-.cc-menu-btn :deep(span) {
+.cc-menubar .cc-menu-link {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s, color 0.15s;
 }
 
-.cc-menu-ic {
-  font-size: 14px;
-  margin-right: 4px;
-  vertical-align: -2px;
+.cc-menubar .cc-menu-link:hover {
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
 }
 
-.cc-caret {
-  font-size: 12px;
-  margin-left: 2px;
-  opacity: 0.7;
+.cc-topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-tb-icon {
+  color: var(--el-text-color-regular);
 }
 
 /* 下拉菜单被 teleport 到 body，scoped 样式命不中，必须用 :global */
@@ -466,6 +951,14 @@ async function beforeUnload(e: BeforeUnloadEvent) {
 }
 
 :global(.cc-menu-dropdown .el-dropdown-menu__item:hover .cc-mi) {
+  color: var(--el-color-primary);
+}
+
+/* 视图菜单里当前主题的对勾列，保证三项文字左对齐 */
+:global(.cc-menu-dropdown .cc-check) {
+  display: inline-block;
+  width: 16px;
+  font-size: 12px;
   color: var(--el-color-primary);
 }
 
@@ -537,6 +1030,53 @@ async function beforeUnload(e: BeforeUnloadEvent) {
   margin-left: auto;
 }
 
+/* wxr 2026-12-06：状态栏编码切换 */
+.cc-enc {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cc-enc-select {
+  width: 118px;
+}
+
+.cc-enc-select :deep(.el-select__wrapper) {
+  min-height: 20px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+/* wxr 2026-12-06：最近打开列表 */
+.cc-recent-empty {
+  padding: 18px 0;
+  text-align: center;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
+.cc-recent-list {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.cc-recent-item {
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: var(--el-font-family-monospace, monospace);
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-recent-item:hover {
+  background: var(--el-fill-color-light);
+  color: var(--el-color-primary);
+}
+
 .cc-empty {
   flex: 1;
   display: flex;
@@ -600,5 +1140,49 @@ async function beforeUnload(e: BeforeUnloadEvent) {
   border: 2px dashed var(--el-color-primary);
   pointer-events: none;
   z-index: 2000;
+}
+
+/* wxr 2026-12-06：标签右键菜单 */
+.cc-tab-menu {
+  position: fixed;
+  z-index: 3000;
+  min-width: 168px;
+  padding: 4px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  background: var(--el-bg-color-overlay);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.cc-tab-menu-item {
+  padding: 7px 12px;
+  border-radius: 5px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.cc-tab-menu-item:hover {
+  background: var(--el-fill-color-light);
+  color: var(--el-color-primary);
+}
+
+.cc-tab-menu-item.disabled {
+  color: var(--el-text-color-disabled);
+  cursor: default;
+  pointer-events: none;
+}
+
+.cc-tab-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--el-border-color-lighter);
+}
+
+/* wxr 2026-12-06：标签关闭按钮常显（Element Plus 默认只在该标签激活/悬停时显示） */
+.cc-tabs :deep(.el-tabs__item .is-icon-close) {
+  visibility: visible;
 }
 </style>

@@ -261,10 +261,16 @@ app.on('before-quit', () => {
   }
 })
 
-/** IPC：渲染进程请求选择文件（拿真实磁盘路径给后端打开）。 */
+/**
+ * IPC：渲染进程请求选择文件（拿真实磁盘路径给后端打开）。
+ *
+ * wxr 2026-12-06：openFile 与 openDirectory 不能同时设置——Electron 文档明确，
+ * Windows/Linux 下两者同设只会显示“文件夹选择器”，用户选单个文件没有反应、
+ * 对话框也不关闭。这里拆成两个独立 IPC：选文件 / 选文件夹。
+ */
 ipcMain.handle('cc-pick-file', async () => {
   const r = await dialog.showOpenDialog({
-    properties: ['openFile', 'openDirectory'],
+    properties: ['openFile'],
     filters: [
       {
         name: '所有支持的文件',
@@ -274,6 +280,27 @@ ipcMain.handle('cc-pick-file', async () => {
     ],
   })
   return r.canceled ? null : r.filePaths[0]
+})
+
+/** IPC：渲染进程请求选择文件夹（打开目录工程）。 */
+ipcMain.handle('cc-pick-folder', async () => {
+  const r = await dialog.showOpenDialog({
+    properties: ['openDirectory'],
+  })
+  return r.canceled ? null : r.filePaths[0]
+})
+
+/** IPC：另存为对话框（返回目标路径）。 */
+ipcMain.handle('cc-save-file', async (_e, defaultName) => {
+  const r = await dialog.showSaveDialog({
+    defaultPath: defaultName || undefined,
+  })
+  return r.canceled ? null : r.filePath
+})
+
+/** IPC：退出应用。 */
+ipcMain.on('cc-quit', () => {
+  app.quit()
 })
 
 /** IPC：取后端信息（异步版）。 */

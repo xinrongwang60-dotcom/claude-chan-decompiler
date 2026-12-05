@@ -94,10 +94,43 @@ import CssWorker from 'monaco-editor/language/css/css.worker?worker'
 import HtmlWorker from 'monaco-editor/language/html/html.worker?worker'
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 
+/** wxr 2026-12-06：主题映射；极光使用自定义 Monaco 主题。 */
+function monacoThemeOf(th: string): string {
+  if (th === 'light') return 'vs'
+  if (th === 'aurora') return 'cc-aurora'
+  return 'vs-dark'
+}
+
 async function ensureMonaco() {
   if (monaco) return monaco
   const monacoEditor = await import('monaco-editor')
   monaco = monacoEditor.default ?? monacoEditor
+
+  // wxr 2026-12-06：极光主题（深蓝底 + 青色关键字），与深色明显区分
+  monaco.editor.defineTheme('cc-aurora', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [
+      { token: 'comment', foreground: '6b82a6', fontStyle: 'italic' },
+      { token: 'keyword', foreground: '7dd3fc' },
+      { token: 'string', foreground: 'a5f3fc' },
+      { token: 'number', foreground: 'fbbf24' },
+      { token: 'type', foreground: 'c4b5fd' },
+      { token: 'identifier', foreground: 'dbeafe' },
+    ],
+    colors: {
+      'editor.background': '#0a1224',
+      'editor.foreground': '#dbeafe',
+      'editorLineNumber.foreground': '#3f5f96',
+      'editorLineNumber.activeForeground': '#7dd3fc',
+      'editor.selectionBackground': '#1e3a5faa',
+      'editor.lineHighlightBackground': '#12203a',
+      'editorCursor.foreground': '#22d3ee',
+      'editorIndentGuide.background1': '#1b2a45',
+      'editorWidget.background': '#14213d',
+      'editorWidget.border': '#2b3f66',
+    },
+  })
 
   const self = globalThis as any
   self.MonacoEnvironment = {
@@ -123,7 +156,7 @@ async function mountEditor() {
     editor = monaco.editor.create(host.value, {
       value: '',
       language: 'plaintext',
-      theme: store.theme === 'light' ? 'vs' : 'vs-dark',
+      theme: monacoThemeOf(store.theme),
       automaticLayout: true,
       fontSize: Math.max(11, store.fontSize),
       minimap: { enabled: false },
@@ -196,7 +229,13 @@ onMounted(async () => {
   syncToEditor()
   // v3.8.0 wxr：接收全局"跳转到行"事件（Ctrl+G）
   window.addEventListener('cc-goto-line', onGotoLine as EventListener)
+  // wxr 2026-12-06：编码切换后按新文本刷新编辑器
+  window.addEventListener('cc-reload-text', onReloadText)
 })
+
+function onReloadText() {
+  syncToEditor()
+}
 
 function onGotoLine(e: Event) {
   const detail = (e as CustomEvent).detail
@@ -205,6 +244,7 @@ function onGotoLine(e: Event) {
 
 onBeforeUnmount(() => {
   window.removeEventListener('cc-goto-line', onGotoLine as EventListener)
+  window.removeEventListener('cc-reload-text', onReloadText)
   editor?.dispose()
   editor = null
 })
@@ -215,7 +255,7 @@ watch(() => store.activeTabKey, async () => {
 })
 
 watch(() => store.theme, (th) => {
-  if (editor && monaco) monaco.editor.setTheme(th === 'light' ? 'vs' : 'vs-dark')
+  if (editor && monaco) monaco.editor.setTheme(monacoThemeOf(th))
 })
 </script>
 

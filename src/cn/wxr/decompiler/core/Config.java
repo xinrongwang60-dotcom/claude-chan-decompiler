@@ -3,7 +3,7 @@
  *
  * 开发者：wxr
  * 联系邮箱：2807660832@qq.com
- * 更新时间：2026-12-05（v3.8.2）
+ * 更新时间：2026-12-06（v3.8.3）
  */
 package cn.wxr.decompiler.core;
 
@@ -24,13 +24,13 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "3.8.2";
+    public static final String VERSION = "3.8.3";
     /**
      * wxr 2026-12-05：构建标识（肉眼可辨的新旧版标记）。
      * 标题栏与「关于」弹窗直接显示，避免用户分不清桌面 exe 是不是最新。
      * 每次重打包桌面 exe 时更新。
      */
-    public static final String BUILD_TAG = "20261205.1";
+    public static final String BUILD_TAG = "20261206.1";
 
     /**
      * v3.4.1 支持的界面语言全集（与 MainFrame 语言菜单 / SettingsDialog 语言下拉一致）。
@@ -243,7 +243,8 @@ public final class Config {
         skippedVersion = sv == null ? "" : sv.trim();
         theme = p.getProperty("theme");
         if (theme == null || theme.trim().isEmpty()) {
-            theme = "aurora";
+            // wxr 2026-12-06：软件默认主题改为浅色（白色），用户可在顶栏随时切换。
+            theme = "light";
         } else if (!uiPreset29) {
             // v2.9 一次性迁移：旧主题统一切到新默认「极光」，此后尊重用户自己的选择
             theme = "aurora";
@@ -349,7 +350,7 @@ public final class Config {
         p.setProperty("prefetchSize", String.valueOf(prefetchSize));
         p.setProperty("prefetchEnabled", prefetchEnabled ? "true" : "false");
         p.setProperty("codeDark", codeDark ? "true" : "false");
-        p.setProperty("theme", theme == null ? "aurora" : theme);
+        p.setProperty("theme", theme == null ? "light" : theme);
         p.setProperty("uiPreset29", uiPreset29 ? "true" : "false");
         engineMajorCache = null; // 路径可能已改，清掉版本缓存
         Writer w = new OutputStreamWriter(new FileOutputStream(propFile), StandardCharsets.UTF_8);

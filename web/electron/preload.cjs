@@ -51,8 +51,14 @@ contextBridge.exposeInMainWorld('ccElectron', {
       try { cb && cb() } catch { /* ignore */ }
     })
   },
-  /** 弹系统文件选择框，拿真实磁盘路径。 */
+  /** 弹系统文件选择框，拿真实磁盘路径（仅文件）。 */
   pickFile: () => ipcRenderer.invoke('cc-pick-file'),
+  /** wxr 2026-12-06：弹系统文件夹选择框（openFile/openDirectory 不能同设）。 */
+  pickFolder: () => ipcRenderer.invoke('cc-pick-folder'),
+  /** wxr 2026-12-06：另存为对话框，返回目标路径。 */
+  saveFile: (defaultName) => ipcRenderer.invoke('cc-save-file', defaultName),
+  /** wxr 2026-12-06：退出应用。 */
+  quit: () => ipcRenderer.send('cc-quit'),
   /**
    * v3.8.0 wxr：取拖入文件的真实路径。
    * Electron ≥32 起 File.path 被移除，必须走 webUtils.getPathForFile。

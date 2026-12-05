@@ -52,3 +52,43 @@ body {
 .cc-nav-display {
   font-family: 'Cascadia Mono', 'Consolas', 'JetBrains Mono', monospace;
 }
+
+/*
+ * wxr 2026-12-06：极光主题（深蓝底 + 青色主色）。
+ * Element Plus 暗色变量在 html.dark 上，这里用更高优先级覆盖；
+ * 编辑器侧由 Monaco 自定义主题 cc-aurora 配合。
+ */
+html.dark.theme-aurora {
+  --el-color-primary: #22d3ee;
+  --el-color-primary-light-3: #67e8f9;
+  --el-color-primary-light-5: #a5f3fc;
+  --el-color-primary-light-7: #cffafe;
+  --el-color-primary-light-8: #e0fbff;
+  --el-color-primary-light-9: #f0fdff;
+  --el-color-primary-dark-2: #0891b2;
+
+  --el-bg-color: #0f1b33;
+  --el-bg-color-page: #0a1224;
+  --el-bg-color-overlay: #14213d;
+  --el-fill-color: #1a2946;
+  --el-fill-color-light: #16233c;
+  --el-fill-color-lighter: #121d33;
+  --el-fill-color-dark: #1f3154;
+  --el-fill-color-darker: #24395f;
+  --el-fill-color-blank: #0f1b33;
+
+  --el-border-color: #2b3f66;
+  --el-border-color-light: #223453;
+  --el-border-color-lighter: #1b2a45;
+  --el-border-color-extra-light: #16223a;
+  --el-border-color-dark: #35507f;
+  --el-border-color-darker: #3f5f96;
+
+  --el-text-color-primary: #e6f1ff;
+  --el-text-color-regular: #c7d7ee;
+  --el-text-color-secondary: #8fa6c8;
+  --el-text-color-placeholder: #6b82a6;
+  --el-text-color-disabled: #55688a;
+
+  --el-mask-color: rgba(5, 10, 20, 0.8);
+}

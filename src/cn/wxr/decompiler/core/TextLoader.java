@@ -65,9 +65,36 @@ public final class TextLoader {
         return s;
     }
 
+    /**
+     * wxr 2026-12-06：探测文本编码（供界面显示/切换）。
+     * 顺序：UTF-16 BOM → UTF-8 BOM → UTF-8 → GBK → ISO-8859-1。
+     */
+    public static String detectEncoding(File f) {
+        if (f == null || !f.isFile()) return "UTF-8";
+        byte[] b;
+        try {
+            long len = Math.min(f.length(), 1024 * 1024);
+            RandomAccessFile raf = new RandomAccessFile(f, "r");
+            try {
+                b = new byte[(int) len];
+                raf.readFully(b);
+            } finally {
+                raf.close();
+            }
+        } catch (IOException e) {
+            return "UTF-8";
+        }
+        if (b.length >= 2 && (b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF) return "UTF-16BE";
+        if (b.length >= 2 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE) return "UTF-16LE";
+        int off = (b.length >= 3 && (b[0] & 0xFF) == 0xEF && (b[1] & 0xFF) == 0xBB && (b[2] & 0xFF) == 0xBF) ? 3 : 0;
+        byte[] probe = off == 0 ? b : java.util.Arrays.copyOfRange(b, off, b.length);
+        if (decodeOk(probe, StandardCharsets.UTF_8)) return "UTF-8";
+        if (GBK != null && decodeOk(probe, GBK)) return "GBK";
+        return "ISO-8859-1";
+    }
+
     /** 头 8KB 判断是否二进制：出现 0 字节，或控制字符占比超过 5% */
-    private static boolean looksBinary(byte[] b) {
-        int n = Math.min(b.length, 8192);
+    private static boolean looksBinary(byte[] b) {        int n = Math.min(b.length, 8192);
         if (n <= 0) return false;
         int bad = 0;
         for (int i = 0; i < n; i++) {

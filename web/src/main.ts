@@ -19,6 +19,10 @@ import {
   ArrowDown, ArrowRight, Close, Search, Setting, FolderOpened, Document, Star,
   // wxr 2026-12-05：菜单项图标（用户反馈「菜单没有图标不完整」）
   Menu, EditPen, ZoomIn, Position, Cpu, Download, Clock, Files,
+  // wxr 2026-12-06：视图菜单字号缩放/重置图标
+  ZoomOut, Refresh,
+  // wxr 2026-12-06：顶栏主题切换图标
+  Sunny, Moon, MagicStick, SwitchButton,
 } from '@element-plus/icons-vue'
 
 import App from './App.vue'
@@ -51,18 +55,24 @@ const ICONS = {
   IconMenu: Menu,
   EditPen,
   ZoomIn,
+  ZoomOut,
+  Refresh,
   Position,
   Cpu,
   Download,
   Clock,
   Files,
+  Sunny,
+  Moon,
+  MagicStick,
+  SwitchButton,
 }
 for (const [name, comp] of Object.entries(ICONS)) {
   app.component(name, comp)
 }
 
-// v3.8.0 wxr：跟随系统偏好选择深/浅色主题
-const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)')?.matches
-if (prefersDark) document.documentElement.classList.add('dark')
+// wxr 2026-12-06：软件默认浅色主题；实际主题在 App.vue 里跟随 store.theme（设置/顶栏可切换），
+// 不再按系统 prefers-color-scheme 决定，避免首屏深色闪烁。
+document.documentElement.classList.remove('dark')
 
 app.mount('#app')
