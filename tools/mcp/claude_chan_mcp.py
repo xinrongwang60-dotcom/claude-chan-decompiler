@@ -321,7 +321,7 @@ def t_read_file(a):
     ok, real, err = _fs_guard(path)
     if not ok:
         return False, err
-    max_kb = int(a.get("maxKB") or 100)
+    max_kb = max(1, min(int(a.get("maxKB") or 100), 1024))
     if not os.path.isfile(real):
         return False, "文件不存在: %s" % path
     size = os.path.getsize(real)
