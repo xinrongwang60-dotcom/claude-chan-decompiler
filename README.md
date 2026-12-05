@@ -2,6 +2,8 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
+> 🟢 **稳定版 v3.8.2（2026-12-05 定版）** — 日常够用，已停止功能迭代。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
+
 ![Version](https://img.shields.io/badge/version-3.8.2-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
