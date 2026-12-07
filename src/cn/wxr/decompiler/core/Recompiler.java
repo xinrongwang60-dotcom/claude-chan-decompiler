@@ -124,6 +124,15 @@ public final class Recompiler {
         } // 探测失败不加，尊重 javac 默认
     }
 
+    /** 取 f 相对 base 的路径（统一正斜杠；javac 两种斜杠都认）—— v3.9.0 wxr */
+    private static String relativeTo(File base, File f) {
+        String b = base.getAbsolutePath().replace('\\', '/');
+        String p = f.getAbsolutePath().replace('\\', '/');
+        if (!b.endsWith("/")) b = b + "/";
+        if (p.startsWith(b)) return p.substring(b.length());
+        return p;
+    }
+
     /** 组 classpath：解包目录本身 + 递归收集的嵌套 jar（上限 300 个） */
     static String buildClasspath(Project p) {
         StringBuilder cp = new StringBuilder();
@@ -213,12 +222,17 @@ public final class Recompiler {
             cmd.add(classesDir.getAbsolutePath());
             // 源码文件走 argfile，避免命令行长度限制
             File argfile = new File(srcRoot, "sources.txt");
+            // v3.9.0 wxr：argfile 写「相对 srcRoot 的路径」+ 子进程字符集。
+            // 旧写法是绝对路径 + Charset.defaultCharset()：本进程被 -Dfile.encoding=UTF-8
+            // 启动时写成 UTF-8，而 javac 子进程按 GBK 解析 → 含中文的工程路径（如
+            // D:\源代码\...）一律「找不到文件」，热修补直接失败。改相对路径后内容纯 ASCII。
             Writer w = new OutputStreamWriter(new FileOutputStream(argfile),
-                    Charset.defaultCharset());
+                    IoUtil.childProcessCharset());
             try {
-                // argfile 中反斜杠是转义符，一律用正斜杠路径
-                for (File f : toCompile)
-                    w.write("\"" + f.getAbsolutePath().replace('\\', '/') + "\"" + System.lineSeparator());
+                for (File f : toCompile) {
+                    String rel = relativeTo(srcRoot, f);
+                    w.write("\"" + rel + "\"" + System.lineSeparator());
+                }
             } finally {
                 w.close();
             }
@@ -228,8 +242,9 @@ public final class Recompiler {
             pb.directory(srcRoot);
             Process proc = pb.start();
             StringBuilder errOut = new StringBuilder();
+            // v3.9.0 wxr：按子进程真实字符集读，否则中文错误行乱码、一行都匹配不到
             java.io.Reader r = new java.io.InputStreamReader(proc.getInputStream(),
-                    Charset.defaultCharset());
+                    IoUtil.childProcessCharset());
             try {
                 char[] buf = new char[1024];
                 int n;

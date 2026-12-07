@@ -111,6 +111,103 @@ public final class EngineOptions {
         return Math.max(4, Math.min(Runtime.getRuntime().availableProcessors(), 16));
     }
 
+    /**
+     * 子进程堆上限（MB）—— wxr 2026-12-07 / v3.9.0 / 2807660832@qq.com
+     *
+     * 起因（实测复现）：并行 N 个 Fernflower 子进程且不带 -Xmx 时，每个子进程默认最大堆
+     * = 物理内存/4。本机 32GB / 24 核 → 8 进程 × 7.9GB ≈ 63GB 虚拟预留，物理内存不够，
+     * 半数子进程直接 JVM 原生 OOM 崩溃（hs_err: "insufficient memory ... G1 virtual space"），
+     * 对外表现是「反编译 / 全文搜索随机失败，Fernflower 进程退出码 1」——同一个 jar
+     * 有时成功有时失败，极难复现。
+     *
+     * 修法：按物理内存的一半做预算、在 workers 之间均分，再夹到 384~2048MB。
+     * 32GB/8 进程 → 每进程 2048MB（合计 16GB）；8GB/8 进程 → 每进程 512MB。
+     *
+     * @param c       配置（保留参数位，便于以后做用户可调）
+     * @param workers 实际并行进程数
+     * @return 建议的 -Xmx 值（MB），恒为 64 的整数倍
+     */
+    public static int childHeapMb(Config c, int workers) {
+        int total = physicalMemoryMb();
+        long budget = (long) (total * 0.5);
+        // 有可用内存数据时再收一道：只用「当前可用」的 80%，避免和其它程序抢内存
+        int free = freeMemoryMb();
+        if (free > 0) {
+            long byFree = (long) (free * 0.8);
+            if (byFree < budget) budget = byFree;
+        }
+        int per = (int) (budget / Math.max(1, workers));
+        if (per < 384) per = 384;
+        if (per > 2048) per = 2048;
+        return (per / 64) * 64;
+    }
+
+    /**
+     * 实际并行进程数 —— wxr 2026-12-07 / v3.9.0 / 2807660832@qq.com
+     *
+     * 在用户配置的基础上再按「当前可用内存」收一道：每个子进程至少按 512MB 估，
+     * 可用内存只给 75% 额度。32GB 机器空载时仍是 8 进程；只剩 3GB 可用时降到 4 进程，
+     * 避免并行把机器打爆导致部分子进程原生 OOM 崩溃。
+     *
+     * @param c       配置
+     * @param batches 实际批次数（并行数不会超过它）
+     * @return 建议并行进程数，恒 >= 1
+     */
+    public static int workers(Config c, int batches) {
+        int w = threads(c);
+        if (batches > 0 && w > batches) w = batches;
+        int free = freeMemoryMb();
+        if (free > 0) {
+            // v3.9.0 wxr：每个引擎子进程按 1GB 的「物理内存占用」估（堆 + 元空间 + 代码缓存 +
+            // JIT 本机内存），可用内存只给 60% 额度。实测教训：本机只剩 2.2GB 可用时，
+            // 按 512MB/进程估出 3 个并行进程，CFR 子进程仍然原生 OOM 崩溃
+            // （hs_err: malloc failed to allocate 52096 bytes），产出从 732 个 .java 掉到 183 个。
+            int byMem = (int) Math.max(1, (free * 0.6) / 1024);
+            if (byMem < w) w = byMem;
+        }
+        return Math.max(1, w);
+    }
+
+    /**
+     * 当前可用物理内存（MB），拿不到返回 -1。
+     * JDK 8 是 getFreePhysicalMemorySize()，JDK 21+ 是 getFreeMemorySize()，故反射两个都试。
+     */
+    public static int freeMemoryMb() {
+        Long v = osLong("getFreeMemorySize");
+        if (v == null) v = osLong("getFreePhysicalMemorySize");
+        if (v == null || v <= 0) return -1;
+        long mb = v / (1024L * 1024L);
+        return mb <= 0 ? -1 : (int) Math.min(mb, Integer.MAX_VALUE);
+    }
+
+    /**
+     * 物理内存（MB）—— wxr 2026-12-07 / v3.9.0 / 2807660832@qq.com
+     *
+     * 走反射而不直接链接 com.sun.management.OperatingSystemMXBean：
+     * JDK 8 上是 getTotalPhysicalMemorySize()，JDK 21+ 改名为 getTotalMemorySize()，
+     * 直接编译期链接会在另一边 NoSuchMethodError。两个名字都试，拿不到就按 8GB 保守估。
+     */
+    public static int physicalMemoryMb() {
+        Long v = osLong("getTotalMemorySize");
+        if (v == null) v = osLong("getTotalPhysicalMemorySize");
+        if (v == null || v <= 0) return 8192;
+        long mb = v / (1024L * 1024L);
+        if (mb <= 0) return 8192;
+        return (int) Math.min(mb, Integer.MAX_VALUE);
+    }
+
+    private static Long osLong(String method) {
+        try {
+            Class<?> iface = Class.forName("com.sun.management.OperatingSystemMXBean");
+            Object os = java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+            if (!iface.isInstance(os)) return null;
+            Object r = iface.getMethod(method).invoke(os);
+            return r instanceof Long ? (Long) r : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     /** 参数指纹：纳入 Project 缓存 key；参数变化即失效旧反编译产物 */
     public static String fingerprint(Config c) {
         StringBuilder sb = new StringBuilder();

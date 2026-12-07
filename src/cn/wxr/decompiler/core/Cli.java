@@ -159,32 +159,32 @@ public final class Cli {
             if ("--explain".equals(cmd)) {
                 if (pos.size() < 2) return fail("--explain 需要 <输入文件> <类名>");
                 try { return aiOut(AiTools.explainClass(new File(pos.get(0)), pos.get(1)), out); }
-                catch (Exception e) { return fail("explain 失败: " + e.getMessage()); }
+                catch (Exception e) { return failQuiet("explain 失败: " + e.getMessage()); }
             }
             if ("--entries".equals(cmd)) {
                 if (pos.size() < 1) return fail("缺少输入文件");
                 try { return aiOut(AiTools.findEntries(new File(pos.get(0))), out); }
-                catch (Exception e) { return fail("entries 失败: " + e.getMessage()); }
+                catch (Exception e) { return failQuiet("entries 失败: " + e.getMessage()); }
             }
             if ("--usage".equals(cmd)) {
                 if (pos.size() < 2) return fail("--usage 需要 <输入文件> <类/方法片段>");
                 try { return aiOut(AiTools.apiUsage(new File(pos.get(0)), pos.get(1), limit), out); }
-                catch (Exception e) { return fail("usage 失败: " + e.getMessage()); }
+                catch (Exception e) { return failQuiet("usage 失败: " + e.getMessage()); }
             }
             if ("--strings".equals(cmd)) {
                 if (pos.size() < 2) return fail("--strings 需要 <输入文件> <关键字>");
                 try { return aiOut(AiTools.stringRefs(new File(pos.get(0)), pos.get(1), limit), out); }
-                catch (Exception e) { return fail("strings 失败: " + e.getMessage()); }
+                catch (Exception e) { return failQuiet("strings 失败: " + e.getMessage()); }
             }
             if ("--hints".equals(cmd)) {
                 if (pos.size() < 1) return fail("缺少输入文件");
                 try { return aiOut(AiTools.securityHints(new File(pos.get(0))), out); }
-                catch (Exception e) { return fail("hints 失败: " + e.getMessage()); }
+                catch (Exception e) { return failQuiet("hints 失败: " + e.getMessage()); }
             }
             if ("--bytecode".equals(cmd)) {
                 if (pos.size() < 2) return fail("--bytecode 需要 <输入文件> <类名>");
                 try { return aiOut(AiTools.bytecodeView(new File(pos.get(0)), pos.get(1)), out); }
-                catch (Exception e) { return fail("bytecode 失败: " + e.getMessage()); }
+                catch (Exception e) { return failQuiet("bytecode 失败: " + e.getMessage()); }
             }
         } catch (NumberFormatException e) {
             return fail("--depth/--limit/--type 必须是数字");
@@ -215,16 +215,28 @@ public final class Cli {
         return 2;
     }
 
+    /**
+     * 运行期失败（文件不存在 / 引擎不可用 / 找不到类 / 处理异常）—— wxr 2026-12-07 / v3.9.0
+     *
+     * 与 fail() 的唯一区别：不再顺手打印 40 行用法。用法是「参数写错了」才需要的东西，
+     * 而输入文件不存在、某个类找不到属于运行期错误，把整屏帮助刷进 stderr 只会淹掉
+     * 真正的错误行——AI Agent 和脚本读 stderr 时尤其致命。
+     */
+    private static int failQuiet(String msg) {
+        System.err.println("FAIL: " + msg);
+        return 2;
+    }
+
     public static int decompile(File input, File outDir, String engineName) {
-        if (!input.exists()) return fail("输入不存在: " + input.getAbsolutePath());
+        if (!input.exists()) return failQuiet("输入不存在: " + input.getAbsolutePath());
         Engine engine = pick(engineName);
-        if (!engine.available()) return fail(engine.unavailableReason());
+        if (!engine.available()) return failQuiet(engine.unavailableReason());
         try {
             System.out.println("反编译: " + input.getAbsolutePath());
             System.out.println("引擎: " + engine.name());
             Project p = Project.open(input, engine);
             if (p.singleFile || p.classCount() == 0)
-                return fail("输入中没有 class（支持 class/jar/war/zip/apk/dex/目录）");
+                return failQuiet("输入中没有 class（支持 class/jar/war/zip/apk/dex/目录）");
             p.ensureFullDecompiled(log());
             int n = IoUtil.copyJavaFiltered(p.decompiledDir, outDir, "");
             System.out.println("DECOMPILE_OK files=" + n + " classes=" + p.classCount()
@@ -257,7 +269,7 @@ public final class Cli {
     }
 
     public static int deps(File input, String outPath, String entry, int depth) {
-        if (!input.exists()) return fail("输入不存在: " + input.getAbsolutePath());
+        if (!input.exists()) return failQuiet("输入不存在: " + input.getAbsolutePath());
         try {
             Project p = Project.open(input, null);
             DependencyAnalyzer da = DependencyAnalyzer.scanProject(p);
@@ -281,9 +293,9 @@ public final class Cli {
     }
 
     public static int gradle(File input, File outDir, String engineName) {
-        if (!input.exists()) return fail("输入不存在: " + input.getAbsolutePath());
+        if (!input.exists()) return failQuiet("输入不存在: " + input.getAbsolutePath());
         Engine engine = pick(engineName);
-        if (!engine.available()) return fail(engine.unavailableReason());
+        if (!engine.available()) return failQuiet(engine.unavailableReason());
         try {
             Project p = Project.open(input, engine);
             GradleExporter.Result r = GradleExporter.export(p, outDir, log());
@@ -300,7 +312,7 @@ public final class Cli {
     /** 列出包内条目：--list <输入> [--filter 子串] [--limit n] [-o 文件] */
     public static int list(File input, String filter, int limit, String outPath) {
         if (!input.exists() && !input.isDirectory())
-            return fail("输入不存在: " + input.getAbsolutePath());
+            return failQuiet("输入不存在: " + input.getAbsolutePath());
         try {
             Project p = Project.open(input, null);
             List<String> all = p.relFiles();
@@ -337,9 +349,9 @@ public final class Cli {
     public static int search(File input, String keyword, boolean regex, boolean ignoreCase,
                              int typeFilter, int limit, String outPath) {
         if (!input.exists() && !input.isDirectory())
-            return fail("输入不存在: " + input.getAbsolutePath());
+            return failQuiet("输入不存在: " + input.getAbsolutePath());
         Engine engine = pick(null);
-        if (!engine.available()) return fail(engine.unavailableReason());
+        if (!engine.available()) return failQuiet(engine.unavailableReason());
         try {
             Project p = Project.open(input, engine);
             List<SearchHit> hits = p.search(keyword, ignoreCase, regex, typeFilter, log(), null);
@@ -367,19 +379,19 @@ public final class Cli {
     /** 输出单个类反编译源码：--source <输入> <类> [--engine x] [--limit 行数] [-o 文件] */
     public static int source(File input, String cls, String engineName, int maxLines, String outPath) {
         if (!input.exists() && !input.isDirectory())
-            return fail("输入不存在: " + input.getAbsolutePath());
+            return failQuiet("输入不存在: " + input.getAbsolutePath());
         Engine engine = pick(engineName);
-        if (!engine.available()) return fail(engine.unavailableReason());
+        if (!engine.available()) return failQuiet(engine.unavailableReason());
         try {
             Project p = Project.open(input, engine);
             if (p.singleFile)
                 return printPlainFile(input, maxLines, outPath);
             String rel = resolveClass(p, cls);
             if (rel == null)
-                return fail("找不到类: " + cls + "（可用 --search 或 --filter 先确认）");
+                return failQuiet("找不到类: " + cls + "（可用 --search 或 --filter 先确认）");
             StringBuilder msg = new StringBuilder();
             File java = p.ensureDecompiled(rel, msg);
-            if (java == null) return fail(msg.toString());
+            if (java == null) return failQuiet(msg.toString());
             return printFile(java, maxLines, outPath,
                     "SOURCE_OK class=" + rel.substring(0, rel.length() - 6).replace('/', '.')
                             + " engine=" + engine.name());
@@ -458,9 +470,9 @@ public final class Cli {
 
     /** 热修补：--patch <输入jar> [--src rel1.java,rel2.java] [-o out.jar]；不传 --src 用 GUI 编辑过的文件 */
     public static int patch(File input, String srcSpec, String engineName, File outJar) {
-        if (!input.exists()) return fail("输入不存在: " + input.getAbsolutePath());
+        if (!input.exists()) return failQuiet("输入不存在: " + input.getAbsolutePath());
         Engine engine = pick(engineName);
-        if (!engine.available()) return fail(engine.unavailableReason());
+        if (!engine.available()) return failQuiet(engine.unavailableReason());
         try {
             Project p = Project.open(input, engine);
             List<String> rels = new ArrayList<String>();
@@ -475,7 +487,7 @@ public final class Cli {
                 rels = p.editedRels();
             }
             if (rels.isEmpty())
-                return fail("没有要编译的源码：用 --src 指定 rel 路径（如 com/foo/Bar.java），或先在 GUI 编辑保存");
+                return failQuiet("没有要编译的源码：用 --src 指定 rel 路径（如 com/foo/Bar.java），或先在 GUI 编辑保存");
             // 先登记已编辑再反编译：全量反编译会快照这些文件、重编译后写回，手工改动不被覆盖
             for (String rel : rels) p.markEdited(rel);
             p.ensureFullDecompiled(log());
@@ -501,7 +513,7 @@ public final class Cli {
 
     /** 加固识别：--hardening <apk/jar> [-o 报告] */
     public static int hardening(File input, String outPath) {
-        if (!input.exists()) return fail("输入不存在: " + input.getAbsolutePath());
+        if (!input.exists()) return failQuiet("输入不存在: " + input.getAbsolutePath());
         try {
             Project p = Project.open(input, null);
             HardeningDetect.Report rep = HardeningDetect.detect(p);
@@ -520,18 +532,25 @@ public final class Cli {
 
     /** 引擎质量对拍：--bench <输入> [-o 报告] */
     public static int bench(File input, String outPath) {
-        if (!input.exists()) return fail("输入不存在: " + input.getAbsolutePath());
+        if (!input.exists()) return failQuiet("输入不存在: " + input.getAbsolutePath());
         System.out.println("对拍开始（三引擎 反编译→回编译 统计可编译率）…");
         try {
             QualityBench.Report rep = QualityBench.run(input, log());
             String text = rep.report();
             if (outPath != null) {
                 write(new File(outPath), text);
-                System.out.println("BENCH_OK -> " + outPath);
             } else {
                 System.out.print(text);
-                System.out.println("BENCH_OK");
             }
+            // v3.9.0 wxr：对拍必须能分辨“真的跑起来了”和“三个引擎全哑火”。
+            // 旧逻辑无论结果如何都打 BENCH_OK 返回 0——输入是个空 zip / 损坏包时，
+            // 三行全是「反编译未产出 .java」，脚本和 AI 却会当成成功。
+            if (!rep.anyProduced()) {
+                System.err.println("BENCH_FAIL 三个引擎均未产出 .java（输入可能不是有效包，或引擎环境不可用）");
+                if (outPath != null) System.err.println("  报告已写入: " + outPath);
+                return 2;
+            }
+            System.out.println(outPath != null ? "BENCH_OK -> " + outPath : "BENCH_OK");
             return 0;
         } catch (Exception e) {
             System.err.println("BENCH_FAIL " + e.getMessage());

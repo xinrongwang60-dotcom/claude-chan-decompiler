@@ -22,6 +22,29 @@ public final class IoUtil {
     private IoUtil() {
     }
 
+    /**
+     * 子进程输出/argfile 该用的字符集 —— wxr 2026-12-07 / v3.9.0 / 2807660832@qq.com
+     *
+     * 不能用 Charset.defaultCharset()：本进程通常被 -Dfile.encoding=UTF-8 启动，
+     * defaultCharset() 跟着变成 UTF-8，但被拉起的 javac / 引擎子进程是**另一个 JVM**，
+     * 它按操作系统 ANSI 代码页（简体中文 Windows = GBK）输出与解析 argfile。
+     * 两边不一致的后果实测过：javac 的中文错误行被读成乱码 → 一条都统计不到，
+     * 回编译率被误判成 0；含中文的路径写进 argfile 后 javac 直接「找不到文件」。
+     *
+     * sun.jnu.encoding 是 JVM 启动时按平台定下的，不受 -Dfile.encoding 影响，
+     * 正是子进程实际使用的那个字符集。取不到就退回默认。
+     */
+    public static java.nio.charset.Charset childProcessCharset() {
+        String jnu = System.getProperty("sun.jnu.encoding");
+        if (jnu != null && !jnu.trim().isEmpty()) {
+            try {
+                return java.nio.charset.Charset.forName(jnu.trim());
+            } catch (Exception ignored) {
+            }
+        }
+        return java.nio.charset.Charset.defaultCharset();
+    }
+
     public static void deleteDir(File d) {
         if (d == null || !d.exists()) return;
         File[] fs = d.listFiles();

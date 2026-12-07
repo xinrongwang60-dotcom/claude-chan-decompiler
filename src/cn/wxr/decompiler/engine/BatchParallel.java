@@ -64,7 +64,10 @@ final class BatchParallel {
             job.run(batches.get(0));
             return;
         }
-        int workers = cn.wxr.decompiler.core.EngineOptions.threads(cn.wxr.decompiler.core.Config.get()); // v3.5.0 可调
+        // v3.9.0 wxr：并行数改为内存感知（EngineOptions.workers）——
+        // 除 CPU 核数外还看当前可用内存，避免进程数过多把物理内存吃穿导致 JVM 原生 OOM。
+        int workers = cn.wxr.decompiler.core.EngineOptions.workers(
+                cn.wxr.decompiler.core.Config.get(), batches.size()); // v3.5.0 可调
         if (workers > batches.size()) workers = batches.size();
         if (log != null) log.info("并行反编译: " + batches.size() + " 批 / " + workers + " 进程");
         ExecutorService pool = Executors.newFixedThreadPool(workers);

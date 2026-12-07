@@ -87,21 +87,62 @@ public class FernflowerEngine implements Engine {
         if (!outDir.isDirectory() && !outDir.mkdirs())
             throw new IOException("无法创建输出目录: " + outDir);
         Config c = Config.get();
+        // 按命令行长度切批，多批时多进程并行（N = CPU 核数-1，上限 8）
+        List<List<File>> batches = BatchParallel.splitByArgLength(sources);
+        // v3.9.0 wxr：并行进程数先算出来，用于均分每个子进程的堆上限（内存感知）
+        int workers = EngineOptions.workers(c, batches.size());
+        if (workers < 1) workers = 1;
+
         List<String> cmd = new ArrayList<String>();
         cmd.add(c.engineJava.getAbsolutePath());
         cmd.add("-Dfile.encoding=UTF-8");
+        // v3.9.0 wxr：必须给子进程显式堆上限。不带 -Xmx 时默认最大堆 = 物理内存/4，
+        // 8 个并行进程会把物理内存吃穿 → JVM 原生 OOM 崩溃（hs_err），
+        // 对外表现是「反编译/搜索随机失败、退出码 1」。详见 EngineOptions.childHeapMb。
+        cmd.add("-Xmx" + EngineOptions.childHeapMb(c, workers) + "m");
         cmd.add("-cp");
         cmd.add(c.fernflowerJar.getAbsolutePath());
         cmd.add("org.jetbrains.java.decompiler.main.decompiler.ConsoleDecompiler");
         // v3.5.0：参数从配置读取（default 预设仍是 -dgs=1，与旧版一致）
         cmd.addAll(EngineOptions.fernflower(c));
-        // 按命令行长度切批，多批时多进程并行（N = CPU 核数-1，上限 8）
-        List<List<File>> batches = BatchParallel.splitByArgLength(sources);
-        BatchParallel.run(batches, new BatchParallel.Job() {
-            public void run(List<File> b) throws Exception {
-                exec(cmd, b, outDir, log);
+
+        final int before = listJava(outDir).size();
+        try {
+            BatchParallel.run(batches, new BatchParallel.Job() {
+                public void run(List<File> b) throws Exception {
+                    exec(cmd, b, outDir, log);
+                }
+            }, log);
+        } catch (Exception ex) {
+            // v3.9.0 wxr：单批失败不再一票否决整包。
+            // Fernflower 遇到个别畸形 class 会返回非 0，但同一批其余类早已写出——
+            // 旧逻辑直接抛异常，导致「一个坏类毁掉整次反编译 / 整次全文搜索」。
+            // 现在按「进程是不是被打死了」分流：
+            //   · 崩溃/OOM → 产物一定残缺，降级单进程重试，仍失败就报错，绝不静默通过
+            //   · 其余（个别类不行）→ 有产物就记警告继续
+            if (EngineFailure.isCrash(ex)) {
+                if (EngineFailure.isOom(ex) && batches.size() > 1) {
+                    if (log != null) log.info("警告: 疑似内存不足，降级为单进程顺序重试…");
+                    try {
+                        for (List<File> b : batches) exec(cmd, b, outDir, log);
+                        return;
+                    } catch (Exception ex2) {
+                        throw new Exception("反编译子进程内存不足，降级单进程仍失败（机器可用内存过低）: "
+                                + EngineFailure.firstLine(ex2));
+                    }
+                }
+                throw ex;
             }
-        }, log);
+            int produced = listJava(outDir).size() - before;
+            if (produced > 0) {
+                if (log != null) {
+                    log.info("警告: 部分批次失败，但已产出 " + produced + " 个文件，继续使用"
+                            + "（首个错误: " + EngineFailure.firstLine(ex) + "）");
+                }
+                return;
+            }
+            throw ex;
+        }
     }
 
     /** 启动一个 Fernflower 子进程反编译一批 class；进程登记进 running 便于统一取消 */
