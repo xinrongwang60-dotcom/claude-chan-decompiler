@@ -394,6 +394,17 @@ public class Project {
         Engine e = engine;
         if (e == null || !e.available())
             throw new Exception(e == null ? "未选择引擎" : e.unavailableReason());
+        // v3.9.0 wxr：跨进程复用反编译产物。
+        // 旧逻辑每次都删干净重编：CLI 每调用一次工具（--search / --source / --explain…）
+        // 都要把整个包重编一遍，cfr-bcv.jar 这种 1300 类的包每次 20 秒以上，
+        // AI Agent 连续调三个工具就是一分多钟纯等待。
+        // 缓存键 = 路径+大小+修改时间（IoUtil.hashOf），换包自动换目录；
+        // 引擎/参数变化由 checkEngineCache 清目录；这里再加一道「完成标记」双重确认。
+        if (reusableCache(e)) {
+            fullDone = true;
+            if (log != null) log.info("复用已缓存的反编译产物（跳过全量重编）");
+            return;
+        }
         fullRunning = true;
         try {
             // 全量反编译前清空旧产物：不同引擎/不同落盘方式会留下两套路径的重复 .java，
@@ -405,11 +416,86 @@ public class Project {
             e.decompileDir(unpackedDir, decompiledDir, log);
             reconcile();
             restoreEdited(edited); // 手工编辑保存的源码不被全量反编译覆盖
+            writeDoneTag(e);
             fullDone = true;
         } finally {
             fullRunning = false;
             notifyAll();
         }
+    }
+
+    /** 反编译完成标记文件名（内容：引擎标签\tclass 数\tjava 数；标签自身含 | 故用 \t 分隔） */
+    private static final String DONE_TAG = "decompile.done";
+
+    /** 判断磁盘上已有的反编译产物能不能直接复用 */
+    private boolean reusableCache(Engine e) {
+        File tag = new File(workDir, DONE_TAG);
+        boolean dbg = System.getProperty("cc.cache.debug") != null;
+        if (!tag.isFile()) {
+            if (dbg) System.err.println("[cache] 无完成标记: " + tag);
+            return false;
+        }
+        String old;
+        try {
+            old = new String(java.nio.file.Files.readAllBytes(tag.toPath()),
+                    StandardCharsets.UTF_8).trim();
+        } catch (IOException ex) {
+            if (dbg) System.err.println("[cache] 读标记失败: " + ex);
+            return false;
+        }
+        if (old.isEmpty()) return false;
+        String[] parts = old.split("\t");
+        if (parts.length != 3) {
+            if (dbg) System.err.println("[cache] 标记格式不对: " + old);
+            return false;
+        }
+        // 引擎 + 参数指纹必须一致（换引擎/改参数后旧产物不可信）
+        if (!cacheTag().equals(parts[0])) {
+            if (dbg) System.err.println("[cache] 引擎标签不一致: 标记=" + parts[0] + " 当前=" + cacheTag());
+            return false;
+        }
+        int wantClasses, wantJava;
+        try {
+            wantClasses = Integer.parseInt(parts[1]);
+            wantJava = Integer.parseInt(parts[2]);
+        } catch (NumberFormatException ex) {
+            return false;
+        }
+        if (wantClasses != classCount()) {
+            if (dbg) System.err.println("[cache] class 数不一致: 标记=" + wantClasses + " 当前=" + classCount());
+            return false;
+        }
+        if (wantJava <= 0) return false;
+        // 产物必须还在且数量对得上（防手删 / 半截写入）
+        List<File> javas = new ArrayList<File>();
+        collectJava(decompiledDir, javas);
+        if (javas.size() != wantJava) {
+            if (dbg) System.err.println("[cache] java 数不一致: 标记=" + wantJava + " 实际=" + javas.size());
+            return false;
+        }
+        return true;
+    }
+
+    /** 全量反编译成功后落完成标记 */
+    private void writeDoneTag(Engine e) {
+        try {
+            if (!workDir.isDirectory()) workDir.mkdirs();
+            List<File> javas = new ArrayList<File>();
+            collectJava(decompiledDir, javas);
+            String v = cacheTag() + "\t" + classCount() + "\t" + javas.size();
+            java.nio.file.Files.write(new File(workDir, DONE_TAG).toPath(),
+                    v.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+        }
+    }
+
+    /** 主动丢弃反编译缓存（--refresh / 引擎参数变更时用） */
+    public synchronized void invalidateDecompiledCache() {
+        IoUtil.deleteDir(decompiledDir);
+        IoUtil.deleteDir(flatDir);
+        File tag = new File(workDir, DONE_TAG);
+        if (tag.isFile()) tag.delete();
+        fullDone = false;
     }
 
     public boolean fullDone() {
@@ -547,7 +633,8 @@ public class Project {
     public List<SearchHit> search(String keyword, boolean ignoreCase, boolean regex, int typeFilter,
                                   boolean fuzzy, boolean fuzzyName, EngineLog log, Progress prog) throws Exception {
         if (!fullDone) {
-            if (log != null) log.info("首次搜索：正在全量反编译（可能耗时较长）…");
+            // v3.9.0 wxr：不再在这里硬打「正在全量反编译」——ensureFullDecompiled 可能直接复用
+            // 缓存，那样这句提示就是错的。真正的动作由 ensureFullDecompiled 自己播报。
             ensureFullDecompiled(log);
         }
         List<SearchHit> hits = new ArrayList<SearchHit>();

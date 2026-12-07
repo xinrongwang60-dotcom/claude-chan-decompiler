@@ -314,6 +314,26 @@ def step_integration(ctx):
         ok, note = False, "补丁 jar 为空"
     ctx.record("集成", "中文路径热修补 --patch", ok, note)
 
+    # 反编译缓存复用：第一次会全量反编译，第二次必须直接复用（不再出现 Decompiling）
+    code1, out1 = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar,
+                       "--search", src_jar, "greet"], timeout=600,
+                      env={"CLAUDECHAN_JAVAC": ctx.exe("javac")})
+    code2, out2 = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar,
+                       "--search", src_jar, "greet"], timeout=600,
+                      env={"CLAUDECHAN_JAVAC": ctx.exe("javac")})
+    first_cold = "Decompiling" in out1
+    second_reused = ("Decompiling" not in out2) and ("复用已缓存" in out2)
+    ctx.record("集成", "反编译缓存复用（第二次不再重编）",
+               code1 == 0 and code2 == 0 and first_cold and second_reused,
+               "" if second_reused else ("第一次未触发全量反编译" if not first_cold else "第二次仍在全量反编译"))
+
+    # --refresh 必须能强制重编（用户手动丢弃缓存的唯一入口）
+    code3, out3 = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar,
+                       "--search", src_jar, "greet", "--refresh"], timeout=600,
+                      env={"CLAUDECHAN_JAVAC": ctx.exe("javac")})
+    ctx.record("集成", "--refresh 强制重编", code3 == 0 and ("Decompiling" in out3),
+               "" if code3 == 0 else "退出码 %d" % code3)
+
 
 def main():
     ap = argparse.ArgumentParser(description="一条命令跑完 ClaudeChan 本地门禁")

@@ -42,7 +42,21 @@ public final class Cli {
         return false;
     }
 
+    /** v3.9.0 wxr：--refresh 强制丢弃反编译缓存重编（默认复用缓存，见 Project.reusableCache） */
+    private static boolean refresh = false;
+
+    /**
+     * 打开工程，并按 --refresh 决定是否丢弃反编译缓存。
+     * 统一入口，避免每个命令各写一遍。
+     */
+    private static Project openProject(File input, Engine engine) throws Exception {
+        Project p = Project.open(input, engine);
+        if (refresh) p.invalidateDecompiledCache();
+        return p;
+    }
+
     public static int run(String[] args) {
+        refresh = false;
         String cmd = null;
         String out = null;
         String engineName = null;
@@ -85,6 +99,8 @@ public final class Cli {
                     regex = true;
                 } else if ("--case".equals(a)) {
                     ignoreCase = false;
+                } else if ("--refresh".equals(a)) {
+                    refresh = true;
                 } else if ("--help".equals(a) || "-h".equals(a)) {
                     usage();
                     return 0;
@@ -234,7 +250,7 @@ public final class Cli {
         try {
             System.out.println("反编译: " + input.getAbsolutePath());
             System.out.println("引擎: " + engine.name());
-            Project p = Project.open(input, engine);
+            Project p = openProject(input, engine);
             if (p.singleFile || p.classCount() == 0)
                 return failQuiet("输入中没有 class（支持 class/jar/war/zip/apk/dex/目录）");
             p.ensureFullDecompiled(log());
@@ -297,7 +313,7 @@ public final class Cli {
         Engine engine = pick(engineName);
         if (!engine.available()) return failQuiet(engine.unavailableReason());
         try {
-            Project p = Project.open(input, engine);
+            Project p = openProject(input, engine);
             GradleExporter.Result r = GradleExporter.export(p, outDir, log());
             System.out.println("GRADLE_OK type=" + (r.android ? "android" : "java")
                     + " java=" + r.javaFiles + " res=" + r.resFiles
@@ -353,7 +369,7 @@ public final class Cli {
         Engine engine = pick(null);
         if (!engine.available()) return failQuiet(engine.unavailableReason());
         try {
-            Project p = Project.open(input, engine);
+            Project p = openProject(input, engine);
             List<SearchHit> hits = p.search(keyword, ignoreCase, regex, typeFilter, log(), null);
             int total = hits.size();
             int n = Math.min(total, Math.max(1, limit));
@@ -383,7 +399,7 @@ public final class Cli {
         Engine engine = pick(engineName);
         if (!engine.available()) return failQuiet(engine.unavailableReason());
         try {
-            Project p = Project.open(input, engine);
+            Project p = openProject(input, engine);
             if (p.singleFile)
                 return printPlainFile(input, maxLines, outPath);
             String rel = resolveClass(p, cls);
@@ -474,7 +490,7 @@ public final class Cli {
         Engine engine = pick(engineName);
         if (!engine.available()) return failQuiet(engine.unavailableReason());
         try {
-            Project p = Project.open(input, engine);
+            Project p = openProject(input, engine);
             List<String> rels = new ArrayList<String>();
             if (srcSpec != null && !srcSpec.trim().isEmpty()) {
                 for (String s : srcSpec.split(",")) {
@@ -626,6 +642,8 @@ public final class Cli {
         System.out.println("      安全线索：硬编码 URL/口令字面量/加密 API/反射/动态加载/命令执行");
         System.out.println("  --bytecode <输入> <类名> [-o 文件]");
         System.out.println("      字节码视图（javap -p -c，需要 JDK 环境）");
+        System.out.println("  ---- 通用 ----");
+        System.out.println("  --refresh   丢弃反编译缓存强制重编（默认复用上次产物，重复搜索/读源码秒开）");
         System.out.println("  --version / --help");
     }
 }
