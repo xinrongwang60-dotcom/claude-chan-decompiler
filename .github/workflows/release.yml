@@ -72,7 +72,8 @@ jobs:
             _test/UpdateChecker370Test.java \
             _test/ApiServer380Test.java \
             _test/AiService380Test.java \
-            _test/ConfigPath380Test.java
+            _test/ConfigPath380Test.java \
+            _test/ChildHeap390Test.java
           java -Dfile.encoding=UTF-8 -cp build:build/_test HistoryStoreTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.FormatDetectTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.I18nTest
@@ -87,6 +88,8 @@ jobs:
           java -Dfile.encoding=UTF-8 -cp build:build/_test AiService380Test
           # wxr 2026-12-04：跨平台路径 + 引擎回退回归（CI 上 Linux 无 IntelliJ，专治这个 500）
           java -Dfile.encoding=UTF-8 -cp build:build/_test ConfigPath380Test
+          # wxr 2026-12-07：并行子进程堆上限分配回归（防 OOM 崩溃与堆上限被改坏）
+          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.ChildHeap390Test
           echo "core tests passed"
 
       # v3.8.0 wxr：Vue 前端类型检查 + 构建门禁

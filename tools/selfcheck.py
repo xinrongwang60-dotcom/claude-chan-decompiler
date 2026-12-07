@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+selfcheck.py —— 一条命令跑完全部本地门禁
+
+开发者：wxr
+联系邮箱：2807660832@qq.com
+更新时间：2026-12-07（v3.9.0）
+
+背景：改完代码要跑的检查散在七八个脚本里（tools/check_workflow.py、
+tools/ci_paths_check.py、tools/run_cli_smoke.py、十来个 _test/*.java），
+每次发版前靠人肉回忆顺序，漏一项就得等 CI 红。
+
+这个脚本把它们串成一条固定流水线，本地跑一遍等价于 CI 的 core tests 门禁：
+
+    1. workflow 语法门禁（重复键会让 GitHub 直接 422）
+    2. CI 路径入库核对（文件没进 git，CI 上 javac 就 file not found）
+    3. 编译 src → build
+    4. 复制资源（i18n properties / 图标 / 收款码，缺了 I18nTest 会挂）
+    5. 打包 dist/ClaudeChan.jar
+    6. 编译并运行 _test 下的全部测试类
+    7. CLI 冒烟 + 退出码语义矩阵（AI/脚本靠它判断成败）
+
+用法：
+    python tools/selfcheck.py              # 全跑
+    python tools/selfcheck.py --skip-build # 复用已有 build（只跑测试）
+    python tools/selfcheck.py --only cli   # 只跑某一组
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# 需要编译并运行的测试类：(源码相对路径, 主类名, 额外参数)
+TESTS = [
+    ("_test/HistoryStoreTest.java", "HistoryStoreTest", []),
+    ("_test/FormatDetectTest.java", "cn.wxr.decompiler.core.FormatDetectTest", []),
+    ("_test/I18nTest.java", "cn.wxr.decompiler.core.I18nTest", []),
+    ("_test/cn/wxr/decompiler/ui/SyntaxSniffTest.java", "cn.wxr.decompiler.ui.SyntaxSniffTest", []),
+    ("_test/cn/wxr/decompiler/core/EngineOptionsTest.java", "cn.wxr.decompiler.core.EngineOptionsTest", []),
+    ("_test/HexTextTest.java", "HexTextTest", []),
+    ("_test/NavIndex370Test.java", "NavIndex370Test", []),
+    ("_test/UpdateChecker370Test.java", "UpdateChecker370Test", []),
+    ("_test/AiService380Test.java", "AiService380Test", []),
+    ("_test/ConfigPath380Test.java", "ConfigPath380Test", []),
+    ("_test/ChildHeap390Test.java", "cn.wxr.decompiler.core.ChildHeap390Test", []),
+    # 真实打开 lib/cfr-bcv.jar 的 HTTP 桥接端到端测试
+    ("_test/ApiServer380Test.java", "ApiServer380Test", ["lib/cfr-bcv.jar"]),
+]
+
+# CLI 退出码语义矩阵：(说明, 参数列表, 期望退出码)
+# 约定：0 = 成功，非 0 = 失败。AI Agent 与脚本靠这个判断，不能乱。
+CLI_CASES = [
+    ("--version 正常", ["--version"], 0),
+    ("--tools 正常", ["--tools"], 0),
+    ("--help 正常", ["--help"], 0),
+    ("输入文件不存在", ["--list", "__NOPE__.jar"], 2),
+    ("参数缺失（--search 少关键字）", ["--search", "__NOPE__.jar"], 2),
+    ("--source 找不到类", ["--source", "lib/cfr-bcv.jar", "com.foo.NoSuchClass"], 2),
+]
+
+
+class Ctx(object):
+    def __init__(self):
+        self.results = []          # (分组, 名称, 是否通过, 备注)
+        self.jdk = self._find_jdk()
+
+    def _find_jdk(self):
+        for env in ("CLAUDECHAN_JDK", "JAVA8_HOME"):
+            p = os.environ.get(env)
+            if p and os.path.isfile(os.path.join(p, "bin", "javac.exe" if os.name == "nt" else "javac")):
+                return p
+        for p in (r"D:\jdk8\jdk8u512-b09", r"D:\jdk8", os.environ.get("JAVA_HOME", "")):
+            if p and os.path.isfile(os.path.join(p, "bin", "javac.exe" if os.name == "nt" else "javac")):
+                return p
+        return None
+
+    def exe(self, name):
+        suffix = ".exe" if os.name == "nt" else ""
+        return os.path.join(self.jdk, "bin", name + suffix)
+
+    def record(self, group, name, ok, note=""):
+        self.results.append((group, name, ok, note))
+        mark = "PASS" if ok else "FAIL"
+        line = "  [%s] %-46s %s" % (mark, name, note)
+        print(line.rstrip())
+        return ok
+
+    def summary(self):
+        total = len(self.results)
+        failed = [r for r in self.results if not r[2]]
+        print("")
+        print("=" * 78)
+        if not failed:
+            print("全部通过：%d 项" % total)
+            print("=" * 78)
+            return 0
+        print("失败 %d / 共 %d 项：" % (len(failed), total))
+        for g, n, _, note in failed:
+            print("  - [%s] %s  %s" % (g, n, note))
+        print("=" * 78)
+        return 1
+
+
+def run(cmd, cwd=None, timeout=1800, env=None):
+    """跑子进程，返回 (退出码, 合并输出)。输出按 utf-8 优先、gbk 兜底解码。"""
+    e = dict(os.environ)
+    e["PYTHONIOENCODING"] = "utf-8"
+    if env:
+        e.update(env)
+    try:
+        p = subprocess.Popen(cmd, cwd=cwd or BASE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, env=e)
+        out, _ = p.communicate(timeout=timeout)
+        code = p.returncode
+    except subprocess.TimeoutExpired:
+        p.kill()
+        out, _ = p.communicate()
+        return 124, (out or b"").decode("utf-8", "replace") + "\n[超时]"
+    for enc in ("utf-8", "gbk"):
+        try:
+            return code, out.decode(enc)
+        except Exception:
+            continue
+    return code, out.decode("utf-8", "replace")
+
+
+def step_gates(ctx):
+    print("\n-- 1/5 静态门禁 --")
+    for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
+                          "workflow 语法门禁"),
+                         (r"tools\ci_paths_check.py" if os.name == "nt" else "tools/ci_paths_check.py",
+                          "CI 路径入库核对")):
+        code, out = run([sys.executable, os.path.join(BASE, script)])
+        note = ""
+        if code != 0:
+            tail = [l for l in out.strip().splitlines() if l.strip()][-3:]
+            note = " | ".join(tail)[:160]
+        ctx.record("门禁", name, code == 0, note)
+
+
+def step_build(ctx):
+    print("\n-- 2/5 编译与打包 --")
+    if not ctx.jdk:
+        ctx.record("构建", "定位 JDK8", False, "找不到 javac，设 CLAUDECHAN_JDK 或 JAVA8_HOME")
+        return False
+    print("  JDK: " + ctx.jdk)
+
+    build = os.path.join(BASE, "build")
+    if os.path.isdir(build):
+        shutil.rmtree(build, ignore_errors=True)
+    os.makedirs(build)
+
+    sources = []
+    for root, _, files in os.walk(os.path.join(BASE, "src")):
+        for f in files:
+            if f.endswith(".java"):
+                sources.append(os.path.join(root, f))
+    listfile = os.path.join(build, "sources.txt")
+    with open(listfile, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(sources))
+
+    code, out = run([ctx.exe("javac"), "-encoding", "UTF-8", "-source", "1.8", "-target", "1.8",
+                     "-g", "-nowarn", "-cp", os.path.join(BASE, "lib", "rsyntaxtextarea.jar"),
+                     "-d", build, "@" + listfile])
+    if not ctx.record("构建", "编译 src（%d 个文件）" % len(sources), code == 0,
+                      "" if code == 0 else out.strip().splitlines()[-1][:160]):
+        return False
+
+    # 资源必须进 build：I18nTest 读 classpath 下的 res/i18n/*.properties
+    res_i18n = os.path.join(build, "res", "i18n")
+    os.makedirs(res_i18n, exist_ok=True)
+    src_i18n = os.path.join(BASE, "res", "i18n")
+    n_props = 0
+    if os.path.isdir(src_i18n):
+        for f in os.listdir(src_i18n):
+            if f.endswith(".properties"):
+                shutil.copy(os.path.join(src_i18n, f), os.path.join(res_i18n, f))
+                n_props += 1
+    icons = os.path.join(BASE, "icons")
+    if os.path.isdir(icons):
+        for f in os.listdir(icons):
+            if f.startswith("claude_chan_") and f.endswith(".png"):
+                shutil.copy(os.path.join(icons, f), os.path.join(build, "res", f))
+    donate = os.path.join(BASE, "res", "donate.png")
+    if os.path.isfile(donate):
+        shutil.copy(donate, os.path.join(build, "donate.png"))
+    ctx.record("构建", "复制资源（i18n %d 份）" % n_props, n_props > 0,
+               "" if n_props > 0 else "res/i18n 为空，I18nTest 会失败")
+
+    # RSyntaxTextArea 合并进主 jar（免 Class-Path）
+    code, out = run([ctx.exe("jar"), "xf", os.path.join(BASE, "lib", "rsyntaxtextarea.jar")], cwd=build)
+    if code != 0:
+        ctx.record("构建", "解包 rsyntaxtextarea", False, out.strip()[:160])
+        return False
+
+    dist = os.path.join(BASE, "dist")
+    os.makedirs(dist, exist_ok=True)
+    jar = os.path.join(dist, "ClaudeChan.jar")
+    if os.path.isfile(jar):
+        os.remove(jar)
+    code, out = run([ctx.exe("jar"), "cfe", jar, "cn.wxr.decompiler.Main", "-C", build, "."])
+    ok = code == 0 and os.path.isfile(jar)
+    ctx.record("构建", "打包 dist/ClaudeChan.jar", ok,
+               "%.1fMB" % (os.path.getsize(jar) / 1048576.0) if ok else out.strip()[:160])
+    return ok
+
+
+def step_tests(ctx):
+    print("\n-- 3/5 单元与集成测试 --")
+    build = os.path.join(BASE, "build")
+    testout = os.path.join(build, "_test")
+    os.makedirs(testout, exist_ok=True)
+
+    srcs = [os.path.join(BASE, t[0]) for t in TESTS]
+    missing = [s for s in srcs if not os.path.isfile(s)]
+    if missing:
+        ctx.record("测试", "测试源文件齐全", False, "缺失: " + ", ".join(os.path.basename(m) for m in missing))
+        return
+    code, out = run([ctx.exe("javac"), "-encoding", "UTF-8", "-source", "1.8", "-target", "1.8",
+                     "-nowarn", "-cp", build, "-d", testout] + srcs)
+    if not ctx.record("测试", "编译 %d 个测试类" % len(srcs), code == 0,
+                      "" if code == 0 else out.strip().splitlines()[-1][:160]):
+        return
+
+    sep = ";" if os.name == "nt" else ":"
+    cp = build + sep + testout
+    for _, main, extra in TESTS:
+        code, out = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-cp", cp, main] + extra)
+        note = ""
+        if code != 0:
+            tail = [l for l in out.strip().splitlines() if l.strip()][-2:]
+            note = " | ".join(tail)[:160]
+        ctx.record("测试", main, code == 0, note)
+
+
+def step_cli(ctx):
+    print("\n-- 4/5 CLI 冒烟与退出码语义 --")
+    jar = os.path.join(BASE, "dist", "ClaudeChan.jar")
+    if not os.path.isfile(jar):
+        ctx.record("CLI", "dist/ClaudeChan.jar 存在", False, "先跑构建")
+        return
+    for name, args, want in CLI_CASES:
+        real = [a.replace("__NOPE__", os.path.join(BASE, "build", "no_such_input")) for a in args]
+        code, out = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar] + real, timeout=300)
+        ok = code == want
+        note = "" if ok else "期望退出码 %d，实际 %d" % (want, code)
+        ctx.record("CLI", name, ok, note)
+
+
+def step_integration(ctx):
+    """端到端：中文/空格路径下的热修补。
+
+    起因（v3.9.0 实测）：Recompiler 的 argfile 曾用绝对路径 + Charset.defaultCharset() 写，
+    本进程被 -Dfile.encoding=UTF-8 启动时写成 UTF-8、javac 子进程按 GBK 读，
+    含中文的工程路径一律「找不到文件」，热修补直接失败。这条用例把它钉住。
+    """
+    print("\n-- 5/5 端到端集成 --")
+    jar = os.path.join(BASE, "dist", "ClaudeChan.jar")
+    if not os.path.isfile(jar) or not ctx.jdk:
+        ctx.record("集成", "前置条件（jar + JDK）", False, "先跑构建")
+        return
+
+    work = os.path.join(BASE, "build", "_integration")
+    if os.path.isdir(work):
+        shutil.rmtree(work, ignore_errors=True)
+    # 目录名同时带中文与空格，最大化踩坑面
+    proj = os.path.join(work, "中文 路径")
+    src_dir = os.path.join(proj, "src")
+    cls_dir = os.path.join(proj, "classes")
+    os.makedirs(src_dir)
+    os.makedirs(cls_dir)
+
+    java_file = os.path.join(src_dir, "Hello.java")
+    with open(java_file, "w", encoding="utf-8") as fh:
+        fh.write("public class Hello {\n"
+                 "    public static String greet() { return \"hi\"; }\n"
+                 "    public static void main(String[] a) { System.out.println(greet()); }\n"
+                 "}\n")
+    code, out = run([ctx.exe("javac"), "-encoding", "UTF-8", "-d", cls_dir, java_file])
+    if not ctx.record("集成", "编译测试用类", code == 0, "" if code == 0 else out.strip()[:160]):
+        return
+
+    src_jar = os.path.join(proj, "测试 包.jar")
+    code, out = run([ctx.exe("jar"), "cfe", src_jar, "Hello", "-C", cls_dir, "."])
+    if not ctx.record("集成", "打测试 jar（中文+空格路径）", code == 0, "" if code == 0 else out.strip()[:160]):
+        return
+
+    out_jar = os.path.join(proj, "补丁.jar")
+    # 关键 1：把 java.io.tmpdir 也指到中文目录下。
+    #   反编译缓存建在 tmpdir/decompilercn/... 里，热修补要编译的就是那里的 .java，
+    #   于是 argfile 里的源码路径带中文 —— 这才是真正会踩字符集坑的场景。
+    # 关键 2：CLAUDECHAN_JAVAC 固定成本机 JDK8 的 javac。
+    #   不固定的话 findJavac() 可能命中 JDK18+（JEP 400 起默认 UTF-8 读 argfile），
+    #   用例就永远绿、挡不住回归。实测：旧代码在这两个条件下必现
+    #   「javac: 找不到文件: ...涓枃璺緞...」→ PATCH_FAIL compiled=0。
+    tmp_cn = os.path.join(proj, "临时 目录")
+    os.makedirs(tmp_cn, exist_ok=True)
+    code, out = run([ctx.exe("java"), "-Dfile.encoding=UTF-8",
+                     "-Djava.io.tmpdir=" + tmp_cn,
+                     "-jar", jar,
+                     "--patch", src_jar, "--src", "Hello.java", "-o", out_jar],
+                    timeout=600, env={"CLAUDECHAN_JAVAC": ctx.exe("javac")})
+    ok = code == 0 and os.path.isfile(out_jar)
+    note = ""
+    if not ok:
+        tail = [l for l in out.strip().splitlines() if l.strip()][-2:]
+        note = " | ".join(tail)[:200]
+    elif os.path.getsize(out_jar) <= 0:
+        ok, note = False, "补丁 jar 为空"
+    ctx.record("集成", "中文路径热修补 --patch", ok, note)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="一条命令跑完 ClaudeChan 本地门禁")
+    ap.add_argument("--skip-build", action="store_true", help="复用已有 build/dist，只跑测试")
+    ap.add_argument("--only", choices=["gates", "build", "tests", "cli", "integration"],
+                    help="只跑某一组")
+    a = ap.parse_args()
+
+    ctx = Ctx()
+    print("=" * 78)
+    print("Claude 大小姐反编译工坊 · 本地自检")
+    print("仓库: " + BASE)
+    print("=" * 78)
+
+    groups = a.only and [a.only] or ["gates", "build", "tests", "cli", "integration"]
+    for g in groups:
+        if g == "gates":
+            step_gates(ctx)
+        elif g == "build":
+            if a.skip_build:
+                ctx.record("构建", "跳过（--skip-build）", True)
+            elif not step_build(ctx):
+                break
+        elif g == "tests":
+            step_tests(ctx)
+        elif g == "cli":
+            step_cli(ctx)
+        elif g == "integration":
+            step_integration(ctx)
+    return ctx.summary()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
