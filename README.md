@@ -2,9 +2,9 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-> 🟢 **当前版本 v3.11.0（2026-12-08）** — Vue 3 + Electron 唯一正式界面；新增 WPS 式统一打印中心，支持办公三件套、代码、PDF、图片等格式的打印预览、页设置与系统打印。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
+> 🟢 **当前版本 v3.11.1（2026-12-08）** — Vue 3 + Electron 唯一正式界面；二进制乱码硬兜底 + 一键全量反编译整包，PDF / class / 压缩包不会再被当文本打开。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
 
-![Version](https://img.shields.io/badge/version-3.11.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.11.1-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
 
@@ -33,6 +33,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 🖼️ **图文混排完整展示**（v3.10.7）：Word 同段多图、重复图片、表格内图片、文本框 / VML 图片、页眉页脚图片全部保留并按原文顺序展示；修复 OOXML 绝对路径关系拼错导致图片丢失；Excel 工作表插图与 media 兜底图片可查看；PPT 同页重复图片不再被去重；PDF 扫描件渲染清晰度与容错增强
 - 🔄 **安装包自动更新**（v3.10.8）：启动后台识别最新版并自动下载，下载完成一键安装重启，更新完直接回到可用状态；帮助菜单可手动检查，退出时自动安装已下载更新
 - 🖨️ **统一打印中心**（v3.11.0）：文件菜单 / Ctrl+P 打开 WPS 式打印预览；支持系统打印机、份数、页码范围、纸张/方向/边距、缩放、彩色/灰度、双面、页眉页脚与 PDF 导出；覆盖办公三件套、代码文本、PDF、图片、压缩包目录等格式
+- 🧱 **二进制乱码兜底 + 一键全量反编译**（v3.11.1）：PDF / class / dex / 压缩包按魔数分流，永不按文本吐乱码；工具菜单一键反编译整个 jar / war / apk / zip，也支持强制清缓存重编
 - ⚡ **并行解包与即时反馈**（拖入文件立即弹出进度框，多线程解包 215MB fat jar 约 300ms，随时可取消）
 - 🚀 **多进程并行反编译**（Fernflower / CFR 切批后按 CPU 核数多进程并行、上限 8，超大 jar / 大包全量反编译接近核数倍提速；jadx 线程按核数自适应；取消一次终止全部工作进程）
 - 📦 **一键导出反编译工程**（Ctrl+Shift+E，完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开，215MB fat jar 33 秒）
@@ -75,7 +76,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 下载安装
 
-> 📌 **当前最新版本：v3.11.0**（2026-12-08）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
+> 📌 **当前最新版本：v3.11.1**（2026-12-08）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
 
 
 

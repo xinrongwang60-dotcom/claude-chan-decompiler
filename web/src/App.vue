@@ -308,6 +308,9 @@ function kindName(kind: string): string {
   if (kind === 'pdf') return 'PDF'
   if (kind === 'archive') return '压缩包'
   if (kind === 'text') return '文本'
+  if (kind === 'class') return 'Java class'
+  if (kind === 'dex') return 'Android dex'
+  if (kind === 'binary') return '二进制'
   return '工程'
 }
 
@@ -341,6 +344,33 @@ async function handleOpen(path: string) {
   const base = baseName(path)
   const kind = kindOfPath(path)
   openingName.value = t('app.opening', { name: base })
+  // v3.11.1：扩展名只是线索，魔数才是事实。PDF / 压缩包 / 字节码伪装成 .txt
+  // 时也必须走正确链路，不能让后端 readDocument 把二进制吐成乱码。
+  let preSniff: any = null
+  if (kind === 'text' || kind === 'other') {
+    try {
+      preSniff = await api.sniffFile(path)
+      const sk = preSniff && preSniff.kind
+      if (sk === 'pdf' || sk === 'archive' || sk === 'class' || sk === 'dex') {
+        const reused = isStandaloneOpen(path)
+        try {
+          if (sk === 'pdf') await store.openMedia(path)
+          else if (sk === 'archive') await store.openArchive(path)
+          else await store.openProject(path)
+          notifyOpened(base, kindName(sk === 'pdf' ? 'pdf' : sk === 'archive' ? 'archive' : 'binary'), reused)
+        } catch (e: any) {
+          ElMessage.error(e?.message || String(e))
+        }
+        return
+      }
+      if (preSniff && preSniff.binary && sk === 'binary') {
+        ElMessage.error('这是二进制文件，不能按文本打开；请确认文件类型或使用对应预览入口')
+        return
+      }
+    } catch {
+      // 嗅探失败时继续走原扩展名链路，不让一次探测失败挡住正常打开
+    }
+  }
   try {
     if (kind === 'office' || kind === 'image' || kind === 'audio' || kind === 'video'
         || kind === 'pdf' || kind === 'text' || kind === 'archive') {
@@ -361,7 +391,7 @@ async function handleOpen(path: string) {
     // 文本（代码、XML、JSON 等）直接进编辑器并按识别到的语言高亮。
     if (kind === 'other') {
       try {
-        const sniff = await api.sniffFile(path)
+        const sniff = preSniff || await api.sniffFile(path)
         if (!sniff.binary && sniff.kind === 'text') {
           const reused = isStandaloneOpen(path)
           try {
@@ -524,6 +554,12 @@ async function onMenu(cmd: string) {
       break
     case 'engine':
       showEngine.value = !showEngine.value
+      break
+    case 'decompileAll':
+      decompileAll(false)
+      break
+    case 'decompileRefresh':
+      decompileAll(true)
       break
     case 'export':
       doExport()
@@ -1032,6 +1068,30 @@ async function openUpdateRelease() {
   }
 }
 
+/** v3.11.1：一键全量反编译整个工程；force=true 时先清缓存强制重编。 */
+async function decompileAll(force = false) {
+  if (!store.hasProject) {
+    ElMessage.warning('请先打开 jar / war / apk / zip 等工程')
+    return
+  }
+  const hint = ElMessage({
+    message: force ? '正在强制重新反编译整个工程…' : '正在一键反编译整个工程…',
+    type: 'info',
+    duration: 0,
+  })
+  try {
+    const r = await api.decompileProject(force)
+    hint.close()
+    const cached = r.cached ? '（复用缓存）' : ''
+    ElMessage.success(
+      `反编译完成${cached}：${r.javaCount} 个源码 / ${r.classCount} 个 class，用时 ${(r.elapsedMs / 1000).toFixed(1)} 秒`,
+    )
+  } catch (e: any) {
+    hint.close()
+    ElMessage.error('反编译失败：' + (e?.message || String(e)))
+  }
+}
+
 /** v3.11.0：打开统一打印中心；没有活动文件时给明确提示。 */
 function openPrint() {
   if (!store.activeTab) {
@@ -1148,6 +1208,12 @@ async function beforeUnload(e: BeforeUnloadEvent) {
               </el-dropdown-item>
               <el-dropdown-item command="engine" divided>
                 <el-icon class="cc-mi"><cpu /></el-icon>{{ $t('app.engine') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="decompileAll">
+                <el-icon class="cc-mi"><document /></el-icon>{{ $t('app.decompileAll') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="decompileRefresh">
+                <el-icon class="cc-mi"><refresh /></el-icon>{{ $t('app.decompileRefresh') }}
               </el-dropdown-item>
             </el-dropdown-menu>
           </template>

@@ -61,6 +61,8 @@ export default {
     search: '全文搜索',
     nav: '代码导航',
     engine: '引擎参数',
+    decompileAll: '一键反编译整个工程',
+    decompileRefresh: '强制重新反编译（清缓存）',
     export: '导出 Gradle 工程',
     print: '打印 / 打印预览',
     history: '历史备份',

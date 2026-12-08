@@ -55,7 +55,7 @@ export function mediaFileUrl(path: string): string {
 const SHORT_TIMEOUT_MS = 30000
 const LONG_TIMEOUT_MS = 600000
 const LONG_PATHS = [
-  '/api/project/open', '/api/project/export', '/api/search', '/api/search/references',
+  '/api/project/open', '/api/project/decompile', '/api/project/export', '/api/search', '/api/search/references',
   '/api/file/read', '/api/file/write', '/api/file/save-as',
   '/api/document/read', '/api/document/analyze', '/api/document/write', '/api/ai/chat',
 ]
@@ -195,6 +195,17 @@ export const api = {
       { method: 'POST', body: { path } },
     ),
 
+  /** v3.11.1：一键全量反编译当前工程（jar/war/zip/apk 等）。 */
+  decompileProject: (refresh = false) =>
+    request<{
+      ok: boolean
+      classCount: number
+      javaCount: number
+      cached: boolean
+      logs: string[]
+      elapsedMs: number
+    }>('/api/project/decompile', { method: 'POST', body: { refresh } }),
+
   tree: () => request<{ files: TreeFile[]; classCount: number }>('/api/project/tree'),
 
   projectInfo: () => request<{ input: string; classCount: number; fileCount: number }>('/api/project/info'),
@@ -225,6 +236,9 @@ export const api = {
       ok: boolean
       text: string
       binary: boolean
+      /** v3.11.1：后端识别到二进制并拒绝返回正文 */
+      blocked?: boolean
+      kind?: string
       encoding: string
       size?: number
       lang?: string

@@ -42,6 +42,7 @@ import cn.wxr.decompiler.core.TextLoader;
 import cn.wxr.decompiler.core.UserData;
 import cn.wxr.decompiler.engine.CfrEngine;
 import cn.wxr.decompiler.engine.Engine;
+import cn.wxr.decompiler.engine.EngineLog;
 import cn.wxr.decompiler.engine.FernflowerEngine;
 import cn.wxr.decompiler.engine.JadxEngine;
 
@@ -184,6 +185,34 @@ public final class ApiRoutes {
                 r.put("classCount", p.classCount());
                 r.put("fileCount", p.relFiles().size());
                 r.put("warnings", LocalApiServer.arr(new ArrayList<Object>(p.warnings)));
+                r.put("elapsedMs", System.currentTimeMillis() - t0);
+                return r;
+            }
+        });
+
+        // v3.11.1 wxr：一键全量反编译整个工程（jar/war/zip/apk 等一律走这里）。
+        // 搜索/导出虽然也会按需触发，但用户需要明确的“一键反编译”入口与完成反馈。
+        server.post("/api/project/decompile", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Project p = session.project;
+                if (p == null) throw new IllegalStateException("请先打开工程");
+                Map<String, Object> in = c.json();
+                boolean refresh = Boolean.parseBoolean(String.valueOf(in.get("refresh")))
+                        || "1".equals(c.q("refresh", null))
+                        || "true".equalsIgnoreCase(c.q("refresh", null));
+                if (refresh) p.invalidateDecompiledCache();
+                long t0 = System.currentTimeMillis();
+                final List<String> logs = new ArrayList<String>();
+                p.ensureFullDecompiled(new EngineLog() {
+                    public void info(String msg) { logs.add(msg); }
+                });
+                int javaCount = 0;
+                for (String rel : p.relFiles()) if (rel.endsWith(".java")) javaCount++;
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("classCount", p.classCount());
+                r.put("javaCount", javaCount);
+                r.put("cached", logs.toString().contains("复用已缓存"));
+                r.put("logs", LocalApiServer.arr(new ArrayList<Object>(logs)));
                 r.put("elapsedMs", System.currentTimeMillis() - t0);
                 return r;
             }
@@ -438,10 +467,25 @@ public final class ApiRoutes {
                     r.put("kind", "office");
                     r.put("note", "Office 文档只读预览：文本由容器抽取，修改请回到原软件");
                 } else {
+                    // v3.11.1 wxr：硬兜底。PDF/class/压缩包/图片等二进制曾经会在这里被
+                    // 当文本读出来变成满屏乱码。读到 TextFile 之前先按魔数判定，二进制一律不返回正文。
+                    ContentSniff.Result fileSniff = ContentSniff.sniff(f);
+                    if (fileSniff.binary || !"text".equals(fileSniff.kind)) {
+                        r.put("text", "");
+                        r.put("binary", true);
+                        r.put("blocked", true);
+                        r.put("kind", fileSniff.kind);
+                        r.put("lang", fileSniff.lang);
+                        r.put("label", fileSniff.label);
+                        r.put("encoding", "binary");
+                        r.put("confidence", fileSniff.confidence);
+                        r.put("note", "二进制文件已阻止按文本读取，请走 PDF / 压缩包 / 反编译等对应预览链路");
+                        return r;
+                    }
                     String text = TextFile.read(f);
                     r.put("text", text);
                     r.put("binary", false);
-                    r.put("encoding", "UTF-8");
+                    r.put("encoding", fileSniff.encoding);
                     r.put("kind", "text");
                     ContentSniff.Result sn = ContentSniff.sniffText(text);
                     r.put("lang", sn.lang);

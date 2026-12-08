@@ -175,6 +175,13 @@ public class ApiServer380Test {
             check("搜索接口可用", ((Integer) r[0]) == 200 && body.contains("\"hits\""),
                     "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
 
+            // 8b) v3.11.1 一键全量反编译整个工程
+            r = req("POST", "/api/project/decompile", token);
+            body = String.valueOf(r[1]);
+            check("一键全量反编译接口可用", ((Integer) r[0]) == 200
+                            && body.contains("\"ok\":true") && body.contains("\"javaCount\""),
+                    "code=" + r[0] + " body=" + body.substring(0, Math.min(240, body.length())));
+
             // 9) 引擎列表
             r = req("GET", "/api/engine/list", token);
             body = String.valueOf(r[1]);
@@ -233,6 +240,22 @@ public class ApiServer380Test {
                         "body=" + body.substring(0, Math.min(200, body.length())));
             } finally {
                 tmp.delete();
+            }
+
+            // v3.11.1：PDF 即使被误命名为 .txt 也绝不能按文本吐正文（乱码根因回归）
+            java.io.File fakeTxt = java.io.File.createTempFile("cc-pdf-as-txt-", ".txt");
+            java.nio.file.Files.write(fakeTxt.toPath(),
+                    "%PDF-1.5\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n".getBytes("ISO-8859-1"));
+            try {
+                r = req("POST", "/api/document/read?path=" + urlEnc(fakeTxt.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("PDF 二进制阻止按文本读取", ((Integer) r[0]) == 200
+                                && body.contains("\"blocked\":true")
+                                && body.contains("\"kind\":\"pdf\"")
+                                && !body.contains("%PDF-1.5"),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(240, body.length())));
+            } finally {
+                fakeTxt.delete();
             }
 
             java.io.File docx = java.io.File.createTempFile("cc-doc-test-", ".docx");

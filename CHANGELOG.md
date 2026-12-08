@@ -1,5 +1,15 @@
 # 更新日志
 
+## 3.11.1 二进制乱码硬兜底与一键全量反编译（wxr 2026-12-08）
+
+- 用户反馈截图：旧版 v3.10.2 把 PDF 当纯文本打开，满屏乱码。当前版虽已修 PDF 分支，本轮再加两层硬兜底，杜绝复发：
+  1. `/api/document/read` 在调用 `TextFile.read` 前用 `ContentSniff.sniff(f)` 按魔数判定，PDF / class / dex / 压缩包 / 图片等二进制一律返回 `binary=true`、`blocked=true` 和空正文，不再吐乱码；
+  2. 前端 `handleOpen` 对 `text` / `other` 扩展名也先嗅探，PDF 走 `openMedia`，压缩包走 `openArchive`，class/dex 走工程反编译，未知二进制明确拒绝按文本打开。
+- `store.openTextDocument()` 增加最终分流：后端返回 blocked 时自动按 kind 转到 PDF / 压缩包 / 反编译链路，避免出现“看起来是文本实际是二进制”的标签页。
+- 新增一键全量反编译：后端 `/api/project/decompile` 调 `Project.ensureFullDecompiled()`，返回 class 数、java 数、耗时与日志；工具菜单新增「一键反编译整个工程」与「强制重新反编译（清缓存）」，完成后提示源码数量与耗时；缓存可复用时明确标注。
+- 新增 `ApiServer380Test` 一键反编译接口断言与 `selfcheck` 静态门禁「二进制兜底与一键反编译」；`npm run typecheck` 通过。
+- 版本 3.11.1 / BUILD_TAG 20261208.12；README / STABLE / CHANGELOG / AI_TOOLS / MCP / package.json / Config 同步。
+
 ## 3.11.0 统一打印中心：WPS 式预览、页设置与多格式打印（wxr 2026-12-08）
 
 - 用户反馈「打开的很多格式要有打印功能，办公三件套和其他格式也要能打印，要能设置打印页、连接打印机、兼容各种打印配置」：新增 Vue 端统一打印中心，文件菜单与 `Ctrl+P` 均可打开。

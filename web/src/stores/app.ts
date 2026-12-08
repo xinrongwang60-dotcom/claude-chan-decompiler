@@ -323,6 +323,14 @@ export const useAppStore = defineStore('app', {
         return exist
       }
       const r = await api.readDocument(path)
+      // v3.11.1 wxr：后端按魔数拦下二进制后，这里做最终分流，绝不再把乱码塞进编辑器。
+      if (r.binary || (r as any).blocked) {
+        const sniffKind = (r as any).kind || 'binary'
+        if (sniffKind === 'pdf') return this.openMedia(path)
+        if (sniffKind === 'archive') return this.openArchive(path)
+        if (sniffKind === 'class' || sniffKind === 'dex') return this.openProject(path)
+        throw new Error((r.label || '二进制文件') + '不能按文本打开，请使用对应的预览或反编译入口')
+      }
       const tab: TabItem = {
         key: `${base.rel}#${Date.now()}`,
         rel: base.rel,

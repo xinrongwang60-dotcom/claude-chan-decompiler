@@ -59,6 +59,8 @@ export default {
     search: 'Full-text Search',
     nav: 'Code Navigation',
     engine: 'Engine Options',
+    decompileAll: 'Decompile Whole Project',
+    decompileRefresh: 'Force Redecompile (clear cache)',
     export: 'Export Gradle Project',
     print: 'Print / Print Preview',
     history: 'History Backup',

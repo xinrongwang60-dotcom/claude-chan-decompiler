@@ -223,6 +223,44 @@ def check_yaml_lint(ctx):
     ctx.record("门禁", "YAML 语法诊断", code == 0, note)
 
 
+def check_binary_guard_and_decompile(ctx):
+    """v3.11.1：二进制误开乱码兜底 + 一键全量反编译入口必须齐全。"""
+    files = {
+        "routes": os.path.join(BASE, "src", "cn", "wxr", "decompiler", "core", "http", "ApiRoutes.java"),
+        "app": os.path.join(BASE, "web", "src", "App.vue"),
+        "store": os.path.join(BASE, "web", "src", "stores", "app.ts"),
+        "client": os.path.join(BASE, "web", "src", "api", "client.ts"),
+        "test": os.path.join(BASE, "_test", "ApiServer380Test.java"),
+        "zh": os.path.join(BASE, "web", "src", "locales", "zh.ts"),
+        "en": os.path.join(BASE, "web", "src", "locales", "en.ts"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "二进制兜底与一键反编译", False, "读取 %s 失败: %s" % (key, e))
+            return
+    checks = {
+        "routes": ["/api/project/decompile", "ContentSniff.sniff(f)", "r.put(\"blocked\", true)",
+                   "ensureFullDecompiled"],
+        "app": ["preSniff", "sk === 'pdf'", "sk === 'archive'", "decompileAll"],
+        "store": ["r.binary || (r as any).blocked", "sniffKind === 'pdf'", "sniffKind === 'archive'"],
+        "client": ["decompileProject", "/api/project/decompile"],
+        "test": ["一键全量反编译接口可用", "PDF 二进制阻止按文本读取"],
+        "zh": ["decompileAll:", "decompileRefresh:"],
+        "en": ["decompileAll:", "decompileRefresh:"],
+    }
+    missing = []
+    for key, needles in checks.items():
+        for needle in needles:
+            if needle not in texts[key]:
+                missing.append("%s:%s" % (key, needle))
+    ctx.record("门禁", "二进制兜底与一键反编译", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:6]))
+
+
 def check_print_center(ctx):
     """v3.11.0：打印中心必须在菜单、桥接、内容生成与主进程四端齐全。"""
     files = {
@@ -417,6 +455,7 @@ def step_gates(ctx):
     check_auto_update_runtime(ctx)
     check_print_center(ctx)
     check_print_runtime(ctx)
+    check_binary_guard_and_decompile(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
     # 本地有 web/release 时必须核对它确实比 web/dist 与 dist/ClaudeChan.jar 新；
