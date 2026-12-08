@@ -95,6 +95,32 @@ final class Syntax {
         EXT.put("bbcode", Mode.BBCODE); EXT.put("nsi", Mode.NSIS);
         EXT.put("pas", Mode.DELPHI); EXT.put("dpr", Mode.DELPHI); EXT.put("dfm", Mode.DELPHI);
         EXT.put("as", Mode.ACTIONSCRIPT);
+        // v3.10.3：与 Vue 端 fileKind/langOf、TextFile.TEXT_EXTS 对齐，
+        // 避免同一后缀在 Swing / CLI / Vue 三端识别结果不一致。
+        EXT.put("txt", Mode.PLAIN); EXT.put("text", Mode.PLAIN); EXT.put("log", Mode.PLAIN);
+        EXT.put("json5", Mode.JSON); EXT.put("ipynb", Mode.JSON);
+        EXT.put("mts", Mode.TYPESCRIPT); EXT.put("cts", Mode.TYPESCRIPT);
+        EXT.put("tld", Mode.XML); EXT.put("tag", Mode.XML); EXT.put("fxml", Mode.XML);
+        EXT.put("svelte", Mode.HTML); EXT.put("text", Mode.PLAIN);
+        EXT.put("npmrc", Mode.PROP); EXT.put("gitmodules", Mode.PROP);
+        EXT.put("babelrc", Mode.JSON); EXT.put("eslintrc", Mode.JSON); EXT.put("prettierrc", Mode.JSON);
+        EXT.put("gitattributes", Mode.PROP); EXT.put("dockerignore", Mode.PROP);
+        EXT.put("mjs", Mode.JAVASCRIPT); EXT.put("cjs", Mode.JAVASCRIPT);
+        EXT.put("scss", Mode.CSS); EXT.put("mysql", Mode.SQL); EXT.put("pgsql", Mode.SQL);
+        EXT.put("mdx", Mode.MD); EXT.put("m", Mode.CLIKE); EXT.put("mm", Mode.CLIKE);
+        EXT.put("cxx", Mode.CPP); EXT.put("idl", Mode.CPP);
+        EXT.put("tf", Mode.INI); EXT.put("tfvars", Mode.INI); EXT.put("hcl", Mode.INI); EXT.put("nix", Mode.INI);
+        EXT.put("graphql", Mode.SQL); EXT.put("gql", Mode.SQL); EXT.put("thrift", Mode.PROTO);
+        EXT.put("ex", Mode.PYTHON); EXT.put("exs", Mode.PYTHON); EXT.put("jl", Mode.PYTHON);
+        EXT.put("sol", Mode.JAVA); EXT.put("coffee", Mode.JAVASCRIPT);
+        EXT.put("ftl", Mode.HTML); EXT.put("vm", Mode.HTML); EXT.put("liquid", Mode.HTML);
+        EXT.put("pug", Mode.HTML); EXT.put("twig", Mode.HTML);
+        EXT.put("awk", Mode.PERL); EXT.put("sed", Mode.PERL); EXT.put("zig", Mode.C); EXT.put("nim", Mode.PYTHON);
+        EXT.put("cmake", Mode.MAKEFILE); EXT.put("make", Mode.MAKEFILE);
+        EXT.put("diff", Mode.PLAIN); EXT.put("patch", Mode.PLAIN); EXT.put("srt", Mode.PLAIN);
+        EXT.put("cljc", Mode.CLOJURE); EXT.put("edn", Mode.CLOJURE); EXT.put("sv", Mode.VHDL);
+        EXT.put("fs", Mode.PLAIN); EXT.put("fsx", Mode.PLAIN); EXT.put("fsproj", Mode.XML); EXT.put("hs", Mode.PLAIN);
+        EXT.put("lhs", Mode.PLAIN); EXT.put("erl", Mode.PLAIN); EXT.put("hrl", Mode.PLAIN);
     }
 
     private static final Set<String> KW_JAVA = new HashSet<String>(Arrays.asList(

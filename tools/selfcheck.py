@@ -30,6 +30,7 @@ tools/ci_paths_check.py、tools/run_cli_smoke.py、十来个 _test/*.java），
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -55,6 +56,7 @@ TESTS = [
     ("_test/OfficeFormulaTest.java", "cn.wxr.decompiler.core.OfficeFormulaTest", []),
     ("_test/ArchiveBrowserTest.java", "cn.wxr.decompiler.core.ArchiveBrowserTest", []),
     ("_test/ContentSniffTest.java", "cn.wxr.decompiler.core.ContentSniffTest", []),
+    ("_test/cn/wxr/decompiler/ui/DevFileCompatTest.java", "cn.wxr.decompiler.ui.DevFileCompatTest", []),
     ("_test/OfficeStressTest.java", "cn.wxr.decompiler.core.OfficeStressTest", []),
     ("_test/cn/wxr/decompiler/ui/SyntaxStateTest.java", "cn.wxr.decompiler.ui.SyntaxStateTest", []),
     # 真实打开 lib/cfr-bcv.jar 的 HTTP 桥接端到端测试
@@ -73,6 +75,24 @@ CLI_CASES = [
     ("--office 输入不存在", ["--office", "__NOPE__.docx"], 2),
     ("--text 输入不存在", ["--text", "__NOPE__.txt"], 2),
 ]
+
+# v3.10.3 wxr：开发/配置文件后缀必须在五端一致，否则用户会遇到
+# “文件对话框选不到 / 打不开 / 高亮不对”。新增后缀时必须同步五处。
+DEVFILE_EXTS = (
+    "txt text log ini conf cfg properties yml yaml toml env editorconfig gitignore "
+    "gitattributes dockerignore npmrc gitmodules babelrc eslintrc prettierrc "
+    "json jsonc json5 xml xsl xsd dtd wsdl tld tag fxml mxml pom svg "
+    "html htm xhtml jsp vue svelte hbs handlebars "
+    "css less scss sass js jsx mjs cjs mts cts ts tsx "
+    "java kt kts scala groovy gradle py pyw pyi ipynb "
+    "rb rake php phtml pl pm lua go rs swift c h cpp hpp cc cxx cs vb vbs "
+    "sql mysql pgsql sh bash zsh fish bat cmd ps1 psm1 awk sed "
+    "md markdown mdx rst tex csv tsv diff patch srt "
+    "asm s v sv vhdl proto thrift tcl lisp clj cljs cljc edn d idl "
+    "tf tfvars hcl graphql gql ex exs erl hrl hs lhs fs fsx fsproj jl sol "
+    "coffee ftl vm liquid pug twig nix m mm f f90 for sty el scm as nsi "
+    "bbcode pas dpr dfm zig nim make mk mf dockerfile cmake"
+).split()
 
 
 class Ctx(object):
@@ -140,6 +160,54 @@ def run(cmd, cwd=None, timeout=1800, env=None):
     return code, out.decode("utf-8", "replace")
 
 
+def check_devfile_maps(ctx):
+    """开发文件五端映射一致性：fileKind / langOf / TextFile / Electron / Swing。"""
+    files = {
+        "fileKind": os.path.join(BASE, "web", "src", "utils", "fileKind.ts"),
+        "langOf": os.path.join(BASE, "web", "src", "components", "CodeEditor.vue"),
+        "TextFile": os.path.join(BASE, "src", "cn", "wxr", "decompiler", "core", "TextFile.java"),
+        "Electron": os.path.join(BASE, "web", "electron", "main.cjs"),
+        "Syntax": os.path.join(BASE, "src", "cn", "wxr", "decompiler", "ui", "Syntax.java"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "开发文件映射一致性", False, "读取 %s 失败: %s" % (key, e))
+            return
+
+    # Java 源码里的 TEXT_EXTS 跨行用 + 拼接，先归一化成一段再查
+    text_file_src = re.sub(r'"\s*\+\s*"', "", texts["TextFile"])
+
+    missing = {}
+    for ext in DEVFILE_EXTS:
+        bad = []
+        if ext in ("yml", "yaml"):
+            in_kind = "ya?ml" in texts["fileKind"]
+        else:
+            in_kind = re.search(r"(?:\||\()(?:" + re.escape(ext) + r")\||\)", texts["fileKind"]) is not None
+        if not in_kind:
+            bad.append("fileKind")
+        if re.search(r"\b" + re.escape(ext) + r"\s*:", texts["langOf"]) is None:
+            bad.append("langOf")
+        if ("|" + ext + "|") not in text_file_src:
+            bad.append("TextFile")
+        if ("'" + ext + "'") not in texts["Electron"]:
+            bad.append("Electron")
+        if ('EXT.put("' + ext + '"') not in texts["Syntax"]:
+            bad.append("Syntax")
+        if bad:
+            missing[ext] = bad
+
+    if missing:
+        sample = "; ".join("%s→%s" % (k, ",".join(v)) for k, v in list(missing.items())[:12])
+        ctx.record("门禁", "开发文件映射一致性", False, sample)
+    else:
+        ctx.record("门禁", "开发文件映射一致性", True, "%d 个后缀五端一致" % len(DEVFILE_EXTS))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -152,6 +220,8 @@ def step_gates(ctx):
             tail = [l for l in out.strip().splitlines() if l.strip()][-3:]
             note = " | ".join(tail)[:160]
         ctx.record("门禁", name, code == 0, note)
+
+    check_devfile_maps(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
     # 本地有 web/release 时必须核对它确实比 web/dist 与 dist/ClaudeChan.jar 新；

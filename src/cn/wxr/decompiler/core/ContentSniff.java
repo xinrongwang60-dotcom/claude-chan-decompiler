@@ -200,9 +200,18 @@ public final class ContentSniff {
             return lang("python", "Python", 88);
 
         if (SH.matcher(head).find()) return lang("shell", "Shell", 75);
-        if (low.contains("write-host") || low.contains("param(") || low.startsWith("$"))
+        // v3.10.3：不能只凭开头的 $ 就判 PowerShell——SCSS 的 $var: red; 会被误判。
+        // 必须出现 PowerShell 专有语法才算数。
+        if (low.contains("write-host") || low.contains("param(")
+                || low.contains("$_") || low.contains("$env:") || low.contains("get-")
+                || low.contains("set-") || low.contains("new-object"))
             return lang("powershell", "PowerShell", 78);
         if (SQL.matcher(head).find()) return lang("sql", "SQL", 90);
+        // SCSS/LESS 变量语法要在通用 CSS 之前判，否则会被当成普通 CSS（或上面的 PowerShell）
+        if (low.startsWith("$") && low.contains(":") && CSS.matcher(head).find())
+            return lang("scss", "SCSS", 80);
+        if (low.startsWith("@") && low.contains(":") && CSS.matcher(head).find())
+            return lang("less", "LESS", 78);
         if (CSS.matcher(head).find()) return lang("css", "CSS", 78);
 
         if (PROTO.matcher(head).find()) return lang("protobuf", "Protocol Buffers", 92);

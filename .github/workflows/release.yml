@@ -79,6 +79,7 @@ jobs:
             _test/OfficeFormulaTest.java \
             _test/ArchiveBrowserTest.java \
             _test/ContentSniffTest.java \
+            _test/cn/wxr/decompiler/ui/DevFileCompatTest.java \
             _test/OfficeStressTest.java \
             _test/cn/wxr/decompiler/ui/SyntaxStateTest.java
           java -Dfile.encoding=UTF-8 -cp build:build/_test HistoryStoreTest
@@ -105,6 +106,8 @@ jobs:
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.ArchiveBrowserTest
           # wxr 2026-12-08：无扩展名文件按内容识别（代码/XML/JSON/二进制）回归
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.ContentSniffTest
+          # wxr 2026-12-08：开发/配置文件五端映射一致性回归
+          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.DevFileCompatTest
           # wxr 2026-12-08：2 万行大表 + 损坏可选部件的流式/容错回归
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.OfficeStressTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.SyntaxStateTest

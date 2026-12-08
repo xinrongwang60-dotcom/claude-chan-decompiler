@@ -1,5 +1,15 @@
 # 更新日志
 
+## 3.10.3 开发/配置文件五端对齐（wxr 2026-12-08）
+
+- 修复用户反馈的「`.yml` / `.properties` 打不开、识别不了、高亮不对」：根因是 Electron 默认文件过滤器只有 `java/xml/json/txt/md/pdf`，开发格式根本选不到；同时内容嗅探的 `$` 规则把 SCSS 误判成 PowerShell。
+- 统一 165 个开发/配置后缀在五处的映射：Electron 文件选择框、`fileKind.ts` 类型判定、`CodeEditor.langOf` 语言映射、`TextFile.TEXT_EXTS` CLI 文本判定、`Syntax.EXT` Swing 高亮；新增 `selfcheck` 静态门禁 `开发文件映射一致性`，以后漏一处直接失败。
+- `CodeEditor.langOf` 改为**扩展名映射优先**：只有无扩展名/生僻后缀才采用后端 `detectedLang`，避免内容嗅探误判反向覆盖正确映射。
+- 修正 `ContentSniff` / `langSniff` 的 PowerShell 判定：不再只看开头的 `$`，必须出现 `Write-Host` / `param(` / `$_` / `$env:` 等专有语法；新增 SCSS/LESS 变量语法识别。
+- 补齐 `.hbs` / `.tf` / `.graphql` / `.gradle` 等后缀在前后端的文本判定与语言映射；Swing `Syntax` 同步补齐，避免三端结果不一致。
+- 回归：`DevFileCompatTest` 覆盖 165 个后缀的 `isTextExt`、关键格式的 Swing 模式与内容嗅探；`ContentSniffTest` 58 项；新增 CI 测试项；`npm run typecheck` 通过。
+- 版本 3.10.3 / BUILD_TAG 20261208.5；README / STABLE / MCP / package.json / Config 同步。
+
 ## 3.10.2 无扩展名文件按内容识别（wxr 2026-12-08）
 
 - 新增 `ContentSniff.java`：只读文件头 64KB，先排除二进制（NUL/控制字符/class/zip/pdf 等魔数），再按内容特征给出 Monaco 语言 ID；`/api/file/sniff` 供前端在无扩展名文件打开前分流，`/api/document/read` 同时返回识别到的语言。

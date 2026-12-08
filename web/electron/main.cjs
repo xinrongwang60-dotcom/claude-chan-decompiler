@@ -278,14 +278,44 @@ ipcMain.handle('cc-pick-file', async () => {
         // 只能手动切到「全部文件」——体验上就等于“兼容不了”。
         name: '所有支持的文件',
         extensions: [
+          // 反编译 / 归档
           'jar', 'class', 'war', 'ear', 'zip', 'apk', 'dex',
           'aar', 'vsix', 'jmod', 'tar', 'gz', 'tgz',
-          'java', 'xml', 'json', 'txt', 'md', 'pdf',
+          // JVM / 后端语言
+          'java', 'kt', 'kts', 'scala', 'groovy', 'gradle',
+          'xml', 'xsl', 'xsd', 'dtd', 'wsdl', 'pom', 'svg', 'tld', 'tag', 'fxml', 'mxml',
+          // 前端 / 模板
+          'html', 'htm', 'xhtml', 'vue', 'svelte', 'jsp', 'hbs', 'handlebars',
+          'json', 'jsonc', 'json5', 'ipynb',
+          'css', 'scss', 'sass', 'less',
+          'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'ts', 'tsx',
+          // 配置（用户反馈 yml / properties 之前根本选不到）
+          'yml', 'yaml', 'properties', 'ini', 'cfg', 'conf', 'toml', 'env',
+          'editorconfig', 'gitignore', 'gitattributes', 'dockerignore',
+          'npmrc', 'gitmodules', 'babelrc', 'eslintrc', 'prettierrc',
+          // 脚本 / 系统语言
+          'py', 'pyw', 'pyi', 'rb', 'rake', 'php', 'phtml', 'pl', 'pm', 'lua',
+          'go', 'rs', 'swift', 'c', 'h', 'cpp', 'hpp', 'cc', 'cxx', 'cs', 'vb', 'vbs',
+          'sql', 'mysql', 'pgsql', 'sh', 'bash', 'zsh', 'fish', 'bat', 'cmd',
+          'ps1', 'psm1', 'awk', 'sed',
+          // 文档 / 数据
+          'md', 'markdown', 'mdx', 'rst', 'tex', 'csv', 'tsv', 'log', 'txt', 'text',
+          'diff', 'patch', 'srt', 'make', 'mk', 'mf', 'dockerfile', 'cmake',
+          // 其它开发语言
+          'asm', 's', 'v', 'sv', 'vhdl', 'proto', 'thrift', 'tcl', 'lisp',
+          'clj', 'cljs', 'cljc', 'edn', 'd', 'idl', 'tf', 'tfvars', 'hcl',
+          'graphql', 'gql', 'ex', 'exs', 'erl', 'hrl', 'hs', 'lhs', 'fs', 'fsx',
+          'fsproj', 'jl', 'sol', 'coffee', 'ftl', 'vm', 'liquid', 'pug', 'twig',
+          'nix', 'm', 'mm', 'zig', 'nim',
+          'f', 'f90', 'for', 'sty', 'el', 'scm', 'as', 'nsi', 'bbcode',
+          'pas', 'dpr', 'dfm',
+          // PDF / 办公 / 媒体
+          'pdf',
           'doc', 'docx', 'docm', 'dot', 'dotx', 'dotm',
           'xls', 'xlsx', 'xlsm', 'xltx', 'xltm', 'xlsb',
           'ppt', 'pptx', 'pptm', 'pps', 'ppsx', 'ppsm',
           'odt', 'ods', 'odp', 'odg', 'epub',
-          'png', 'apng', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg', 'avif',
+          'png', 'apng', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif',
           'mp3', 'wav', 'wave', 'ogg', 'oga', 'm4a', 'aac', 'flac', 'opus', 'weba',
           'mp4', 'm4v', 'webm', 'ogv', 'mov', 'mkv', 'avi', 'wmv', 'flv',
         ],

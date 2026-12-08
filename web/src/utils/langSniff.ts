@@ -104,10 +104,18 @@ export function sniffLanguage(text: string, name = ''): SniffedLang {
 
   if (hit(/^\s*(set\s+-e|export\s+\w+=|if\s+\[|for\s+\w+\s+in\s)/m, head))
     return { lang: 'shell', label: 'Shell', confidence: 75 }
-  if (low.includes('write-host') || low.includes('param(') || low.startsWith('$'))
+  // v3.10.3：不能只凭开头的 $ 就判 PowerShell——SCSS 的 $var: red; 会被误判
+  if (low.includes('write-host') || low.includes('param(')
+      || low.includes('$_') || low.includes('$env:') || low.includes('get-')
+      || low.includes('set-') || low.includes('new-object'))
     return { lang: 'powershell', label: 'PowerShell', confidence: 78 }
   if (/^\s*(select\s+.+\s+from\s+|insert\s+into\s+|update\s+\w+\s+set\s+|delete\s+from\s+|create\s+(table|view|index)\s+|alter\s+table\s+|drop\s+(table|view)\s+)/i.test(s))
     return { lang: 'sql', label: 'SQL', confidence: 90 }
+  // SCSS/LESS 变量语法要在通用 CSS 之前判
+  if (low.startsWith('$') && low.includes(':') && /^[^{}]+\{[^{}]*(:|;)[^{}]*\}/.test(s))
+    return { lang: 'scss', label: 'SCSS', confidence: 80 }
+  if (low.startsWith('@') && low.includes(':') && /^[^{}]+\{[^{}]*(:|;)[^{}]*\}/.test(s))
+    return { lang: 'less', label: 'LESS', confidence: 78 }
   if (/^[^{}]+\{[^{}]*(:|;)[^{}]*\}/.test(s)) return { lang: 'css', label: 'CSS', confidence: 78 }
 
   if (hit(/^\s*(syntax\s*=\s*"proto[23]"|message\s+\w+\s*\{)/m, head))

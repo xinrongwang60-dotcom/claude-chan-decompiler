@@ -28,10 +28,18 @@ public final class TextFile {
     }
 
     /** 常见纯文本扩展名（Notepad++ 能直接编辑的那些） */
-    private static final String TEXT_EXTS = "|txt|text|log|ini|conf|cfg|properties|yml|yaml|json|jsonc|xml|html|htm|xhtml|"
-            + "css|less|scss|sass|js|jsx|ts|tsx|vue|java|kt|kts|scala|groovy|py|pyw|rb|php|pl|pm|lua|go|rs|swift|c|h|cpp|hpp|cc|"
-            + "cs|vb|sql|sh|bash|zsh|bat|cmd|ps1|gradle|mf|mk|make|dockerfile|gitignore|gitattributes|editorconfig|md|markdown|"
-            + "rst|tex|csv|tsv|asm|s|v|vhdl|proto|tcl|lisp|clj|d|idl|toml|env|diff|patch|asc|nfo|srt|";
+    private static final String TEXT_EXTS = "|txt|text|log|ini|conf|cfg|properties|yml|yaml|toml|env|editorconfig|"
+            + "npmrc|gitmodules|babelrc|eslintrc|prettierrc|gitignore|gitattributes|dockerignore|"
+            + "json|jsonc|json5|xml|xsl|xsd|dtd|wsdl|tld|tag|fxml|mxml|pom|svg|html|htm|xhtml|jsp|vue|svelte|hbs|handlebars|"
+            + "css|less|scss|sass|js|jsx|mjs|cjs|mts|cts|ts|tsx|"
+            + "java|kt|kts|scala|groovy|gradle|py|pyw|pyi|ipynb|rb|rake|php|phtml|pl|pm|lua|go|rs|swift|"
+            + "c|h|cpp|hpp|cc|cxx|cs|vb|vbs|sql|mysql|pgsql|"
+            + "sh|bash|zsh|fish|bat|cmd|ps1|psm1|awk|sed|"
+            + "mf|mk|make|dockerfile|cmake|"
+            + "md|markdown|mdx|rst|tex|csv|tsv|diff|patch|asc|nfo|srt|"
+            + "asm|s|v|sv|vhdl|proto|thrift|tcl|lisp|clj|cljs|cljc|edn|d|idl|"
+            + "tf|tfvars|hcl|graphql|gql|ex|exs|erl|hrl|hs|lhs|fs|fsx|fsproj|jl|sol|"
+            + "coffee|ftl|vm|liquid|pug|twig|nix|m|mm|f|f90|for|sty|el|scm|as|nsi|bbcode|pas|dpr|dfm|zig|nim|";
 
     /** 按扩展名快速判断是不是可直接打开的文本 */
     public static boolean isTextExt(String name) {
@@ -41,8 +49,9 @@ public final class TextFile {
         String e = i < 0 ? "" : n.substring(i + 1);
         if (TEXT_EXTS.contains("|" + e + "|")) return true;
         // 无扩展名的常见文件
-        return n.equals("makefile") || n.equals("dockerfile") || n.equals("readme")
-                || n.equals("license") || n.equals("changelog") || n.endsWith(".gitignore");
+        return n.equals("makefile") || n.equals("gnumakefile") || n.equals("cmakelists")
+                || n.equals("dockerfile") || n.equals("readme") || n.equals("license")
+                || n.equals("changelog") || n.endsWith(".gitignore");
     }
 
     /** 字节探测：前 8KB 无 NUL 且可解码，视为文本（兜住生僻扩展名） */

@@ -63,49 +63,62 @@ let suppressChange = false
  * doc: 前缀是独立打开的本地文件，扩展名照常从路径尾部取。
  */
 function langOf(rel: string, text = ''): string {
-  // v3.10.2：后端已按内容嗅探过就直接采用，避免无扩展名文件被当成 plaintext
-  const sniffedByBackend = store.activeTab?.detectedLang
-  if (sniffedByBackend) return sniffedByBackend
   const ext = (rel.split('.').pop() || '').toLowerCase()
   const map: Record<string, string> = {
     java: 'java', jsp: 'html', class: 'plaintext',
     xml: 'xml', xsl: 'xml', xsd: 'xml', svg: 'xml', pom: 'xml', dtd: 'xml', wsdl: 'xml',
+    tld: 'xml', tag: 'xml', fxml: 'xml', mxml: 'xml',
     html: 'html', htm: 'html', xhtml: 'html', vue: 'html', svelte: 'html',
-    json: 'json', jsonc: 'json', json5: 'json',
-    yml: 'yaml', yaml: 'yaml', properties: 'ini', ini: 'ini', cfg: 'ini', conf: 'ini', toml: 'ini', env: 'ini',
+    hbs: 'handlebars', handlebars: 'handlebars',
+    json: 'json', jsonc: 'json', json5: 'json', ipynb: 'json',
+    yml: 'yaml', yaml: 'yaml',
+    properties: 'ini', ini: 'ini', cfg: 'ini', conf: 'ini', toml: 'ini', env: 'ini',
+    editorconfig: 'ini', gitignore: 'ini', gitattributes: 'ini', dockerignore: 'ini',
+    npmrc: 'ini', gitmodules: 'ini', babelrc: 'json', eslintrc: 'json', prettierrc: 'json',
     sql: 'sql', mysql: 'sql', pgsql: 'sql',
     js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
     ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript',
     css: 'css', scss: 'scss', less: 'less', sass: 'scss',
     md: 'markdown', markdown: 'markdown', mdx: 'mdx', rst: 'restructuredtext',
-    bat: 'bat', cmd: 'bat', sh: 'shell', bash: 'shell', zsh: 'shell', fish: 'shell', ps1: 'powershell', psm1: 'powershell',
-    c: 'cpp', h: 'cpp', cpp: 'cpp', hpp: 'cpp', cc: 'cpp', cxx: 'cpp',
+    bat: 'bat', cmd: 'bat', sh: 'shell', bash: 'shell', zsh: 'shell', fish: 'shell',
+    ps1: 'powershell', psm1: 'powershell', awk: 'shell', sed: 'shell',
+    c: 'cpp', h: 'cpp', cpp: 'cpp', hpp: 'cpp', cc: 'cpp', cxx: 'cpp', idl: 'cpp',
     cs: 'csharp', go: 'go', rs: 'rust', swift: 'swift', kt: 'kotlin', kts: 'kotlin',
     scala: 'scala', groovy: 'java', gradle: 'java', php: 'php', phtml: 'php',
     rb: 'ruby', rake: 'ruby', pl: 'perl', pm: 'perl', lua: 'lua', r: 'r', rmd: 'r',
     clj: 'clojure', cljs: 'clojure', cljc: 'clojure', edn: 'clojure',
     tcl: 'tcl', dart: 'dart', pas: 'pascal', dpr: 'pascal', vb: 'vb', vbs: 'vb',
-    // v3.10.0：补齐 Go/Python/前端/云原生常见后缀，避免"开发文件没有颜色"
-    py: 'python', pyw: 'python', pyi: 'python', ipynb: 'json',
+    lisp: 'plaintext', d: 'plaintext',
+    py: 'python', pyw: 'python', pyi: 'python',
     ex: 'elixir', exs: 'elixir', fs: 'fsharp', fsx: 'fsharp', fsproj: 'xml',
-    jl: 'julia', sol: 'solidity', coffee: 'coffee', gql: 'graphql',
+    jl: 'julia', sol: 'solidity', coffee: 'coffee', gql: 'graphql', graphql: 'graphql',
     m: 'objective-c', mm: 'objective-c', sv: 'systemverilog', v: 'systemverilog',
-    ftl: 'freemarker2', liquid: 'liquid', pug: 'pug', twig: 'twig',
-    graphql: 'graphql', hcl: 'hcl', tf: 'hcl', tfvars: 'hcl',
-    // Monaco 没有 makefile 分词器，用 plaintext 比伪装成 shell 更不容易误导
+    ftl: 'freemarker2', liquid: 'liquid', pug: 'pug', twig: 'twig', vm: 'plaintext',
+    hcl: 'hcl', tf: 'hcl', tfvars: 'hcl',
     proto: 'protobuf', thrift: 'protobuf', dockerfile: 'dockerfile',
-    mk: 'plaintext', make: 'plaintext', mf: 'plaintext',
-    handlebars: 'handlebars', hbs: 'handlebars',
-    csv: 'plaintext', tsv: 'plaintext', log: 'plaintext', txt: 'plaintext', tex: 'plaintext',
+    // Monaco 没有这些语言的分词器：显式 plaintext，避免内容嗅探误判成别的语言
+    nix: 'plaintext', zig: 'plaintext', nim: 'plaintext', erl: 'plaintext', hrl: 'plaintext',
+    hs: 'plaintext', lhs: 'plaintext',
+    mk: 'plaintext', make: 'plaintext', mf: 'plaintext', cmake: 'plaintext',
+    diff: 'plaintext', patch: 'plaintext', srt: 'plaintext',
+    f: 'plaintext', f90: 'plaintext', for: 'plaintext', sty: 'plaintext',
+    el: 'plaintext', scm: 'plaintext', as: 'plaintext', nsi: 'plaintext', bbcode: 'plaintext', dfm: 'plaintext',
+    csv: 'plaintext', tsv: 'plaintext', log: 'plaintext', txt: 'plaintext', text: 'plaintext', tex: 'plaintext',
+    asm: 'plaintext', s: 'plaintext', vhdl: 'plaintext',
     // 办公文档抽取出来的是纯文本，不套语言高亮
     doc: 'plaintext', docx: 'plaintext', xls: 'plaintext', xlsx: 'plaintext',
     ppt: 'plaintext', pptx: 'plaintext', odt: 'plaintext', ods: 'plaintext', odp: 'plaintext', epub: 'plaintext',
   }
+  // v3.10.3：扩展名映射优先于内容嗅探。
+  // .scss 以 $var 开头会被嗅探误判成 PowerShell，.yml 也可能被误判，
+  // 明确的扩展名比正则猜测可靠，不能让 detectedLang 反向覆盖。
   if (map[ext]) return map[ext]
   const base = rel.split(/[\\/]/).pop() || ''
-  if (/^makefile$/i.test(base)) return 'plaintext'
+  if (/^makefile$|^gnumakefile$|^cmakelists\.txt$/i.test(base)) return 'plaintext'
   if (/^dockerfile$/i.test(base)) return 'dockerfile'
-  // 无扩展名 / 生僻扩展名：按内容嗅探（压缩包内条目也走这里）
+  // 无扩展名 / 生僻后缀才用后端嗅探结果
+  const detected = store.activeTab?.detectedLang
+  if (detected && detected !== 'plaintext') return detected
   const sniffed = sniffLanguage(text, rel)
   return sniffed.lang || 'plaintext'
 }

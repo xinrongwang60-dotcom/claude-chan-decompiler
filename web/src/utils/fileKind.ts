@@ -17,10 +17,10 @@ export const OFFICE_EXT_RE = /\.(doc|docx|docm|dot|dotx|dotm|xls|xlsx|xlsm|xltx|
 
 export const MEDIA_EXT_RE = /\.(png|apng|jpe?g|gif|webp|bmp|ico|svg|avif|mp3|wav|wave|ogg|oga|m4a|aac|flac|opus|weba|mp4|m4v|webm|ogv|mov|mkv|avi|wmv|flv)$/i
 
-export const TEXT_EXT_RE = /\.(txt|text|log|ini|conf|cfg|properties|ya?ml|json|jsonc|json5|xml|xsl|xsd|dtd|wsdl|html?|xhtml|css|less|scss|sass|js|jsx|mjs|cjs|mts|cts|ts|tsx|vue|svelte|java|kt|kts|scala|groovy|gradle|py|pyw|pyi|ipynb|rb|rake|php|phtml|pl|pm|lua|r|rmd|go|rs|swift|c|h|cpp|hpp|cc|cxx|cs|vb|vbs|sql|mysql|pgsql|sh|bash|zsh|fish|bat|cmd|ps1|psm1|mf|mk|make|dockerfile|gitignore|gitattributes|dockerignore|editorconfig|md|markdown|mdx|rst|tex|csv|tsv|asm|s|v|sv|vhdl|proto|thrift|tcl|lisp|clj|cljs|cljc|edn|d|idl|toml|env|diff|patch|srt|tf|tfvars|hcl|graphql|gql|ex|exs|erl|hrl|hs|lhs|fs|fsx|fsproj|jl|sol|coffee|ftl|vm|liquid|pug|twig|nix|m|mm|awk|sed|zig|nim)$/i
+export const TEXT_EXT_RE = /\.(txt|text|log|ini|conf|cfg|properties|ya?ml|toml|env|editorconfig|npmrc|gitmodules|babelrc|eslintrc|prettierrc|gitignore|gitattributes|dockerignore|json|jsonc|json5|xml|xsl|xsd|dtd|wsdl|tld|tag|fxml|mxml|pom|svg|html?|xhtml|jsp|vue|svelte|hbs|handlebars|css|less|scss|sass|js|jsx|mjs|cjs|mts|cts|ts|tsx|java|kt|kts|scala|groovy|gradle|py|pyw|pyi|ipynb|rb|rake|php|phtml|pl|pm|lua|r|rmd|go|rs|swift|c|h|cpp|hpp|cc|cxx|cs|vb|vbs|sql|mysql|pgsql|sh|bash|zsh|fish|bat|cmd|ps1|psm1|awk|sed|mf|mk|make|dockerfile|cmake|md|markdown|mdx|rst|tex|csv|tsv|asm|s|v|sv|vhdl|proto|thrift|tcl|lisp|clj|cljs|cljc|edn|d|idl|diff|patch|srt|tf|tfvars|hcl|graphql|gql|ex|exs|erl|hrl|hs|lhs|fs|fsx|fsproj|jl|sol|coffee|ftl|vm|liquid|pug|twig|nix|m|mm|f|f90|for|sty|el|scm|as|nsi|bbcode|pas|dpr|dfm|zig|nim)$/i
 
 /** 无扩展名但应按文本打开的文件名。 */
-const TEXT_NAMES_RE = /^(makefile|dockerfile|hosts|htaccess)$/i
+const TEXT_NAMES_RE = /^(makefile|gnumakefile|dockerfile|hosts|htaccess|cmakelists)$/i
 
 export function baseName(path: string): string {
   return String(path || '').split(/[\\/]/).pop() || ''
