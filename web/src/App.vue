@@ -13,7 +13,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import FileTree from '@/components/FileTree.vue'
-import CodeEditor from '@/components/CodeEditor.vue'
+import ContentViewer from '@/components/ContentViewer.vue'
+import { baseName, kindOfPath } from '@/utils/fileKind'
 import AiPanel from '@/components/AiPanel.vue'
 import FindReplaceDialog from '@/components/FindReplaceDialog.vue'
 import SearchPanel from '@/components/SearchPanel.vue'
@@ -49,6 +50,12 @@ const tabMenuRef = ref<HTMLElement | null>(null)
 const dirtyLabel = computed(() => {
   const n = store.dirtyCount
   return n > 0 ? ` (${n} 个未保存)` : ''
+})
+
+/** 办公/媒体是只读预览，编码下拉对它们没有意义。 */
+const showEncoding = computed(() => {
+  const t = store.activeTab
+  return !!t && (t.kind === 'text' || t.kind === 'binary') && !t.binary
 })
 
 /**
@@ -125,8 +132,12 @@ const statTitle = computed(() => {
   const t = store.activeTab
   const s = fileStat.value
   if (!t || !s) return '当前文件统计'
+  const kindLine = t.kind === 'office' ? '办公文档（结构化只读预览）'
+    : t.kind === 'image' || t.kind === 'audio' || t.kind === 'video'
+      ? '媒体文件（' + (t.mime || '流式预览') + '）' : '文本'
   const lines = [
     '文件：' + t.title,
+    '类型：' + kindLine,
     '原始大小：' + fmtSize(s.sizeBytes) + '（' + s.sizeBytes.toLocaleString() + ' 字节）',
     '文本长度：' + s.chars.toLocaleString() + ' 字符',
     '行数：' + s.lines.toLocaleString(),
@@ -209,16 +220,15 @@ async function filePathOf(f: File | undefined | null): Promise<string> {
 }
 
 /** 打开文件/工程（Electron 下能拿到真实路径，浏览器下退化提示）。 */
-/** v3.9.0 wxr：Notepad++ 式直接打开——办公文档与普通文本不进"解包工程"流程 */
-const OFFICE_EXT_RE = /\.(docx?|dotx?|xlsx?|xltx?|pptx?|ppsx?|od[stpg]|epub)$/i
-const TEXT_EXT_RE = /\.(txt|text|log|ini|conf|cfg|properties|ya?ml|json|jsonc|xml|html?|xhtml|css|less|scss|sass|js|jsx|mjs|ts|tsx|vue|java|kt|kts|scala|groovy|py|pyw|rb|php|pl|pm|lua|go|rs|swift|c|h|cpp|hpp|cc|cxx|cs|vb|sql|sh|bash|zsh|bat|cmd|ps1|psm1|gradle|mf|mk|make|gitignore|gitattributes|editorconfig|md|markdown|rst|tex|csv|tsv|asm|v|vhdl|proto|tcl|lisp|clj|d|idl|toml|env|diff|patch|srt)$/i
-
+/** v3.9.0 wxr：办公文档 / 图片 / 音视频 / 普通文本都不进"解包工程"流程 */
 async function handleOpen(path: string) {
-  const base = String(path || '').split(/[\\/]/).pop() || ''
-  if (OFFICE_EXT_RE.test(base) || TEXT_EXT_RE.test(base)
-      || /^(makefile|dockerfile|hosts|htaccess)$/i.test(base)) {
+  const base = baseName(path)
+  const kind = kindOfPath(path)
+  if (kind === 'office' || kind === 'image' || kind === 'audio' || kind === 'video' || kind === 'text') {
     try {
-      await store.openDocument(path)
+      if (kind === 'office') await store.openOffice(path)
+      else if (kind === 'image' || kind === 'audio' || kind === 'video') await store.openMedia(path)
+      else await store.openTextDocument(path)
       ElMessage.success(`已打开：${base}`)
     } catch (e: any) {
       ElMessage.error(e?.message || String(e))
@@ -825,7 +835,8 @@ async function beforeUnload(e: BeforeUnloadEvent) {
 
       <!-- 中：标签页 + 代码区 -->
       <main ref="mainRef" class="cc-main" @contextmenu="onTabsContextMenu">
-        <div v-if="!store.hasProject" class="cc-empty">
+        <!-- v3.9.0 修复：独立打开的文件没有工程上下文，过去这里会把标签页整块遮住 -->
+        <div v-if="!store.hasProject && !store.tabs.length" class="cc-empty">
           <div class="cc-empty-card">
             <div class="cc-empty-mark">✦</div>
             <h2>{{ $t('app.welcomeTitle') }}</h2>
@@ -862,7 +873,7 @@ async function beforeUnload(e: BeforeUnloadEvent) {
             />
           </el-tabs>
           <div class="cc-editor">
-            <CodeEditor />
+            <ContentViewer />
           </div>
         </template>
       </main>
@@ -880,10 +891,10 @@ async function beforeUnload(e: BeforeUnloadEvent) {
       <span>{{ store.classCount }} {{ $t('app.classes') }}</span>
       <span class="cc-status-sep">·</span>
       <span>{{ $t('app.engineLabel') }} {{ store.currentEngine || '-' }}</span>
-      <span v-if="store.activeTab && !store.activeTab.binary" class="cc-enc">
+      <span v-if="showEncoding" class="cc-enc">
         <span>{{ $t('app.encoding') }}</span>
         <el-select
-          :model-value="store.activeTab.encoding"
+          :model-value="store.activeTab?.encoding || 'UTF-8'"
           size="small"
           class="cc-enc-select"
           @change="onEncodingChange"

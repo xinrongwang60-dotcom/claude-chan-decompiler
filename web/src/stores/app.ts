@@ -9,8 +9,20 @@
  */
 
 import { defineStore } from 'pinia'
-import { api, bootstrap, type TreeFile, type NavTarget } from '@/api/client'
+import { api, bootstrap, mediaFileUrl, type TreeFile, type NavTarget } from '@/api/client'
 import { i18n } from '@/locales'
+
+export type ContentKind = 'text' | 'office' | 'image' | 'audio' | 'video' | 'binary'
+
+export interface OfficeViewData {
+  kind: 'word' | 'excel' | 'ppt' | 'odf' | 'epub'
+  text: string
+  blocks?: { type: string; text?: string; style?: string; label?: string; rows?: string[][] }[]
+  sheets?: { name: string; rows: string[][]; error?: string }[]
+  slides?: { index: number; lines: string[]; notes?: string[]; error?: string }[]
+  chapters?: { title: string; lines: string[] }[]
+  warnings?: string[]
+}
 
 export interface TabItem {
   /** 唯一 key */
@@ -29,6 +41,16 @@ export interface TabItem {
   encoding: string
   /** v3.9.0：原始文件字节数（右上角统计用，后端返回，前端不重复读磁盘） */
   sizeBytes?: number
+  /** v3.9.0：内容类型，决定用 Monaco / OfficeViewer / MediaViewer */
+  kind: ContentKind
+  /** 媒体或办公文档的 MIME（用于 Viewer 提示） */
+  mime?: string
+  /** 独立打开的本地文件原始路径；工程内文件为空 */
+  sourcePath?: string
+  /** 办公文档结构化数据 */
+  office?: OfficeViewData
+  /** 媒体流式 URL（带 query token，后端支持 Range） */
+  mediaUrl?: string
 }
 
 export const useAppStore = defineStore('app', {
@@ -186,35 +208,103 @@ export const useAppStore = defineStore('app', {
         binary: !!r.binary,
         encoding: r.encoding || 'UTF-8',
         sizeBytes: r.size,
+        kind: r.binary ? 'binary' : 'text',
+        sourcePath: '',
       }
       this.tabs.push(tab)
       this.activeTabKey = tab.key
       return tab
     },
 
-    /**
-     * v3.9.0 wxr：Notepad++ 式直接打开本地文件。
-     * Office/ODF/EPUB 由后端抽成只读文本；普通文本可编辑并保存回原路径。
-     * rel 用 doc: 前缀与工程内文件区分，保存时 client.writeFile 自动路由。
-     */
-    async openDocument(path: string) {
+    /** 独立文件标签复用：rel 用 doc: 前缀与工程内文件区分。 */
+    standaloneTabBase(path: string) {
       const rel = 'doc:' + path
-      const exist = this.tabs.find((t) => t.rel === rel)
+      const parts = path.split(/[\\/]/)
+      return { rel, title: parts[parts.length - 1] || path }
+    },
+
+    /** 兼容旧调用：普通文本直接打开。 */
+    async openDocument(path: string) {
+      return this.openTextDocument(path)
+    },
+
+    /** 普通文本：可编辑并按原编码保存回本地路径。 */
+    async openTextDocument(path: string) {
+      const base = this.standaloneTabBase(path)
+      const exist = this.tabs.find((t) => t.rel === base.rel)
       if (exist) {
         this.activeTabKey = exist.key
         return exist
       }
       const r = await api.readDocument(path)
-      const parts = path.split(/[\\/]/)
       const tab: TabItem = {
-        key: `${rel}#${Date.now()}`,
-        rel,
-        title: parts[parts.length - 1] || path,
+        key: `${base.rel}#${Date.now()}`,
+        rel: base.rel,
+        title: base.title,
         text: r.text ?? '',
         dirty: false,
         binary: !!r.binary,
         encoding: r.encoding || 'UTF-8',
         sizeBytes: r.size,
+        kind: 'text',
+        mime: 'text/plain',
+        sourcePath: path,
+      }
+      this.tabs.push(tab)
+      this.activeTabKey = tab.key
+      return tab
+    },
+
+    /** 办公文档：结构化只读预览，绝不把抽取文本写回 docx/xlsx/pptx。 */
+    async openOffice(path: string) {
+      const base = this.standaloneTabBase(path)
+      const exist = this.tabs.find((t) => t.rel === base.rel)
+      if (exist) {
+        this.activeTabKey = exist.key
+        return exist
+      }
+      const r = await api.analyzeDocument(path)
+      const tab: TabItem = {
+        key: `${base.rel}#${Date.now()}`,
+        rel: base.rel,
+        title: base.title,
+        text: r.text ?? '',
+        dirty: false,
+        binary: true,
+        encoding: '-',
+        sizeBytes: r.size,
+        kind: 'office',
+        mime: 'application/vnd.openxmlformats-officedocument',
+        sourcePath: path,
+        office: r,
+      }
+      this.tabs.push(tab)
+      this.activeTabKey = tab.key
+      return tab
+    },
+
+    /** 图片/音频/视频：只存流式 URL，文件字节不进前端内存。 */
+    async openMedia(path: string) {
+      const base = this.standaloneTabBase(path)
+      const exist = this.tabs.find((t) => t.rel === base.rel)
+      if (exist) {
+        this.activeTabKey = exist.key
+        return exist
+      }
+      const r = await api.mediaInfo(path)
+      const tab: TabItem = {
+        key: `${base.rel}#${Date.now()}`,
+        rel: base.rel,
+        title: base.title,
+        text: '',
+        dirty: false,
+        binary: true,
+        encoding: '-',
+        sizeBytes: r.size,
+        kind: r.kind,
+        mime: r.mime,
+        sourcePath: path,
+        mediaUrl: mediaFileUrl(path),
       }
       this.tabs.push(tab)
       this.activeTabKey = tab.key
@@ -283,6 +373,9 @@ export const useAppStore = defineStore('app', {
     async saveTab(key: string) {
       const t = this.tabs.find((x) => x.key === key)
       if (!t) return
+      if (t.kind === 'office') throw new Error('办公文档为只读预览，请用原软件修改')
+      if (t.kind === 'image' || t.kind === 'audio' || t.kind === 'video')
+        throw new Error('媒体文件为只读预览')
       await api.writeFile(t.rel, t.text, t.encoding)
       t.dirty = false
     },
@@ -310,7 +403,7 @@ export const useAppStore = defineStore('app', {
      */
     async reloadEncoding(encoding: string) {
       const t = this.activeTab
-      if (!t) return
+      if (!t || (t.kind !== 'text' && t.kind !== 'binary')) return
       const r = await api.readFile(t.rel, encoding)
       t.text = r.text ?? ''
       t.encoding = r.encoding || encoding

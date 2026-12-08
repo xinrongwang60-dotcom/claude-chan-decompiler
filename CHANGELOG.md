@@ -46,6 +46,13 @@
 - **安全与体验**：完全权限发送前强制确认（与 system 提示词承诺一致）；`AI_TOOL_NAMES` 补齐 `read_office_document` / `read_text_file`（GUI 工具桥 17 项）；配置写入的 `baseUrl` 只接受 http(s)；AI 面板加复制回复、重试上一条、新会话、token 估算、模型提示和「去设置」入口。
 - 回归：`AiService380Test` 扩展覆盖工具调用上限、长历史压缩、取消标志、会话 CRUD、SSE `open`/`error`；`selfcheck` **37/37**，`vue-tsc` 与 `vite build` 全绿。
 
+**办公三件套与媒体展示修复（同日第六轮）**
+- **修复独立文件打开后一片空白**：过去主区只看 `hasProject`，拖入 docx/png/mp4 时后端没有工程上下文，标签建好了却被欢迎页盖住。现在只要存在标签就显示标签页与内容区。
+- **办公文档结构化展示**：新增 `/api/document/analyze` 与 `OfficeText.analyze()`，全流式解析 Word 段落/标题/表格/页眉脚注、Excel 工作表与单元格、PPT 幻灯片与备注、ODF/EPUB 章节；新增 `OfficeViewer.vue` 分区渲染，Excel 按工作表切换并分片加载（默认 200 行），不再是 Monaco 里一大坨纯文本。旧版二进制 `.doc/.xls/.ppt` 给出明确「请另存为」提示。
+- **图片 / 音频 / 视频预览**：新增 `MediaTypes`、`/api/media/info`、`/api/media/file`（支持 HTTP Range 206 / 416、`Accept-Ranges`、正确 MIME 与中文文件名），新增 `MediaViewer.vue`：图片缩放/旋转/滚轮适应窗口，视频/音频原生播放器；媒体字节流不进前端内存，`<img>/<video>` 用 query token 通过鉴权。
+- **统一内容路由**：`TabItem` 新增 `kind/mime/sourcePath/office/mediaUrl`；`App.vue` 按扩展名分派到 OfficeViewer / MediaViewer / CodeEditor / 反编译工程；办公与媒体只读禁止回写，状态栏编码下拉只对文本显示。
+- **回归**：`OfficeTextTest` 扩展结构化断言；`ApiServer380Test` 覆盖 `/api/document/analyze`、媒体 MIME、Range 206/416；`selfcheck` **37/37**，`vue-tsc` 与 `vite build` 全绿。
+
 ## 3.8.5 AI / MCP 接入更新（wxr 2026-12-06）
 
 - **MCP 协议升级**：`tools/mcp/claude_chan_mcp.py` protocolVersion 升到 `2025-06-18`（兼容回协商 2025-03-26 / 2024-11-05），initialize 增加 instructions，tools/list 带 title 与 readOnlyHint 注解。

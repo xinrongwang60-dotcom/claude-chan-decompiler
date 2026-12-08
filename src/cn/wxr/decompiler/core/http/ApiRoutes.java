@@ -28,6 +28,7 @@ import cn.wxr.decompiler.core.Config;
 import cn.wxr.decompiler.core.EngineOptions;
 import cn.wxr.decompiler.core.GradleExporter;
 import cn.wxr.decompiler.core.I18n;
+import cn.wxr.decompiler.core.MediaTypes;
 import cn.wxr.decompiler.core.NavIndex;
 import cn.wxr.decompiler.core.OfficeText;
 import cn.wxr.decompiler.core.Project;
@@ -40,6 +41,7 @@ import cn.wxr.decompiler.engine.FernflowerEngine;
 import cn.wxr.decompiler.engine.JadxEngine;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -406,14 +408,57 @@ public final class ApiRoutes {
                     r.put("text", OfficeText.extract(f));
                     r.put("binary", false);
                     r.put("encoding", "UTF-8");
+                    r.put("kind", "office");
                     r.put("note", "Office 文档只读预览：文本由容器抽取，修改请回到原软件");
                 } else {
                     r.put("text", TextFile.read(f));
                     r.put("binary", false);
                     r.put("encoding", "UTF-8");
+                    r.put("kind", "text");
                     r.put("note", "直接读取本地文本（UTF-8/BOM/GBK 自动识别）");
                 }
                 return r;
+            }
+        });
+
+        // v3.9.0 wxr：办公文档结构化分析——Word 段落/表格、Excel 工作表、PPT 幻灯片。
+        // 前端据此渲染专用 Viewer，不再把整份文档塞进 Monaco。
+        server.post("/api/document/analyze", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String path = str(c.json().get("path"));
+                if (path == null || path.trim().isEmpty()) path = c.q("path", null);
+                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+                File f = new File(path.trim());
+                if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+                if (!OfficeText.isOffice(f))
+                    throw new IllegalArgumentException("不是可结构化的办公文档: " + path);
+                UserData.addRecent(f.getAbsolutePath());
+                Map<String, Object> r = OfficeText.analyze(f);
+                r.put("ok", true);
+                r.put("size", f.length());
+                r.put("name", f.getName());
+                r.put("note", "办公文档只读结构化预览");
+                return r;
+            }
+        });
+
+        // v3.9.0 wxr：媒体元信息 + Range 流式输出。
+        // <img>/<video>/<audio> 不能带 X-CC-Token 头，所以媒体 URL 用 query token（后端已允许）。
+        server.get("/api/media/info", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                File f = mediaFile(c.q("path", null));
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("name", f.getName());
+                r.put("kind", MediaTypes.kindOf(f.getName()));
+                r.put("mime", MediaTypes.mimeOf(f.getName()));
+                r.put("size", f.length());
+                return r;
+            }
+        });
+        server.get("/api/media/file", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                File f = mediaFile(c.q("path", null));
+                return new MediaStream(f, MediaTypes.mimeOf(f.getName()));
             }
         });
         // 独立文件保存：办公文档只读；纯文本写回原路径（原编码由前端传入）
@@ -1165,6 +1210,151 @@ public final class ApiRoutes {
             return (f != null && f.isFile()) ? f.length() : 0L;
         } catch (Exception ignored) {
             return 0L;
+        }
+    }
+
+    /** 媒体接口只允许白名单扩展名，避免任意本地文件被当媒体读走。 */
+    private static File mediaFile(String path) {
+        if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+        File f = new File(path.trim());
+        if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+        if (!MediaTypes.isMedia(f.getName()))
+            throw new IllegalArgumentException("不支持的媒体格式: " + f.getName());
+        return f;
+    }
+
+    /**
+     * v3.9.0 wxr：媒体文件流式响应。
+     * 关键点：整文件绝不进 byte[]，按 Range 定位后 64KB 缓冲拷贝；
+     * 浏览器拖动视频进度条走 206，首屏走 200，内存占用与文件大小无关。
+     */
+    private static final class MediaStream implements LocalApiServer.Raw {
+        private final File file;
+        private final String mime;
+
+        MediaStream(File file, String mime) {
+            this.file = file;
+            this.mime = mime;
+        }
+
+        public void send(com.sun.net.httpserver.HttpExchange ex) throws IOException {
+            long size = file.length();
+            long start = 0L;
+            long end = size - 1L;
+            int status = 200;
+            String range = ex.getRequestHeaders().getFirst("Range");
+            if (range != null && !range.trim().isEmpty()) {
+                long[] r = parseRange(range, size);
+                if (r != null) {
+                    if (r[0] < 0) {
+                        ex.getResponseHeaders().set("Accept-Ranges", "bytes");
+                        ex.getResponseHeaders().set("Content-Range", "bytes */" + size);
+                        ex.sendResponseHeaders(416, -1);
+                        return;
+                    }
+                    start = r[0];
+                    end = r[1];
+                    status = 206;
+                }
+            }
+            long length = size <= 0L ? 0L : (end - start + 1L);
+            ex.getResponseHeaders().set("Content-Type", mime);
+            ex.getResponseHeaders().set("Accept-Ranges", "bytes");
+            ex.getResponseHeaders().set("Cache-Control", "private, max-age=3600");
+            ex.getResponseHeaders().set("Content-Disposition",
+                    "inline; filename*=UTF-8''" + percentEncode(file.getName()));
+            if (status == 206)
+                ex.getResponseHeaders().set("Content-Range", "bytes " + start + "-" + end + "/" + size);
+            if (length <= 0L) {
+                ex.sendResponseHeaders(status, -1);
+                return;
+            }
+            ex.sendResponseHeaders(status, length);
+            java.io.InputStream in = new java.io.FileInputStream(file);
+            try {
+                skipFully(in, start);
+                java.io.OutputStream out = ex.getResponseBody();
+                try {
+                    byte[] buf = new byte[65536];
+                    long left = length;
+                    while (left > 0) {
+                        int want = (int) Math.min(left, buf.length);
+                        int n = in.read(buf, 0, want);
+                        if (n <= 0) break;
+                        out.write(buf, 0, n);
+                        left -= n;
+                    }
+                    out.flush();
+                } finally {
+                    try { out.close(); } catch (Exception ignored) { }
+                }
+            } finally {
+                try { in.close(); } catch (Exception ignored) { }
+                try { ex.close(); } catch (Exception ignored) { }
+            }
+        }
+
+        /** null = Range 头无法识别（按 200 全量返回）；{-1,-1} = 范围非法（416）。 */
+        private static long[] parseRange(String header, long size) {
+            if (!header.regionMatches(true, 0, "bytes=", 0, 6)) return null;
+            try {
+                String spec = header.substring(6).trim();
+                int comma = spec.indexOf(',');
+                if (comma >= 0) spec = spec.substring(0, comma); // 多段 Range 只取第一段
+                int dash = spec.indexOf('-');
+                if (dash < 0) return new long[]{-1L, -1L};
+                if (size <= 0L) return new long[]{-1L, -1L};
+                long start, end;
+                if (dash == 0) {
+                    long suffix = Long.parseLong(spec.substring(1).trim());
+                    if (suffix <= 0L) return new long[]{-1L, -1L};
+                    start = Math.max(0L, size - suffix);
+                    end = size - 1L;
+                } else {
+                    start = Long.parseLong(spec.substring(0, dash).trim());
+                    String right = spec.substring(dash + 1).trim();
+                    end = right.isEmpty() ? size - 1L : Long.parseLong(right);
+                    if (end >= size) end = size - 1L;
+                }
+                if (start < 0L || start > end || start >= size) return new long[]{-1L, -1L};
+                return new long[]{start, end};
+            } catch (Exception e) {
+                return new long[]{-1L, -1L};
+            }
+        }
+
+        private static void skipFully(java.io.InputStream in, long n) throws IOException {
+            while (n > 0L) {
+                long k = in.skip(n);
+                if (k <= 0L) {
+                    if (in.read() < 0) return;
+                    n--;
+                } else {
+                    n -= k;
+                }
+            }
+        }
+
+        private static String percentEncode(String s) {
+            byte[] bytes;
+            try {
+                bytes = s.getBytes("UTF-8");
+            } catch (Exception e) {
+                bytes = s.getBytes();
+            }
+            StringBuilder b = new StringBuilder(bytes.length * 3);
+            for (byte bb : bytes) {
+                int c = bb & 0xFF;
+                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                        || c == '-' || c == '_' || c == '.' || c == '~') {
+                    b.append((char) c);
+                } else {
+                    b.append('%');
+                    b.append(Character.toUpperCase(Character.forDigit((c >> 4) & 0xF, 16)));
+                    b.append(Character.toUpperCase(Character.forDigit(c & 0xF, 16)));
+                }
+            }
+            return b.toString();
         }
     }
 }

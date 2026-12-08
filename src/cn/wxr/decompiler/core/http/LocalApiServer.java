@@ -57,6 +57,14 @@ public class LocalApiServer {
         Object handle(Ctx ctx) throws Exception;
     }
 
+    /**
+     * v3.9.0 wxr：需要自己接管底层 HttpExchange 的响应（媒体 Range 流式输出）。
+     * 返回 Raw 后 dispatch 不再写 JSON、也不再自动 close，由 send() 全权负责。
+     */
+    public interface Raw {
+        void send(HttpExchange exchange) throws IOException;
+    }
+
     /** 请求上下文。 */
     public static class Ctx {
         public final String method;
@@ -299,7 +307,7 @@ public class LocalApiServer {
 
     /** 路由分发 + token 校验 + 统一错误处理。 */
     private void dispatch(HttpExchange ex) throws IOException {
-        boolean sseHandled = false;
+        boolean rawHandled = false;
         try {
             String raw = ex.getRequestURI().getRawPath();
             String path = raw;
@@ -375,7 +383,13 @@ public class LocalApiServer {
             if (result instanceof SseSession) {
                 // SSE 通道由 handler 后台线程持有，不能在这里 close，
                 // 否则只发出第一帧 open 就把 exchange 关掉，前端永远等不到 done/error。
-                sseHandled = true;
+                rawHandled = true;
+                return;
+            }
+            if (result instanceof Raw) {
+                // 媒体流式响应自己写状态码/响应头/正文并关闭 exchange。
+                rawHandled = true;
+                ((Raw) result).send(ex);
                 return;
             }
             writeJson(ex, 200, result);
@@ -385,7 +399,7 @@ public class LocalApiServer {
             } catch (Exception ignored) {
             }
         } finally {
-            if (!sseHandled) {
+            if (!rawHandled) {
                 try {
                     ex.close();
                 } catch (Exception ignored) {

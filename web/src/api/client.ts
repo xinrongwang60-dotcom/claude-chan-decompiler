@@ -38,6 +38,15 @@ export function setToken(t: string) {
 export function getToken(): string {
   return token
 }
+
+/**
+ * 媒体标签（img/video/audio）不能带自定义请求头，
+ * 所以把 token 放进 query——后端 /api/* 已同时接受 header 与 query token。
+ */
+export function mediaFileUrl(path: string): string {
+  return apiUrl('/api/media/file?path=' + encodeURIComponent(path)
+    + '&token=' + encodeURIComponent(getToken()))
+}
 /**
  * v3.8.0 wxr：统一请求封装。
  * 自动带 token，自动解析 JSON，出错时抛出带后端错误信息的 Error。
@@ -48,7 +57,7 @@ const LONG_TIMEOUT_MS = 600000
 const LONG_PATHS = [
   '/api/project/open', '/api/project/export', '/api/search', '/api/search/references',
   '/api/file/read', '/api/file/write', '/api/file/save-as',
-  '/api/document/read', '/api/document/write', '/api/ai/chat',
+  '/api/document/read', '/api/document/analyze', '/api/document/write', '/api/ai/chat',
 ]
 
 export async function request<T = any>(
@@ -200,6 +209,26 @@ export const api = {
   readDocument: (path: string) =>
     request<{ ok: boolean; text: string; binary: boolean; encoding: string; size?: number; note: string }>(
       '/api/document/read', { method: 'POST', body: { path } },
+    ),
+
+  /** v3.9.0：办公文档结构化解析（Word 段落/表格、Excel 工作表、PPT 幻灯片）。 */
+  analyzeDocument: (path: string) =>
+    request<{
+      ok: boolean
+      kind: 'word' | 'excel' | 'ppt' | 'odf' | 'epub'
+      text: string
+      blocks?: { type: string; text?: string; style?: string; label?: string; rows?: string[][] }[]
+      sheets?: { name: string; rows: string[][]; error?: string }[]
+      slides?: { index: number; lines: string[]; notes?: string[]; error?: string }[]
+      chapters?: { title: string; lines: string[] }[]
+      warnings?: string[]
+      size?: number
+    }>('/api/document/analyze', { method: 'POST', body: { path } }),
+
+  /** v3.9.0：媒体元信息；真正的字节流走 mediaFileUrl（支持 Range）。 */
+  mediaInfo: (path: string) =>
+    request<{ ok: boolean; name: string; kind: 'image' | 'audio' | 'video'; mime: string; size: number }>(
+      '/api/media/info', { query: { path } },
     ),
 
   writeFile: (rel: string, text: string, encoding?: string) => {

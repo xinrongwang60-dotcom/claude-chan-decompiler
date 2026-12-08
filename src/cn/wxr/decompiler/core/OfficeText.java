@@ -47,6 +47,9 @@ public final class OfficeText {
     private static final long MAX_SHARED_CHARS = 32L * 1024 * 1024;
     /** 输出总上限：超过就截断，避免 UI 一次性塞几百 MB 文本卡死 */
     private static final long MAX_OUTPUT = 48L * 1024 * 1024;
+    /** 结构化预览上限：只把前若干行交给前端渲染，避免 Excel 几十万行把页面拖死 */
+    private static final int MAX_STRUCT_ROWS = 5000;
+    private static final int MAX_STRUCT_CELLS = 200000;
 
     private OfficeText() {
     }
@@ -87,6 +90,428 @@ public final class OfficeText {
         } finally {
             try { zf.close(); } catch (IOException ignored) { }
         }
+    }
+
+    /**
+     * v3.9.0 wxr：结构化解析。Vue 端据此渲染 Word 段落 / Excel 工作表 / PPT 幻灯片，
+     * 不再把整份文档塞进 Monaco 当纯文本。
+     *
+     * 返回值是 Json.write 能直接序列化的 Map/List（kind/text/blocks/sheets/slides/chapters/warnings）。
+     * 仍然保留 text 字段，CLI / MCP / AI 工具拿到的结果语义不变。
+     */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> analyze(File f) throws IOException {
+        if (f == null || !f.isFile()) throw new IOException("文件不存在: " + f);
+        if (isLegacyOle(f))
+            throw new IOException("旧版二进制 Office（.doc/.xls/.ppt）暂不支持直接预览，请先另存为 .docx/.xlsx/.pptx");
+        String e = ext(f.getName().toLowerCase(Locale.ROOT));
+        ZipFile zf;
+        try {
+            zf = new ZipFile(f);
+        } catch (IOException ex) {
+            throw new IOException("不是有效的 Office/ODF/EPUB 容器（" + ex.getMessage() + "）", ex);
+        }
+        try {
+            Map<String, Object> r = map("kind", "unknown", "warnings", new ArrayList<String>());
+            if (e.equals("docx") || e.equals("docm") || e.equals("dotx") || e.equals("dotm")) {
+                r.put("kind", "word");
+                analyzeWord(zf, r);
+            } else if (e.equals("xlsx") || e.equals("xlsm") || e.equals("xltx") || e.equals("xltm")) {
+                r.put("kind", "excel");
+                analyzeExcel(zf, r);
+            } else if (e.equals("pptx") || e.equals("pptm") || e.equals("ppsx") || e.equals("ppsm")) {
+                r.put("kind", "ppt");
+                analyzePpt(zf, r);
+            } else if (e.equals("odt") || e.equals("ods") || e.equals("odp") || e.equals("odg")) {
+                r.put("kind", "odf");
+                analyzeOdf(zf, r);
+            } else if (e.equals("epub")) {
+                r.put("kind", "epub");
+                analyzeEpub(zf, r);
+            } else {
+                throw new IOException("不支持的文档格式: ." + e);
+            }
+            StringBuilder sb = new StringBuilder(structureText(r));
+            r.put("text", finish(sb));
+            return r;
+        } finally {
+            try { zf.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    // ---------------- 结构化解析（v3.9.0） ----------------
+
+    @SuppressWarnings("unchecked")
+    private static List<String> warnings(Map<String, Object> r) {
+        Object o = r.get("warnings");
+        if (o instanceof List) return (List<String>) o;
+        List<String> w = new ArrayList<String>();
+        r.put("warnings", w);
+        return w;
+    }
+
+    private static boolean isLegacyOle(File f) throws IOException {
+        java.io.InputStream in = new java.io.FileInputStream(f);
+        try {
+            byte[] head = new byte[8];
+            int n = 0;
+            while (n < head.length) {
+                int k = in.read(head, n, head.length - n);
+                if (k <= 0) break;
+                n += k;
+            }
+            if (n < 8) return false;
+            return (head[0] & 0xFF) == 0xD0 && (head[1] & 0xFF) == 0xCF
+                    && (head[2] & 0xFF) == 0x11 && (head[3] & 0xFF) == 0xE0;
+        } finally {
+            close(in);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void analyzeWord(ZipFile zf, Map<String, Object> r) throws IOException {
+        List<Map<String, Object>> blocks = new ArrayList<Map<String, Object>>();
+        r.put("blocks", blocks);
+        parseWordStructure(zf, "word/document.xml", blocks, true, r);
+        String[] optional = {"word/footnotes.xml", "word/endnotes.xml"};
+        String[] labels = {"脚注", "尾注"};
+        for (int i = 0; i < optional.length; i++)
+            appendWordSection(zf, optional[i], labels[i], blocks, r);
+        for (String n : sortedNames(zf, "^word/(header|footer)\\d*\\.xml$")) {
+            appendWordSection(zf, n, n.contains("header") ? "页眉" : "页脚", blocks, r);
+        }
+        if (blocks.isEmpty()) throw new IOException("docx 内没有可读取的正文（word/document.xml 缺失）");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void parseWordStructure(ZipFile zf, String name,
+                                           List<Map<String, Object>> blocks,
+                                           boolean required, Map<String, Object> r) throws IOException {
+        InputStream in = readPartStream(zf, name);
+        if (in == null) {
+            if (required) throw new IOException("docx 缺少正文部件: " + name);
+            return;
+        }
+        try {
+            parse(in, wordStructureHandler(blocks));
+        } catch (IOException e) {
+            if (required) throw e;
+            warnings(r).add("已跳过损坏的" + name + "：" + oneLine(e.getMessage()));
+        } finally {
+            close(in);
+        }
+    }
+
+    /** w:p -> 段落块；w:tbl -> 表格块。保留 tab/换行，忽略修订删除内容。 */
+    private static Handler wordStructureHandler(final List<Map<String, Object>> blocks) {
+        final boolean[] inDel = {false}, inTbl = {false}, inTr = {false}, inTc = {false}, inT = {false};
+        final StringBuilder para = new StringBuilder();
+        final StringBuilder cell = new StringBuilder();
+        final StringBuilder style = new StringBuilder();
+        final List<List<String>> rows = new ArrayList<List<String>>();
+        final List<String> row = new ArrayList<String>();
+        return new Handler() {
+            public void start(String name, Map<String, String> attrs) {
+                if (name.equals("w:tbl")) { rows.clear(); inTbl[0] = true; }
+                else if (name.equals("w:tr")) { row.clear(); inTr[0] = true; }
+                else if (name.equals("w:tc")) { cell.setLength(0); inTc[0] = true; }
+                else if (name.equals("w:p")) { para.setLength(0); style.setLength(0); }
+                else if (name.equals("w:pStyle")) {
+                    String v = attrs.get("val");
+                    if (v == null) v = attrs.get("w:val");
+                    if (v != null) style.append(v);
+                } else if (name.equals("w:del") || name.equals("w:moveFrom")) inDel[0] = true;
+                else if (name.equals("w:t")) inT[0] = true;
+                else if (name.equals("w:tab")) target().append('\t');
+                else if (name.equals("w:br") || name.equals("w:cr")) target().append('\n');
+            }
+            private StringBuilder target() {
+                return inTc[0] ? cell : para;
+            }
+            public void text(String s) {
+                if (!inDel[0] && inT[0]) target().append(s);
+            }
+            public void end(String name) {
+                if (name.equals("w:t")) inT[0] = false;
+                else if (name.equals("w:del") || name.equals("w:moveFrom")) inDel[0] = false;
+                else if (name.equals("w:p")) {
+                    String s = cleanLine(para.toString());
+                    if (inTc[0]) {
+                        if (cell.length() > 0) cell.append('\n');
+                        cell.append(s);
+                    } else if (!s.isEmpty()) {
+                        String st = style.toString();
+                        String type = st.toLowerCase(Locale.ROOT).contains("heading") || st.startsWith("标题")
+                                ? "heading" : "paragraph";
+                        Map<String, Object> b = map("type", type, "text", s);
+                        if (!st.isEmpty()) b.put("style", st);
+                        blocks.add(b);
+                    }
+                } else if (name.equals("w:tc")) {
+                    row.add(cleanLine(cell.toString()));
+                    inTc[0] = false;
+                } else if (name.equals("w:tr")) {
+                    rows.add(new ArrayList<String>(row));
+                    inTr[0] = false;
+                } else if (name.equals("w:tbl")) {
+                    if (!rows.isEmpty()) blocks.add(map("type", "table", "rows", rows));
+                    inTbl[0] = false;
+                }
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void appendWordSection(ZipFile zf, String name, String label,
+                                          List<Map<String, Object>> blocks,
+                                          Map<String, Object> r) throws IOException {
+        InputStream in = readPartStream(zf, name);
+        if (in == null) return;
+        StringBuilder sb = new StringBuilder();
+        try {
+            parse(in, wordHandler(sb));
+        } catch (IOException e) {
+            warnings(r).add("已跳过损坏的" + label + "：" + oneLine(e.getMessage()));
+            return;
+        } finally {
+            close(in);
+        }
+        String t = collapseBlank(sb.toString()).trim();
+        if (!t.isEmpty()) blocks.add(map("type", "section", "label", label, "text", t));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void analyzeExcel(ZipFile zf, Map<String, Object> r) throws IOException {
+        SharedStrings shared = readShared(zf);
+        if (shared.cut) warnings(r).add("共享字符串表过大，已截断；部分文本单元格可能为空");
+        List<String> sheetNames = sheetNames(zf);
+        List<String> parts = sortedNames(zf, "^xl/worksheets/sheet\\d+\\.xml$");
+        if (parts.isEmpty()) throw new IOException("xlsx 内没有工作表（xl/worksheets/ 为空）");
+        List<Map<String, Object>> sheets = new ArrayList<Map<String, Object>>();
+        r.put("sheets", sheets);
+        for (int i = 0; i < parts.size(); i++) {
+            String name = i < sheetNames.size() ? sheetNames.get(i) : parts.get(i);
+            Map<String, Object> sheet = map("name", name, "rows", new ArrayList<List<String>>());
+            sheets.add(sheet);
+            InputStream in = readPartStream(zf, parts.get(i));
+            if (in == null) {
+                sheet.put("error", "工作表部件缺失: " + parts.get(i));
+                warnings(r).add(String.valueOf(sheet.get("error")));
+                continue;
+            }
+            try {
+                parse(in, excelStructureHandler(shared.values, sheet, warnings(r)));
+            } catch (IOException e) {
+                sheet.put("error", oneLine(e.getMessage()));
+                warnings(r).add("工作表 " + name + " 读取失败：" + oneLine(e.getMessage()));
+            } finally {
+                close(in);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Handler excelStructureHandler(final List<String> shared,
+                                                 final Map<String, Object> sheet,
+                                                 final List<String> warnings) {
+        final List<List<String>> rows = (List<List<String>>) sheet.get("rows");
+        final List<String> cur = new ArrayList<String>();
+        final boolean[] truncated = {false};
+        final int[] cells = {0};
+        final String[] type = {""};
+        final String[] ref = {null};
+        final StringBuilder val = new StringBuilder();
+        final boolean[] inV = {false}, inInline = {false};
+        return new Handler() {
+            public void start(String name, Map<String, String> attrs) {
+                if (name.equals("row")) cur.clear();
+                else if (name.equals("c")) {
+                    ref[0] = attrs.get("r");
+                    type[0] = attrs.get("t") == null ? "" : attrs.get("t");
+                    val.setLength(0);
+                    inInline[0] = false;
+                } else if (name.equals("v")) inV[0] = true;
+                else if (name.equals("is")) inInline[0] = true;
+            }
+            public void text(String s) { if (inV[0] || inInline[0]) val.append(s); }
+            public void end(String name) {
+                if (name.equals("v") || name.equals("is")) inV[0] = false;
+                else if (name.equals("c")) {
+                    String v = val.toString();
+                    if ("s".equals(type[0])) {
+                        try { v = shared.get(Integer.parseInt(v.trim())); } catch (Exception ignored) { }
+                    } else if ("b".equals(type[0])) v = "1".equals(v) ? "TRUE" : "FALSE";
+                    int col = colOf(ref[0], cur.size());
+                    if (col >= MAX_COLS) { truncated[0] = true; return; }
+                    while (cur.size() <= col) cur.add("");
+                    cur.set(col, v.replace('\t', ' ').replace('\n', ' '));
+                    if (++cells[0] > MAX_STRUCT_CELLS) truncated[0] = true;
+                } else if (name.equals("row")) {
+                    if (truncated[0] || rows.size() >= MAX_STRUCT_ROWS) {
+                        truncated[0] = true;
+                        return;
+                    }
+                    rows.add(new ArrayList<String>(cur));
+                }
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void analyzePpt(ZipFile zf, Map<String, Object> r) throws IOException {
+        List<String> parts = sortedNames(zf, "^ppt/slides/slide\\d+\\.xml$");
+        if (parts.isEmpty()) throw new IOException("pptx 内没有幻灯片（ppt/slides/ 为空）");
+        List<Map<String, Object>> slides = new ArrayList<Map<String, Object>>();
+        r.put("slides", slides);
+        for (int i = 0; i < parts.size(); i++) {
+            Map<String, Object> slide = map("index", i + 1, "lines", new ArrayList<String>());
+            slides.add(slide);
+            InputStream in = readPartStream(zf, parts.get(i));
+            if (in == null) {
+                slide.put("error", "部件缺失");
+                continue;
+            }
+            StringBuilder sb = new StringBuilder();
+            try {
+                parse(in, pptHandler(sb));
+            } catch (IOException e) {
+                slide.put("error", oneLine(e.getMessage()));
+                warnings(r).add("幻灯片 " + (i + 1) + " 读取失败：" + oneLine(e.getMessage()));
+            } finally {
+                close(in);
+            }
+            slide.put("lines", linesOf(collapseBlank(sb.toString())));
+        }
+        List<String> notes = sortedNames(zf, "^ppt/notesSlides/notesSlide\\d+\\.xml$");
+        for (int i = 0; i < notes.size() && i < slides.size(); i++) {
+            InputStream in = readPartStream(zf, notes.get(i));
+            if (in == null) continue;
+            StringBuilder sb = new StringBuilder();
+            try {
+                parse(in, pptHandler(sb));
+            } catch (Exception ignored) {
+                continue;
+            } finally {
+                close(in);
+            }
+            List<String> lines = linesOf(collapseBlank(sb.toString()).trim());
+            if (!lines.isEmpty()) ((Map<String, Object>) slides.get(i)).put("notes", lines);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void analyzeOdf(ZipFile zf, Map<String, Object> r) throws IOException {
+        InputStream in = readPartStream(zf, "content.xml");
+        if (in == null) throw new IOException("ODF 文档缺少 content.xml");
+        StringBuilder sb = new StringBuilder();
+        try {
+            parse(in, new Handler() {
+                public void start(String name, Map<String, String> attrs) {
+                    if (name.equals("text:h")) sb.append("\n## ");
+                    else if (name.equals("table:table-cell")) sb.append('\t');
+                }
+                public void text(String s) { sb.append(s); }
+                public void end(String name) {
+                    if (name.equals("text:p") || name.equals("text:h") || name.equals("table:table-row"))
+                        sb.append('\n');
+                }
+            });
+        } finally {
+            close(in);
+        }
+        List<Map<String, Object>> chapters = new ArrayList<Map<String, Object>>();
+        chapters.add(map("title", "正文", "lines", linesOf(collapseBlank(sb.toString()))));
+        r.put("chapters", chapters);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void analyzeEpub(ZipFile zf, Map<String, Object> r) throws IOException {
+        List<String> parts = sortedNames(zf, ".*\\.(x?html|htm|ncx)$");
+        if (parts.isEmpty()) throw new IOException("EPUB 内没有 HTML 章节");
+        List<Map<String, Object>> chapters = new ArrayList<Map<String, Object>>();
+        r.put("chapters", chapters);
+        for (String p : parts) {
+            InputStream in = readPartStream(zf, p);
+            if (in == null) continue;
+            StringBuilder sb = new StringBuilder();
+            try {
+                parse(in, htmlHandler(sb));
+            } catch (IOException e) {
+                warnings(r).add("章节 " + p + " 读取失败：" + oneLine(e.getMessage()));
+                continue;
+            } finally {
+                close(in);
+            }
+            String t = collapseBlank(sb.toString()).trim();
+            if (!t.isEmpty()) chapters.add(map("title", p, "lines", linesOf(t)));
+            if (sb.length() > MAX_OUTPUT) break;
+        }
+        if (chapters.isEmpty()) throw new IOException("EPUB 章节均为空");
+    }
+
+    /** 结构化结果回退成纯文本，保证既有 text 消费方继续工作。 */
+    @SuppressWarnings("unchecked")
+    private static String structureText(Map<String, Object> r) {
+        StringBuilder sb = new StringBuilder();
+        Object blocks = r.get("blocks");
+        if (blocks instanceof List) {
+            for (Object o : (List<Object>) blocks) {
+                if (!(o instanceof Map)) continue;
+                Map<String, Object> b = (Map<String, Object>) o;
+                String type = str(b.get("type"));
+                if ("table".equals(type)) {
+                    Object rows = b.get("rows");
+                    if (rows instanceof List) {
+                        for (Object rowObj : (List<Object>) rows) {
+                            if (rowObj instanceof List) sb.append(join((List<String>) rowObj, '\t')).append('\n');
+                        }
+                    }
+                } else {
+                    String label = str(b.get("label"));
+                    if (!label.isEmpty()) sb.append("===== ").append(label).append(" =====\n");
+                    String text = str(b.get("text"));
+                    if (!text.isEmpty()) sb.append(text).append('\n');
+                }
+            }
+        }
+        Object sheets = r.get("sheets");
+        if (sheets instanceof List) {
+            for (Object o : (List<Object>) sheets) {
+                if (!(o instanceof Map)) continue;
+                Map<String, Object> s = (Map<String, Object>) o;
+                sb.append("===== 工作表: ").append(str(s.get("name"))).append(" =====\n");
+                Object rows = s.get("rows");
+                if (rows instanceof List) {
+                    for (Object rowObj : (List<Object>) rows) {
+                        if (rowObj instanceof List) sb.append(join((List<String>) rowObj, '\t')).append('\n');
+                    }
+                }
+            }
+        }
+        Object slides = r.get("slides");
+        if (slides instanceof List) {
+            for (Object o : (List<Object>) slides) {
+                if (!(o instanceof Map)) continue;
+                Map<String, Object> s = (Map<String, Object>) o;
+                sb.append("===== 幻灯片 ").append(o == null ? "?" : str(s.get("index"))).append(" =====\n");
+                appendLines(sb, s.get("lines"));
+                Object notes = s.get("notes");
+                if (notes instanceof List && !((List<?>) notes).isEmpty()) {
+                    sb.append("===== 备注 ").append(str(s.get("index"))).append(" =====\n");
+                    appendLines(sb, notes);
+                }
+            }
+        }
+        Object chapters = r.get("chapters");
+        if (chapters instanceof List) {
+            for (Object o : (List<Object>) chapters) {
+                if (!(o instanceof Map)) continue;
+                Map<String, Object> c = (Map<String, Object>) o;
+                sb.append("===== ").append(str(c.get("title"))).append(" =====\n");
+                appendLines(sb, c.get("lines"));
+            }
+        }
+        return sb.toString();
     }
 
     // ---------------- Word ----------------
@@ -149,40 +574,7 @@ public final class OfficeText {
     // ---------------- Excel ----------------
 
     private static String excel(ZipFile zf) throws IOException {
-        List<String> shared = new ArrayList<String>();
-        final long[] sharedChars = {0};
-        final boolean[] sharedCut = {false};
-        InputStream ss = readPartStream(zf, "xl/sharedStrings.xml");
-        if (ss != null) {
-            try {
-                parse(ss, new Handler() {
-                    final StringBuilder cur = new StringBuilder();
-                    boolean inSi = false;
-                    public void start(String name, Map<String, String> attrs) {
-                        if (name.equals("si")) { cur.setLength(0); inSi = true; }
-                    }
-                    public void text(String s) {
-                        if (!inSi) return;
-                        sharedChars[0] += s.length();
-                        if (sharedChars[0] <= MAX_SHARED_CHARS) cur.append(s);
-                        else sharedCut[0] = true;
-                    }
-                    public void end(String name) {
-                        if (name.equals("si")) {
-                            if (shared.size() < MAX_SHARED) shared.add(cur.toString());
-                            else sharedCut[0] = true;
-                            inSi = false;
-                        }
-                    }
-                });
-            } catch (IOException e) {
-                // 共享字符串表坏了：仍尽量输出数字单元格，不让整个表打不开
-                sharedCut[0] = true;
-            } finally {
-                close(ss);
-            }
-        }
-
+        SharedStrings shared = readShared(zf);
         List<String> sheetNames = sheetNames(zf);
         List<String> sheets = sortedNames(zf, "^xl/worksheets/sheet\\d+\\.xml$");
         if (sheets.isEmpty()) throw new IOException("xlsx 内没有工作表（xl/worksheets/ 为空）");
@@ -190,7 +582,7 @@ public final class OfficeText {
         for (int si = 0; si < sheets.size(); si++) {
             String name = si < sheetNames.size() ? sheetNames.get(si) : sheets.get(si);
             sb.append("===== 工作表: ").append(name).append(" =====\n");
-            ExcelHandler eh = new ExcelHandler(shared, sb);
+            ExcelHandler eh = new ExcelHandler(shared.values, sb);
             InputStream in = readPartStream(zf, sheets.get(si));
             if (in == null) {
                 sb.append("[工作表部件缺失: ").append(sheets.get(si)).append("]\n");
@@ -207,8 +599,49 @@ public final class OfficeText {
             if (sb.length() == 0 || sb.charAt(sb.length() - 1) != '\n') sb.append('\n');
             if (sb.length() > MAX_OUTPUT) { sb.append("\n[输出已达上限，后续工作表省略]\n"); break; }
         }
-        if (sharedCut[0]) sb.insert(0, "[共享字符串表过大，已截断；部分文本单元格可能为空]\n");
+        if (shared.cut) sb.insert(0, "[共享字符串表过大，已截断；部分文本单元格可能为空]\n");
         return finish(sb);
+    }
+
+    /** 共享字符串表：纯文本抽取与结构化解析共用一次解析结果。 */
+    private static final class SharedStrings {
+        final List<String> values = new ArrayList<String>();
+        boolean cut = false;
+    }
+
+    private static SharedStrings readShared(ZipFile zf) throws IOException {
+        SharedStrings out = new SharedStrings();
+        final long[] chars = {0};
+        InputStream ss = readPartStream(zf, "xl/sharedStrings.xml");
+        if (ss == null) return out;
+        try {
+            parse(ss, new Handler() {
+                final StringBuilder cur = new StringBuilder();
+                boolean inSi = false;
+                public void start(String name, Map<String, String> attrs) {
+                    if (name.equals("si")) { cur.setLength(0); inSi = true; }
+                }
+                public void text(String s) {
+                    if (!inSi) return;
+                    chars[0] += s.length();
+                    if (chars[0] <= MAX_SHARED_CHARS) cur.append(s);
+                    else out.cut = true;
+                }
+                public void end(String name) {
+                    if (name.equals("si")) {
+                        if (out.values.size() < MAX_SHARED) out.values.add(cur.toString());
+                        else out.cut = true;
+                        inSi = false;
+                    }
+                }
+            });
+        } catch (IOException e) {
+            // 共享字符串表坏了：仍尽量输出数字单元格，不让整个表打不开
+            out.cut = true;
+        } finally {
+            close(ss);
+        }
+        return out;
     }
 
     /** 内部用：带 type 记录的 Excel 行处理器 */
@@ -510,6 +943,38 @@ public final class OfficeText {
         }
         out.append(s.substring(last));
         return out.toString();
+    }
+
+    /** 构造 Json.write 可直接序列化的 Map（kv 必须成对）。 */
+    private static Map<String, Object> map(Object... kv) {
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        for (int i = 0; i + 1 < kv.length; i += 2) m.put(String.valueOf(kv[i]), kv[i + 1]);
+        return m;
+    }
+
+    private static String str(Object o) {
+        return o == null ? "" : String.valueOf(o);
+    }
+
+    private static String cleanLine(String s) {
+        if (s == null) return "";
+        return s.replace("\r\n", "\n").replace('\r', '\n').trim();
+    }
+
+    private static List<String> linesOf(String s) {
+        List<String> out = new ArrayList<String>();
+        if (s == null || s.isEmpty()) return out;
+        String[] parts = s.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+        for (String p : parts) {
+            String line = p.trim();
+            if (!line.isEmpty()) out.add(line);
+        }
+        return out;
+    }
+
+    private static void appendLines(StringBuilder sb, Object lines) {
+        if (!(lines instanceof List)) return;
+        for (Object o : (List<?>) lines) sb.append(str(o)).append('\n');
     }
 
     private static String join(List<String> cells, char sep) {

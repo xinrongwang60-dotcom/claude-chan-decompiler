@@ -88,6 +88,28 @@ public class ApiServer380Test {
         return new Object[]{code, sb.toString()};
     }
 
+    /** 带自定义请求头的请求；用来验证 Range / Content-Type。 */
+    static Object[] req(String method, String path, String tk, String header, String value) throws Exception {
+        URL u = new URL(base + path);
+        HttpURLConnection c = (HttpURLConnection) u.openConnection();
+        c.setRequestMethod(method);
+        c.setConnectTimeout(5000);
+        c.setReadTimeout(30000);
+        if (tk != null) c.setRequestProperty("X-CC-Token", tk);
+        if (header != null) c.setRequestProperty(header, value);
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        StringBuilder sb = new StringBuilder();
+        if (in != null) {
+            BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.ISO_8859_1));
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line);
+            r.close();
+        }
+        return new Object[]{code, sb.toString(), c.getHeaderField("Content-Range"),
+                c.getHeaderField("Content-Type"), c.getHeaderField("Accept-Ranges")};
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length < 1) {
             System.out.println("用法: java -cp build/classes ApiServer380Test <jar路径>");
@@ -226,11 +248,47 @@ public class ApiServer380Test {
                 body = String.valueOf(r[1]);
                 check("Office 抽取接口", ((Integer) r[0]) == 200 && body.contains("OFFICE_API_MARK"),
                         "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+
+                r = req("POST", "/api/document/analyze?path=" + urlEnc(docx.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("Office 结构化接口", ((Integer) r[0]) == 200
+                                && body.contains("\"kind\":\"word\"")
+                                && body.contains("\"blocks\"")
+                                && body.contains("OFFICE_API_MARK"),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(300, body.length())));
             } finally {
                 docx.delete();
             }
 
-            // 13) 未知路由 404
+            // 13) v3.9.0：媒体元信息 + Range 流式输出（img/video 用 query token）
+            java.io.File media = java.io.File.createTempFile("cc-media-test-", ".png");
+            java.nio.file.Files.write(media.toPath(), "MEDIA_RANGE_MARK".getBytes("US-ASCII"));
+            try {
+                r = req("GET", "/api/media/info?path=" + urlEnc(media.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("媒体元信息接口", ((Integer) r[0]) == 200
+                                && body.contains("\"kind\":\"image\"")
+                                && body.contains("\"mime\":\"image/png\"")
+                                && body.contains("\"size\":" + media.length()),
+                        "code=" + r[0] + " body=" + body);
+
+                String queryUrl = "/api/media/file?path=" + urlEnc(media.getAbsolutePath())
+                        + "&token=" + urlEnc(token);
+                Object[] rr = req("GET", queryUrl, null, "Range", "bytes=0-3");
+                check("媒体 Range 返回 206", ((Integer) rr[0]) == 206,
+                        "code=" + rr[0] + " body=" + rr[1]);
+                check("媒体 Range 正文正确", "MEDI".equals(rr[1]), "body=" + rr[1]);
+                check("媒体 Range 响应头", String.valueOf(rr[2]).contains("bytes 0-3/")
+                                && "image/png".equals(rr[3]) && "bytes".equals(rr[4]),
+                        "range=" + rr[2] + " type=" + rr[3] + " accept=" + rr[4]);
+
+                rr = req("GET", queryUrl, null, "Range", "bytes=99999-");
+                check("媒体非法 Range 返回 416", ((Integer) rr[0]) == 416, "code=" + rr[0]);
+            } finally {
+                media.delete();
+            }
+
+            // 14) 未知路由 404
             r = req("GET", "/api/no-such-api", token);
             check("未知路由 404", ((Integer) r[0]) == 404, "code=" + r[0]);
         } finally {
