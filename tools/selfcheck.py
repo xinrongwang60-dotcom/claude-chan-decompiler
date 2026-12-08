@@ -255,6 +255,35 @@ def check_file_path_actions(ctx):
                "" if not missing else "缺少 " + ", ".join(missing[:6]))
 
 
+def check_frontend_ux(ctx):
+    """v3.10.6：打开/关闭提示与状态栏路径必须齐全，避免优化被回退。"""
+    files = {
+        "app": os.path.join(BASE, "web", "src", "App.vue"),
+        "zh": os.path.join(BASE, "web", "src", "locales", "zh.ts"),
+        "en": os.path.join(BASE, "web", "src", "locales", "en.ts"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "前端体验提示", False, "读取 %s 失败: %s" % (key, e))
+            return
+    checks = {
+        "app": ["openingName", "closeTabsWithFeedback", "notifyOpened", "statusPath", "store.openMedia(path)"],
+        "zh": ["opening:", "opened:", "openedReused:", "closed:", "closedMany:", "closeDirtyDetail:", "recentCleared:"],
+        "en": ["opening:", "opened:", "openedReused:", "closed:", "closedMany:", "closeDirtyDetail:", "recentCleared:"],
+    }
+    missing = []
+    for key, needles in checks.items():
+        for needle in needles:
+            if needle not in texts[key]:
+                missing.append("%s:%s" % (key, needle))
+    ctx.record("门禁", "前端体验提示", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:6]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -271,6 +300,7 @@ def step_gates(ctx):
     check_devfile_maps(ctx)
     check_yaml_lint(ctx)
     check_file_path_actions(ctx)
+    check_frontend_ux(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
     # 本地有 web/release 时必须核对它确实比 web/dist 与 dist/ClaudeChan.jar 新；

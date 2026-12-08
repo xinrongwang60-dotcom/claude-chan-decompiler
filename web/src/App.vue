@@ -46,10 +46,19 @@ const ENCODINGS = ['UTF-8', 'GBK', 'GB18030', 'UTF-16LE', 'UTF-16BE', 'ISO-8859-
 /** wxr 2026-12-06：标签右键菜单状态（fixed 定位，坐标取鼠标位置）。 */
 const tabMenu = ref({ visible: false, x: 0, y: 0, key: '' })
 const tabMenuRef = ref<HTMLElement | null>(null)
+/** v3.10.6：打开大文件时的状态栏反馈，避免用户以为没反应。 */
+const openingName = ref('')
 
 const dirtyLabel = computed(() => {
   const n = store.dirtyCount
   return n > 0 ? ` (${n} 个未保存)` : ''
+})
+
+/** 状态栏显示当前文件的完整路径；没有独立文件时回退到工程路径。 */
+const statusPath = computed(() => {
+  const t = store.activeTab
+  if (t) return tabPathOf(t).display || store.inputPath || ''
+  return store.inputPath || ''
 })
 
 /** 办公/媒体是只读预览，编码下拉对它们没有意义。 */
@@ -219,59 +228,106 @@ async function filePathOf(f: File | undefined | null): Promise<string> {
   return (f as any).path ? String((f as any).path) : ''
 }
 
+/** 给打开提示加上可读的类型，不用每次都显示冷冰冰的文件名。 */
+function kindName(kind: string): string {
+  if (kind === 'office') return '办公文档'
+  if (kind === 'image') return '图片'
+  if (kind === 'audio') return '音频'
+  if (kind === 'video') return '视频'
+  if (kind === 'pdf') return 'PDF'
+  if (kind === 'archive') return '压缩包'
+  if (kind === 'text') return '文本'
+  return '工程'
+}
+
+/** 独立文件标签是否已经在标签栏里（避免重复打开还提示“已打开”）。 */
+function isStandaloneOpen(path: string): boolean {
+  return store.tabs.some((x) => x.rel === 'doc:' + path)
+}
+
+/** 统一打开反馈：新开 / 复用区分开，提示更轻，不长时间占位。 */
+function notifyOpened(name: string, label = '', reused = false) {
+  const suffix = label ? `${label} · ` : ''
+  ElMessage({
+    message: reused ? t('app.openedReused', { name }) : t('app.opened', { name: suffix + name }),
+    type: reused ? 'info' : 'success',
+    duration: 2200,
+  })
+}
+
+/** 统一关闭反馈：单文件显示名字，批量显示数量。 */
+function notifyClosed(names: string[]) {
+  if (!names.length) return
+  const message = names.length === 1
+    ? t('app.closed', { name: names[0] })
+    : t('app.closedMany', { n: names.length })
+  ElMessage({ message, type: 'info', duration: 1800 })
+}
+
 /** 打开文件/工程（Electron 下能拿到真实路径，浏览器下退化提示）。 */
 /** v3.9.0 wxr：办公文档 / 图片 / 音视频 / 普通文本都不进"解包工程"流程 */
 async function handleOpen(path: string) {
   const base = baseName(path)
   const kind = kindOfPath(path)
-  if (kind === 'office' || kind === 'image' || kind === 'audio' || kind === 'video'
-      || kind === 'pdf' || kind === 'text' || kind === 'archive') {
+  openingName.value = t('app.opening', { name: base })
+  try {
+    if (kind === 'office' || kind === 'image' || kind === 'audio' || kind === 'video'
+        || kind === 'pdf' || kind === 'text' || kind === 'archive') {
+      const reused = isStandaloneOpen(path)
+      try {
+        if (kind === 'office') await store.openOffice(path)
+        else if (kind === 'archive') await store.openArchive(path)
+        // v3.10.6 修复：PDF 必须走媒体流式预览，不能当普通文本读。
+        else if (kind === 'image' || kind === 'audio' || kind === 'video' || kind === 'pdf') await store.openMedia(path)
+        else await store.openTextDocument(path)
+        notifyOpened(base, kindName(kind), reused)
+      } catch (e: any) {
+        ElMessage.error(e?.message || String(e))
+      }
+      return
+    }
+    // v3.10.2 wxr：无扩展名 / 生僻扩展名文件先按内容嗅探，
+    // 文本（代码、XML、JSON 等）直接进编辑器并按识别到的语言高亮。
+    if (kind === 'other') {
+      try {
+        const sniff = await api.sniffFile(path)
+        if (!sniff.binary && sniff.kind === 'text') {
+          const reused = isStandaloneOpen(path)
+          try {
+            await store.openTextDocument(path)
+            const label = sniff.label && sniff.label !== '纯文本' ? sniff.label : '文本'
+            notifyOpened(base, label, reused)
+          } catch (e: any) {
+            ElMessage.error(e?.message || String(e))
+          }
+          return
+        }
+      } catch {
+        // 嗅探失败时保持原有工程链路，不影响 jar/class 等文件
+      }
+    }
     try {
-      if (kind === 'office') await store.openOffice(path)
-      else if (kind === 'archive') await store.openArchive(path)
-      else if (kind === 'image' || kind === 'audio' || kind === 'video') await store.openMedia(path)
-      else await store.openTextDocument(path)
-      ElMessage.success(`已打开：${base}`)
+      const r: any = await store.openProject(path)
+      let label = '工程'
+      // wxr 2026-12-06：单文件工程直接把内容显示出来，避免用户以为没操作。
+      if (r && r.fileCount === 1) {
+        try {
+          const tr = await api.tree()
+          const first = tr.files && tr.files[0]
+          if (first) {
+            await store.openFile(first.path)
+            label = '工程（已自动显示内容）'
+          }
+        } catch {
+          /* 单文件打不开时保留文件树，不额外报错 */
+        }
+      }
+      notifyOpened(base, label)
     } catch (e: any) {
       ElMessage.error(e?.message || String(e))
     }
-    return
-  }
-  // v3.10.2 wxr：无扩展名 / 生僻扩展名文件先按内容嗅探，
-  // 文本（代码、XML、JSON 等）直接进编辑器并按识别到的语言高亮。
-  if (kind === 'other') {
-    try {
-      const sniff = await api.sniffFile(path)
-      if (!sniff.binary && sniff.kind === 'text') {
-        try {
-          await store.openTextDocument(path)
-          const hint = sniff.label && sniff.label !== '纯文本' ? `（识别为 ${sniff.label}）` : ''
-          ElMessage.success(`已打开：${base}${hint}`)
-        } catch (e: any) {
-          ElMessage.error(e?.message || String(e))
-        }
-        return
-      }
-    } catch {
-      // 嗅探失败时保持原有工程链路，不影响 jar/class 等文件
-    }
-  }
-  try {
-    const r: any = await store.openProject(path)
-    ElMessage.success(`已打开：${path}`)
-    // wxr 2026-12-06：单个文件（或只有一个文件的工程）打开后直接把内容显示出来，
-    // 不然用户只看到树上多了一个节点，以为“没操作”。
-    if (r && r.fileCount === 1) {
-      try {
-        const tr = await api.tree()
-        const first = tr.files && tr.files[0]
-        if (first) await store.openFile(first.path)
-      } catch {
-        /* 单文件打不开时保留文件树，不额外报错 */
-      }
-    }
-  } catch (e: any) {
-    ElMessage.error(e?.message || String(e))
+  } finally {
+    openingName.value = ''
   }
 }
 
@@ -367,11 +423,9 @@ async function onMenu(cmd: string) {
     case 'closeFile':
       closeActive()
       break
-    case 'closeAll': {
-      const keys = store.tabs.map((x) => x.key)
-      if (keys.length && (await confirmClose(keys))) store.closeTabs(keys)
+    case 'closeAll':
+      await closeTabsWithFeedback(store.tabs.map((x) => x.key), '没有打开的文件')
       break
-    }
     case 'quit':
       quitApp()
       break
@@ -529,13 +583,15 @@ async function pickOpen(kind: 'file' | 'folder') {
   ElMessage.info('请直接把文件拖进窗口')
 }
 
-/** 单个/批量关闭前的未保存确认；返回 true 表示可以关闭。 */
+/** 单个/批量关闭前的未保存确认；把具体文件名列出来，别只说“有 N 个”。 */
 async function confirmClose(keys: string[]): Promise<boolean> {
-  const dirty = store.tabs.filter((t) => keys.includes(t.key) && t.dirty).length
-  if (dirty === 0) return true
+  const dirtyTabs = store.tabs.filter((t) => keys.includes(t.key) && t.dirty)
+  if (!dirtyTabs.length) return true
+  const shown = dirtyTabs.slice(0, 3).map((x) => x.title).join('、')
+  const names = dirtyTabs.length > 3 ? `${shown} 等 ${dirtyTabs.length} 个文件` : shown
   try {
     await ElMessageBox.confirm(
-      t('app.closeDirtyMsg', { n: dirty }),
+      t('app.closeDirtyDetail', { names, n: dirtyTabs.length }),
       t('app.closeDirtyTitle'),
       { type: 'warning', confirmButtonText: t('app.closeConfirm'), cancelButtonText: t('app.cancel') },
     )
@@ -545,9 +601,21 @@ async function confirmClose(keys: string[]): Promise<boolean> {
   }
 }
 
+/** 统一关闭流程：确认 → 关闭 → 轻量提示。 */
+async function closeTabsWithFeedback(keys: string[], emptyHint = '') {
+  const targets = store.tabs.filter((t) => keys.includes(t.key))
+  if (!targets.length) {
+    if (emptyHint) ElMessage.info(emptyHint)
+    return
+  }
+  if (!(await confirmClose(keys))) return
+  store.closeTabs(keys)
+  notifyClosed(targets.map((t) => t.title))
+}
+
 /** el-tabs 的 × 关闭（单标签）。 */
 async function onTabRemove(key: string) {
-  if (await confirmClose([key])) store.closeTab(key)
+  await closeTabsWithFeedback([key])
 }
 
 /** 标签右键菜单：定位并记录被右键的标签。 */
@@ -724,9 +792,11 @@ async function onTabMenu(action: 'close' | 'others' | 'left' | 'right' | 'all' |
   else if (action === 'left') keys = store.tabs.slice(0, idx).map((x) => x.key)
   else if (action === 'right') keys = store.tabs.slice(idx + 1).map((x) => x.key)
   else if (action === 'all') keys = store.tabs.map((x) => x.key)
-  if (!keys.length) return
-  if (!(await confirmClose(keys))) return
-  store.closeTabs(keys)
+  if (!keys.length) {
+    ElMessage.info('没有可关闭的文件')
+    return
+  }
+  await closeTabsWithFeedback(keys)
 }
 
 async function saveAll() {
@@ -778,8 +848,11 @@ async function saveAsActive() {
 /** 关闭当前文件标签。 */
 async function closeActive() {
   const tab = store.activeTab
-  if (!tab) return
-  if (await confirmClose([tab.key])) store.closeTab(tab.key)
+  if (!tab) {
+    ElMessage.info('没有打开的文件')
+    return
+  }
+  await closeTabsWithFeedback([tab.key])
 }
 
 /** 退出应用。 */
@@ -803,6 +876,7 @@ async function clearRecents() {
   try {
     await api.clearRecent()
     recentList.value = []
+    ElMessage.success(t('app.recentCleared'))
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }
@@ -1038,7 +1112,16 @@ async function beforeUnload(e: BeforeUnloadEvent) {
 
     <!-- 状态栏 -->
     <footer class="cc-statusbar">
-      <span>{{ store.inputPath || $t('app.notOpen') }}</span>
+      <span
+        v-if="openingName"
+        class="cc-status-opening"
+      >◌ {{ openingName }}</span>
+      <span
+        v-else
+        class="cc-status-path"
+        :title="statusPath ? `${statusPath}（点击复制）` : $t('app.notOpen')"
+        @click="statusPath && copyActivePath()"
+      >{{ statusPath || $t('app.notOpen') }}</span>
       <span class="cc-status-sep">·</span>
       <span>{{ store.classCount }} {{ $t('app.classes') }}</span>
       <span class="cc-status-sep">·</span>
@@ -1350,6 +1433,22 @@ async function beforeUnload(e: BeforeUnloadEvent) {
 
 .cc-status-right {
   margin-left: auto;
+}
+
+/* v3.10.6：状态栏显示当前文件路径，点击即可复制。 */
+.cc-status-path {
+  cursor: pointer;
+  max-width: 46vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cc-status-path:hover {
+  color: var(--el-color-primary);
+}
+.cc-status-opening {
+  color: var(--el-color-primary);
+  white-space: nowrap;
 }
 
 /* wxr 2026-12-06：状态栏编码切换 */
