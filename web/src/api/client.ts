@@ -233,6 +233,12 @@ export const api = {
       note: string
     }>('/api/document/read', { method: 'POST', body: { path } }),
 
+  /** v3.10.4：办公文档结构校验（写回前后都能主动调用）。 */
+  validateDocument: (path: string) =>
+    request<{ ok: boolean; path: string; valid: boolean; problems: string[] }>(
+      '/api/document/validate', { query: { path } },
+    ),
+
   /** v3.9.0：办公文档结构化解析（Word 段落/表格、Excel 工作表、PPT 幻灯片）。 */
   analyzeDocument: (path: string) =>
     request<import('@/stores/app').OfficeViewData & {
@@ -278,7 +284,14 @@ export const api = {
 
   /** v3.10.0：基础 XLSX 单元格写回（值 / 公式），其余 OOXML 部件原样保留。 */
   editDocumentCell: (path: string, sheet: string, ref: string, value: string, formula: boolean) =>
-    request<{ ok: boolean; path: string; sheet: string; ref: string }>('/api/document/edit-cell', {
+    request<{
+      ok: boolean
+      path: string
+      sheet: string
+      ref: string
+      validated?: boolean
+      backup?: string
+    }>('/api/document/edit-cell', {
       method: 'POST', body: { path, sheet, ref, value, formula },
     }),
 

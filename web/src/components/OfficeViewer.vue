@@ -27,6 +27,7 @@ const selected = ref<{ r: number; c: number; ref: string } | null>(null)
 const cellInput = ref('')
 const asFormula = ref(false)
 const saving = ref(false)
+const validating = ref(false)
 
 watch(() => store.activeTabKey, () => {
   sheetIdx.value = 0
@@ -125,18 +126,46 @@ async function saveCell() {
   if (!selected.value || !tab.value || saving.value) return
   saving.value = true
   try {
-    await store.editOfficeCell(
+    const r: any = await store.editOfficeCell(
       tab.value.key,
       sheet.value?.name || '',
       selected.value.ref,
       cellInput.value,
       asFormula.value,
     )
-    ElMessage.success(`已写入 ${selected.value.ref}`)
+    const backup = r?.backup ? `；已备份：${r.backup}` : ''
+    ElMessage.success({
+      message: `已写入 ${selected.value.ref}，结构校验通过${backup}`,
+      duration: 7000,
+    })
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   } finally {
     saving.value = false
+  }
+}
+
+/** v3.10.4：主动结构校验，让用户确认文件仍能被 Word/Excel/WPS 正常打开。 */
+async function validateFile() {
+  if (!tab.value?.sourcePath) {
+    ElMessage.warning('该文档来自压缩包，请解压后校验')
+    return
+  }
+  validating.value = true
+  try {
+    const r = await api.validateDocument(tab.value.sourcePath)
+    if (r.valid) {
+      ElMessage.success('结构校验通过：ZIP / XML / 工作表引用均正常')
+    } else {
+      ElMessage.warning({
+        message: `发现 ${r.problems.length} 个结构问题：${r.problems.slice(0, 3).join('；')}`,
+        duration: 8000,
+      })
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
+  } finally {
+    validating.value = false
   }
 }
 
@@ -174,7 +203,11 @@ function fmtSize(n?: number): string {
       <span class="cc-office-tag">{{ kindLabel }}</span>
       <span class="cc-office-name" :title="tab.title">{{ tab.title }}</span>
       <span v-if="tab.sizeBytes" class="cc-office-size">{{ fmtSize(tab.sizeBytes) }}</span>
-      <span class="cc-office-note">只读结构化预览 · 修改请回到原软件</span>
+      <span v-if="editable" class="cc-office-note">XLSX 单元格写回：自动备份 + 结构校验</span>
+      <span v-else class="cc-office-note">只读结构化预览 · 修改请回到原软件</span>
+      <button class="cc-office-validate" :disabled="validating" @click="validateFile">
+        {{ validating ? '校验中…' : '校验文件结构' }}
+      </button>
     </div>
 
     <div v-if="doc.warnings && doc.warnings.length" class="cc-office-warn">
@@ -410,6 +443,13 @@ function fmtSize(n?: number): string {
   white-space: nowrap;
 }
 .cc-office-note { margin-left: auto; }
+.cc-office-validate {
+  margin-left: 8px; padding: 2px 9px; border: 1px solid var(--el-border-color);
+  border-radius: 5px; background: var(--el-bg-color); color: var(--el-text-color-regular);
+  font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.cc-office-validate:hover:not(:disabled) { color: var(--el-color-primary); border-color: var(--el-color-primary); }
+.cc-office-validate:disabled { opacity: 0.5; cursor: not-allowed; }
 .cc-office-warn {
   flex: none;
   padding: 6px 12px;

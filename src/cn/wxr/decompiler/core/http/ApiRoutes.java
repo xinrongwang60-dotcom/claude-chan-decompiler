@@ -35,6 +35,7 @@ import cn.wxr.decompiler.core.MediaTypes;
 import cn.wxr.decompiler.core.NavIndex;
 import cn.wxr.decompiler.core.OfficeEdit;
 import cn.wxr.decompiler.core.OfficeText;
+import cn.wxr.decompiler.core.OfficeValidator;
 import cn.wxr.decompiler.core.Project;
 import cn.wxr.decompiler.core.TextFile;
 import cn.wxr.decompiler.core.TextLoader;
@@ -551,6 +552,22 @@ public final class ApiRoutes {
         });
 
         // v3.10.0 wxr：基础 XLSX 单元格编辑（值 / 公式），只改目标 sheet 与重算标记
+        // v3.10.4 wxr：写回前后都用同一套结构校验器，供界面主动校验 / 结果展示。
+        server.get("/api/document/validate", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String path = c.q("path", null);
+                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+                File f = new File(path.trim());
+                if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+                List<String> problems = OfficeValidator.validate(f);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("path", f.getAbsolutePath());
+                r.put("valid", problems.isEmpty());
+                r.put("problems", LocalApiServer.arr(new ArrayList<Object>(problems)));
+                return r;
+            }
+        });
+
         server.post("/api/document/edit-cell", new LocalApiServer.Handler() {
             public Object handle(LocalApiServer.Ctx c) throws Exception {
                 Map<String, Object> in = c.json();
@@ -563,12 +580,14 @@ public final class ApiRoutes {
                 if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
                 File f = new File(path.trim());
                 if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
-                OfficeEdit.editCell(f, sheet, ref, value, formula);
+                File backup = OfficeEdit.editCell(f, sheet, ref, value, formula);
                 UserData.addRecent(f.getAbsolutePath());
                 Map<String, Object> r = LocalApiServer.map("ok", true);
                 r.put("path", f.getAbsolutePath());
                 r.put("sheet", sheet);
                 r.put("ref", ref);
+                r.put("validated", true);
+                r.put("backup", backup == null ? "" : backup.getAbsolutePath());
                 return r;
             }
         });

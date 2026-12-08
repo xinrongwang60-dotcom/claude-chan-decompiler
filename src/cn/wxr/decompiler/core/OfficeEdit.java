@@ -23,7 +23,9 @@ import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -59,13 +61,22 @@ public final class OfficeEdit {
      * 写一个单元格。sheet 用工作表名称（与 /api/document/analyze 返回的一致）。
      * formula=true 时 value 作为公式正文写入，并让 Excel 打开时重算。
      */
-    public static void editCell(File file, String sheetName, String ref,
+    public static File editCell(File file, String sheetName, String ref,
                                 String value, boolean formula) throws IOException {
         if (file == null || !file.isFile()) throw new IOException("文件不存在: " + file);
         if (!isEditable(file)) throw new IOException("仅支持 .xlsx/.xlsm/.xltx/.xltm 单元格编辑");
         if (sheetName == null || sheetName.trim().isEmpty()) throw new IOException("缺少 sheet");
         if (!validRef(ref)) throw new IOException("单元格引用不合法: " + ref);
         if (value == null) value = "";
+
+        // v3.10.4：原文件先过结构校验。已经损坏的文件不碰，避免越改越坏。
+        List<String> before = OfficeValidator.validate(file);
+        if (!before.isEmpty())
+            throw new IOException("原文件结构异常，拒绝编辑：" + before.get(0));
+
+        // 写回前留一份可回滚的备份，文件名带时间戳，不覆盖用户其它备份。
+        File backup = backupOf(file);
+        Files.copy(file.toPath(), backup.toPath());
 
         ZipFile zf = new ZipFile(file);
         String target;
@@ -104,11 +115,32 @@ public final class OfficeEdit {
                 try { out.close(); } catch (IOException ignored) { }
                 try { in.close(); } catch (IOException ignored) { }
             }
+            // 关键：先用同一套校验器检查产物，通过后才允许覆盖原文件。
+            // 这样即使 patch 逻辑有漏，也不会把用户文件改坏。
+            List<String> problems = OfficeValidator.validate(tmp);
+            if (!problems.isEmpty())
+                throw new IOException("写回后结构校验失败，原文件未改动：" + problems.get(0));
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             done = true;
+            return backup;
         } finally {
             if (!done && tmp.exists() && !tmp.delete()) tmp.deleteOnExit();
         }
+    }
+
+    /** 生成带时间戳的备份路径；同名则追加序号，绝不覆盖已有备份。 */
+    private static File backupOf(File file) {
+        String base = file.getName();
+        int dot = base.lastIndexOf('.');
+        String stem = dot > 0 ? base.substring(0, dot) : base;
+        String ext = dot > 0 ? base.substring(dot) : "";
+        String ts = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
+        File dir = file.getAbsoluteFile().getParentFile();
+        File candidate = new File(dir, stem + ".cc-backup-" + ts + ext);
+        int i = 1;
+        while (candidate.exists())
+            candidate = new File(dir, stem + ".cc-backup-" + ts + "-" + (i++) + ext);
+        return candidate;
     }
 
     /** 按 workbook.xml 的 r:id → rels Target 定位工作表部件，失败时用序号兜底。 */

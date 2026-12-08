@@ -19,6 +19,13 @@ public class OfficeFormulaTest {
         try {
             File xlsx = new File(dir, "公式报表.xlsx");
             zip(xlsx, map(
+                    "[Content_Types].xml", "<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'>"
+                            + "<Default Extension='xml' ContentType='application/xml'/>"
+                            + "<Override PartName='/xl/workbook.xml' ContentType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml'/>"
+                            + "</Types>",
+                    "_rels/.rels", "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
+                            + "<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument' Target='xl/workbook.xml'/>"
+                            + "</Relationships>",
                     "xl/workbook.xml", "<workbook><sheets>"
                             + "<sheet name='数据' state='visible' sheetId='1' r:id='rId1'/>"
                             + "<sheet name='隐藏表' state='hidden' sheetId='2' r:id='rId2'/>"
@@ -73,13 +80,17 @@ public class OfficeFormulaTest {
             check("合并区域 ref", "A1:B1".equals(((Map<?, ?>) merged.get(0)).get("ref")), true);
 
             // 写回普通值为文本：inlineStr，不动 sharedStrings
-            OfficeEdit.editCell(xlsx, "数据", "A2", "改写文本", false);
+            File backup1 = OfficeEdit.editCell(xlsx, "数据", "A2", "改写文本", false);
+            check("写回前生成备份", backup1 != null && backup1.isFile(), true);
+            check("备份文件结构合法", OfficeValidator.isValid(backup1), true);
+            check("写回后结构合法", OfficeValidator.isValid(xlsx), true);
             Map<String, Object> b = OfficeText.analyze(xlsx);
             List<?> bc = (List<?>) ((Map<?, ?>) ((List<?>) b.get("sheets")).get(0)).get("cells");
             check("写回文本值", "改写文本".equals(((Map<?, ?>) ((List<?>) bc.get(1)).get(0)).get("v")), true);
 
             // 写回公式：带 fx，且触发 fullCalcOnLoad
             OfficeEdit.editCell(xlsx, "数据", "C1", "A1+B1+1", true);
+            check("公式写回后结构合法", OfficeValidator.isValid(xlsx), true);
             Map<String, Object> d = OfficeText.analyze(xlsx);
             Map<?, ?> dc = (Map<?, ?>) ((List<?>) ((List<?>) ((Map<?, ?>) ((List<?>) d.get("sheets")).get(0)).get("cells")).get(0)).get(2);
             check("写回公式正文", "A1+B1+1".equals(dc.get("f")), true);
@@ -188,6 +199,15 @@ public class OfficeFormulaTest {
             try { OfficeEdit.editCell(xlsx, "不存在", "A1", "x", false); }
             catch (IOException e) { threw = true; }
             check("未知工作表拒绝", threw, true);
+
+            // 已损坏的文件必须先被校验拦下，绝不能继续写回
+            File broken = new File(dir, "损坏.xlsx");
+            java.nio.file.Files.write(broken.toPath(), "这不是 zip".getBytes("UTF-8"));
+            check("损坏文件校验失败", OfficeValidator.validate(broken).isEmpty(), false);
+            boolean refused = false;
+            try { OfficeEdit.editCell(broken, "数据", "A1", "x", false); }
+            catch (IOException e) { refused = true; }
+            check("损坏文件拒绝编辑", refused, true);
         } finally {
             del(dir);
         }

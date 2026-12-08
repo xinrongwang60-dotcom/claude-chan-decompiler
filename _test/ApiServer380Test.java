@@ -375,12 +375,21 @@ public class ApiServer380Test {
             java.io.File xlsxEdit = java.io.File.createTempFile("cc-edit-api-", ".xlsx");
             java.util.zip.ZipOutputStream zo3 = new java.util.zip.ZipOutputStream(
                     new java.io.FileOutputStream(xlsxEdit));
+            zo3.putNextEntry(new java.util.zip.ZipEntry("[Content_Types].xml"));
+            zo3.write("<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'>"
+                    .getBytes("UTF-8"));
+            zo3.write("<Default Extension='xml' ContentType='application/xml'/></Types>".getBytes("UTF-8"));
+            zo3.closeEntry();
+            zo3.putNextEntry(new java.util.zip.ZipEntry("_rels/.rels"));
+            zo3.write("<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'/>"
+                    .getBytes("UTF-8"));
+            zo3.closeEntry();
             zo3.putNextEntry(new java.util.zip.ZipEntry("xl/workbook.xml"));
             zo3.write("<workbook><sheets><sheet name='S1' r:id='rId1'/></sheets></workbook>".getBytes("UTF-8"));
             zo3.closeEntry();
             zo3.putNextEntry(new java.util.zip.ZipEntry("xl/_rels/workbook.xml.rels"));
-            zo3.write("<Relationships><Relationship Id='rId1' Target='worksheets/sheet1.xml'/>"
-                    .getBytes("UTF-8"));
+            zo3.write(("<Relationships><Relationship Id='rId1' Target='worksheets/sheet1.xml'/>"
+                    + "</Relationships>").getBytes("UTF-8"));
             zo3.closeEntry();
             zo3.putNextEntry(new java.util.zip.ZipEntry("xl/worksheets/sheet1.xml"));
             zo3.write("<worksheet><sheetData><row r='1'><c r='A1'><v>1</v></c></row>"
@@ -394,6 +403,13 @@ public class ApiServer380Test {
                         "{\"path\":\"" + ep + "\",\"sheet\":\"S1\",\"ref\":\"A1\","
                                 + "\"value\":\"SUM(1,2)\",\"formula\":true}");
                 check("单元格写回接口", ((Integer) r[0]) == 200 && String.valueOf(r[1]).contains("\"ok\":true"),
+                        "code=" + r[0] + " body=" + r[1]);
+                check("写回返回校验与备份", String.valueOf(r[1]).contains("\"validated\":true")
+                                && String.valueOf(r[1]).contains("\"backup\":\""),
+                        "body=" + r[1]);
+                r = req("GET", "/api/document/validate?path=" + urlEnc(xlsxEdit.getAbsolutePath()), token);
+                check("结构校验接口", ((Integer) r[0]) == 200
+                                && String.valueOf(r[1]).contains("\"valid\":true"),
                         "code=" + r[0] + " body=" + r[1]);
                 r = req("POST", "/api/document/analyze?path=" + urlEnc(xlsxEdit.getAbsolutePath()), token);
                 body = String.valueOf(r[1]);

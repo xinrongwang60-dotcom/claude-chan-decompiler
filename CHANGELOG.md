@@ -1,5 +1,14 @@
 # 更新日志
 
+## 3.10.4 办公写回安全 + YAML 精细体验（wxr 2026-12-08）
+
+- 用户关注「办公文档在咱软件改完保存后别打不开」：新增 `OfficeValidator.java`，对 ZIP 完整性、OOXML 必需部件、所有 XML/rels 的 well-formed、workbook→sheet 关系、单元格引用重复、条目数/解压总量做流式校验。
+- `OfficeEdit.editCell` 流程改为：**原文件先校验 → 生成带时间戳备份 → 写临时文件 → 产物再校验 → 通过才原子覆盖**；校验不过绝不覆盖原文件，并返回备份路径。Word/PPT 仍保持前后端双重只读，不会被误写回。
+- 新增 `/api/document/validate` 接口与 OfficeViewer「校验文件结构」按钮，用户可主动确认文件仍能被 Word/Excel/WPS 正常打开；写回成功提示里带备份路径。
+- YAML 精细化：新增 `yamlLint.ts`，自研缩进宽度/风格识别、Tab 缩进报错、缩进倍数与跳跃提醒、重复 key、冒号空格、引号与流式括号闭合检查；通过 Monaco Marker 显示波浪线与提示，编辑器同步开启缩进可视化、按文件推断 tabSize，并在右上角显示 `YAML · 空格 ×2 · N 处提醒`。
+- 回归：`OfficeFormulaTest` 新增备份/写回后校验/损坏文件拒绝编辑断言；`ApiServer380Test` 新增 validate 接口与写回返回校验/备份断言；新增 `check_yaml_lint.js` 10 项并纳入 selfcheck 静态门禁；`npm run typecheck` 通过。
+- 版本 3.10.4 / BUILD_TAG 20261208.6；README / STABLE / MCP / package.json / Config 同步。
+
 ## 3.10.3 开发/配置文件五端对齐（wxr 2026-12-08）
 
 - 修复用户反馈的「`.yml` / `.properties` 打不开、识别不了、高亮不对」：根因是 Electron 默认文件过滤器只有 `java/xml/json/txt/md/pdf`，开发格式根本选不到；同时内容嗅探的 `$` 规则把 SCSS 误判成 PowerShell。

@@ -208,6 +208,20 @@ def check_devfile_maps(ctx):
         ctx.record("门禁", "开发文件映射一致性", True, "%d 个后缀五端一致" % len(DEVFILE_EXTS))
 
 
+def check_yaml_lint(ctx):
+    """YAML 缩进识别与语法诊断回归（v3.10.4）。没有 node 时跳过，不影响 CI core。"""
+    node = shutil.which("node")
+    if not node:
+        ctx.record("门禁", "YAML 语法诊断", True, "未找到 node，跳过")
+        return
+    script = os.path.join(BASE, "tools", "check_yaml_lint.js")
+    code, out = run([node, script], cwd=BASE, timeout=120)
+    note = ""
+    if code != 0:
+        note = " | ".join([l for l in out.strip().splitlines() if l.strip()][-3:])[:160]
+    ctx.record("门禁", "YAML 语法诊断", code == 0, note)
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -222,6 +236,7 @@ def step_gates(ctx):
         ctx.record("门禁", name, code == 0, note)
 
     check_devfile_maps(ctx)
+    check_yaml_lint(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
     # 本地有 web/release 时必须核对它确实比 web/dist 与 dist/ClaudeChan.jar 新；

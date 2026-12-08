@@ -13,9 +13,10 @@
  * Monaco 对超大文件会卡顿，这里超过阈值（默认 4MB）改用只读轻量展示，
  * 保证"打开大 jar 不卡"这一核心体验。
  */
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { sniffLanguage } from '@/utils/langSniff'
+import { detectIndent, lintYaml, type YamlIndent } from '@/utils/yamlLint'
 // v3.9.0：编辑器能力（查找/折叠/多光标/跳转等），但不含语言定义
 import '@/monaco-contribs'
 
@@ -306,6 +307,7 @@ async function mountEditor() {
       if (suppressChange) return
       const t = store.activeTab
       if (t) store.updateText(t.key, editor.getValue())
+      scheduleYamlLint()
     })
   } catch (e: any) {
     console.error('Monaco 加载失败，退回简易视图', e)
@@ -341,6 +343,61 @@ function gotoLine(line: number) {
 /** 切标签竞态保护：语言是异步加载的，快速切换时只认最后一次 */
 let syncSeq = 0
 
+/** v3.10.4：YAML 缩进与诊断状态，显示在编辑器右上角。 */
+const yamlIndent = ref<YamlIndent | null>(null)
+const yamlProblems = ref(0)
+const isYaml = computed(() => {
+  const t = store.activeTab
+  return !!t && langOf(t.rel, t.text) === 'yaml'
+})
+let yamlTimer: any = null
+
+/** 用 Monaco Marker 展示 YAML 诊断，并同步缩进设置。 */
+function applyYamlDiagnostics(model: any, lang: string) {
+  if (!monaco || !model) return
+  if (lang !== 'yaml') {
+    monaco.editor.setModelMarkers(model, 'cc-yaml', [])
+    yamlIndent.value = null
+    yamlProblems.value = 0
+    editor?.updateOptions({ renderWhitespace: 'selection', tabSize: 4, insertSpaces: true })
+    return
+  }
+  const text = model.getValue()
+  const indent = detectIndent(text)
+  yamlIndent.value = indent
+  const diagnostics = lintYaml(text, indent.width)
+  yamlProblems.value = diagnostics.filter((d) => d.severity !== 'info').length
+  monaco.editor.setModelMarkers(model, 'cc-yaml', diagnostics.map((d) => ({
+    severity: d.severity === 'error' ? monaco.MarkerSeverity.Error
+      : d.severity === 'warning' ? monaco.MarkerSeverity.Warning
+      : monaco.MarkerSeverity.Info,
+    message: d.message,
+    startLineNumber: d.line + 1,
+    startColumn: d.column + 1,
+    endLineNumber: d.line + 1,
+    endColumn: d.column + d.length + 1,
+  })))
+  // 缩进可视化 + 按文件推断的 tabSize，让「间距」一眼可见
+  editor?.updateOptions({
+    renderWhitespace: 'all',
+    tabSize: indent.width,
+    insertSpaces: indent.style !== 'tab',
+    guides: { indentation: true, highlightActiveIndentation: true },
+  })
+}
+
+function scheduleYamlLint() {
+  if (yamlTimer) clearTimeout(yamlTimer)
+  yamlTimer = setTimeout(() => {
+    yamlTimer = null
+    if (!editor || !isYaml.value) {
+      applyYamlDiagnostics(editor?.getModel(), 'plaintext')
+      return
+    }
+    applyYamlDiagnostics(editor.getModel(), 'yaml')
+  }, 220)
+}
+
 async function syncToEditor() {
   const seq = ++syncSeq
   const t = store.activeTab
@@ -367,6 +424,7 @@ async function syncToEditor() {
     if (editor.getValue() !== t.text) editor.setValue(t.text)
     editor.updateOptions({ readOnly: isReadonly(t.rel) })
     suppressChange = false
+    applyYamlDiagnostics(model, lang)
   }
 }
 
@@ -414,6 +472,10 @@ watch(() => store.theme, (th) => {
       <pre class="cc-fallback-text">{{ store.activeTab?.text }}</pre>
     </div>
     <div v-if="loading" class="cc-loading">{{ $t('editor.loading') }}</div>
+    <div v-if="isYaml && yamlIndent && !useFallback" class="cc-yaml-status">
+      YAML · {{ yamlIndent.style === 'tab' ? 'Tab 缩进' : `空格 ×${yamlIndent.width}` }}
+      · {{ yamlProblems ? `${yamlProblems} 处提醒` : '无语法提醒' }}
+    </div>
   </div>
 </template>
 
@@ -442,6 +504,20 @@ watch(() => store.theme, (th) => {
   white-space: pre;
 }
 
+.cc-yaml-status {
+  position: absolute;
+  top: 6px;
+  right: 18px;
+  z-index: 4;
+  padding: 2px 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-bg-color-overlay, var(--el-bg-color));
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  pointer-events: none;
+  opacity: 0.85;
+}
 .cc-loading {
   position: absolute;
   inset: 0;
