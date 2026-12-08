@@ -38,6 +38,12 @@ public final class AiService {
     private static final Pattern TOOL_CALL =
             Pattern.compile("<tool>\\s*([\\s\\S]*?)\\s*</tool>");
 
+    /** 过程回调：SSE 用它把工具输出和最终回复即时推给前端。 */
+    public interface Listener {
+        void onTool(String name, String output);
+        void onReply(String text);
+    }
+
     /** 单轮对话结果。 */
     public static final class Turn {
         /** 最终展示文本（已折叠工具块）。 */
@@ -88,6 +94,21 @@ public final class AiService {
      */
     public static Turn run(File input, List<String[]> history, String message,
                            boolean full, int maxRounds) {
+        return run(input, history, message, full, maxRounds, null, null);
+    }
+
+    /**
+     * 带取消标志的入口。cancelFlag[0] 被置 true 时，当前 LLM 请求读循环会退出，
+     * 后续轮次也不再执行——「停止生成」真正能停下来，而不是只关前端界面。
+     */
+    public static Turn run(File input, List<String[]> history, String message,
+                           boolean full, int maxRounds, boolean[] cancelFlag) {
+        return run(input, history, message, full, maxRounds, cancelFlag, null);
+    }
+
+    public static Turn run(File input, List<String[]> history, String message,
+                           boolean full, int maxRounds, boolean[] cancelFlag,
+                           Listener listener) {
         Turn turn = new Turn();
         Config cfg = Config.get();
 
@@ -98,20 +119,16 @@ public final class AiService {
         req.proto = cfg.aiProto;
         req.system = system(input, full);
 
-        List<String[]> msgs = new ArrayList<String[]>();
-        if (history != null) {
-            for (String[] h : history) {
-                if (h == null || h.length < 2) continue;
-                msgs.add(new String[]{h[0], h[1]});
-            }
-        }
+        List<String[]> msgs = trimHistory(history);
         msgs.add(new String[]{"user", message == null ? "" : message});
         req.messages = msgs;
 
         int rounds = maxRounds <= 0 ? 1 : maxRounds;
         String reply = "";
         for (int i = 0; i < rounds; i++) {
-            LlmClient.Result res = LlmClient.chat(req, null);
+            if (cancelled(cancelFlag)) return cancelledTurn(turn, reply);
+            LlmClient.Result res = LlmClient.chat(req, cancelFlag);
+            if (cancelled(cancelFlag)) return cancelledTurn(turn, reply);
             if (!res.ok) {
                 turn.ok = false;
                 turn.error = res.error;
@@ -124,12 +141,14 @@ public final class AiService {
             if (calls.isEmpty()) {
                 turn.ok = true;
                 turn.text = collapse(reply);
+                notifyReply(listener, turn.text);
                 return turn;
             }
 
-            // 执行工具，把结果回喂
+            // 执行工具，把结果回喂。listener 存在时边执行边推 SSE，用户不用等整轮跑完。
             StringBuilder feed = new StringBuilder();
             for (Map<String, Object> call : calls) {
+                if (cancelled(cancelFlag)) return cancelledTurn(turn, reply);
                 String name = str(call.get("name"));
                 if (name.isEmpty()) continue;
                 Object a = call.get("args");
@@ -138,10 +157,12 @@ public final class AiService {
                 String out = AiBridge.exec(input, name, args, full);
                 turn.toolCalls.add(new String[]{name, out});
                 feed.append("TOOL_RESULT ").append(name).append(":\n").append(out).append('\n');
+                if (listener != null) listener.onTool(name, out);
             }
             if (feed.length() == 0) {
                 turn.ok = true;
                 turn.text = collapse(reply);
+                notifyReply(listener, turn.text);
                 return turn;
             }
             req.messages = new ArrayList<String[]>(msgs);
@@ -151,7 +172,68 @@ public final class AiService {
         }
         turn.ok = true;
         turn.text = collapse(reply);
+        notifyReply(listener, turn.text);
         return turn;
+    }
+
+    private static boolean cancelled(boolean[] flag) {
+        return flag != null && flag.length > 0 && flag[0];
+    }
+
+    private static Turn cancelledTurn(Turn turn, String reply) {
+        turn.ok = false;
+        turn.error = "已取消";
+        turn.text = collapse(reply);
+        return turn;
+    }
+
+    private static void notifyReply(Listener listener, String text) {
+        if (listener != null) listener.onReply(text);
+    }
+
+    /**
+     * 按 aiCtxLimit 裁剪历史：保留最近消息，超限部分用一条 user 提示替代，
+     * 避免长聊后请求体无限膨胀拖慢接口甚至被服务端 413 拒绝。
+     */
+    public static List<String[]> trimHistory(List<String[]> history) {
+        List<String[]> out = new ArrayList<String[]>();
+        if (history == null || history.isEmpty()) return out;
+        int budget = Config.get().aiCtxLimit;
+        if (budget < 2000) budget = 350000;
+
+        long total = 0;
+        for (String[] h : history) {
+            if (h != null && h.length >= 2) total += h[1] == null ? 0 : h[1].length();
+        }
+        if (total <= budget) {
+            for (String[] h : history) {
+                if (h != null && h.length >= 2) out.add(new String[]{h[0], h[1]});
+            }
+            return out;
+        }
+
+        long keepBudget = budget * 3L / 4L;
+        long kept = 0;
+        int skip = 0;
+        long skipChars = 0;
+        for (int i = history.size() - 1; i >= 0; i--) {
+            String[] h = history.get(i);
+            if (h == null || h.length < 2) continue;
+            int len = h[1] == null ? 0 : h[1].length();
+            if (!out.isEmpty() && kept + len > keepBudget) {
+                skip = i + 1;
+                break;
+            }
+            out.add(0, new String[]{h[0], h[1]});
+            kept += len;
+        }
+        if (skip > 0) {
+            skipChars = total - kept;
+            out.add(0, new String[]{"user",
+                    "[上下文已自动压缩：省略较早的 " + skip + " 条消息 / "
+                            + skipChars + " 字符，以下为最近对话]"});
+        }
+        return out;
     }
 
     /** 解析回复里的工具调用块。 */
@@ -160,7 +242,7 @@ public final class AiService {
         List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
         if (reply == null) return out;
         Matcher m = TOOL_CALL.matcher(reply);
-        while (m.find() && out.size() < 4) {
+        while (m.find() && out.size() < 2) {
             String body = m.group(1);
             if (body == null) continue;
             try {

@@ -299,6 +299,7 @@ public class LocalApiServer {
 
     /** 路由分发 + token 校验 + 统一错误处理。 */
     private void dispatch(HttpExchange ex) throws IOException {
+        boolean sseHandled = false;
         try {
             String raw = ex.getRequestURI().getRawPath();
             String path = raw;
@@ -371,7 +372,12 @@ public class LocalApiServer {
                 writeJson(ex, 500, map("ok", false, "error", msg));
                 return;
             }
-            if (result instanceof SseSession) return; // SSE 由 handler 自行接管
+            if (result instanceof SseSession) {
+                // SSE 通道由 handler 后台线程持有，不能在这里 close，
+                // 否则只发出第一帧 open 就把 exchange 关掉，前端永远等不到 done/error。
+                sseHandled = true;
+                return;
+            }
             writeJson(ex, 200, result);
         } catch (Throwable t) {
             try {
@@ -379,9 +385,11 @@ public class LocalApiServer {
             } catch (Exception ignored) {
             }
         } finally {
-            try {
-                ex.close();
-            } catch (Exception ignored) {
+            if (!sseHandled) {
+                try {
+                    ex.close();
+                } catch (Exception ignored) {
+                }
             }
         }
     }

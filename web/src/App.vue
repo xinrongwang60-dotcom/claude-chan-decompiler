@@ -178,12 +178,14 @@ onMounted(async () => {
   window.addEventListener('mousedown', onDocMouseDown)
   window.addEventListener('keydown', onDocKeyDown)
   window.addEventListener('blur', closeTabMenu)
+  window.addEventListener('cc-open-settings', onOpenSettingsEvent)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('mousedown', onDocMouseDown)
   window.removeEventListener('keydown', onDocKeyDown)
   window.removeEventListener('blur', closeTabMenu)
+  window.removeEventListener('cc-open-settings', onOpenSettingsEvent)
   clearTimeout(statTimer)
   statCache.clear()
 })
@@ -403,6 +405,11 @@ async function onMenu(cmd: string) {
 function openSettings(tab: string) {
   settingsTab.value = tab
   showSettings.value = true
+}
+
+/** AI 面板「去设置」按钮走这个全局事件，避免子组件反向持有设置弹窗状态。 */
+function onOpenSettingsEvent(e: Event) {
+  openSettings((e as CustomEvent).detail || 'ui')
 }
 
 /** 视图菜单字号缩放：10~22，与设置中心一致，顺手持久化。 */

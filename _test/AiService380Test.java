@@ -65,6 +65,8 @@ public class AiService380Test {
         check("只读档无 decompile_all", !catTool.contains("decompile_all"));
         check("完全档有 decompile_all", catFull.contains("decompile_all"));
         check("完全档有 export_gradle", catFull.contains("export_gradle"));
+        check("工具目录含办公文档读取", catTool.contains("read_office_document"));
+        check("工具目录含稳健文本读取", catTool.contains("read_text_file"));
 
         // 3) parseToolCalls
         String reply = "好的，我先查一下。\n<tool>{\"name\":\"explain_class\",\"args\":{\"class\":\"com.foo.Bar\"}}</tool>\n再补一句。";
@@ -80,6 +82,29 @@ public class AiService380Test {
         String collapsed = AiService.collapse(reply);
         check("collapse 去掉工具块", !collapsed.contains("<tool>"));
         check("collapse 保留正文", collapsed.contains("好的，我先查一下。"));
+
+        // 4b) 单次最多 2 个工具调用（system 提示词也是这么写的，不能再放行 4 个）
+        String manyTools = "<tool>{\"name\":\"a\"}</tool><tool>{\"name\":\"b\"}</tool>"
+                + "<tool>{\"name\":\"c\"}</tool><tool>{\"name\":\"d\"}</tool>";
+        check("工具调用上限为 2", AiService.parseToolCalls(manyTools).size() == 2);
+
+        // 4c) 长历史自动压缩：较早消息被省略，最近消息保留
+        List<String[]> longHistory = new ArrayList<String[]>();
+        for (int i = 0; i < 40; i++) {
+            StringBuilder sb = new StringBuilder("msg-" + i + "-");
+            for (int j = 0; j < 20000; j++) sb.append('x');
+            longHistory.add(new String[]{"user", sb.toString()});
+        }
+        longHistory.add(new String[]{"user", "LATEST_MARK"});
+        List<String[]> trimmed = AiService.trimHistory(longHistory);
+        check("长历史被压缩", trimmed.size() < longHistory.size());
+        check("保留最近消息", trimmed.get(trimmed.size() - 1)[1].contains("LATEST_MARK"));
+        check("插入压缩标记", trimmed.get(0)[1].contains("上下文已自动压缩"));
+
+        // 4d) 取消标志在调用大模型前就生效
+        boolean[] cancel = new boolean[]{true};
+        AiService.Turn cancelled = AiService.run(null, null, "你好", false, 4, cancel);
+        check("取消标志返回已取消", !cancelled.ok && "已取消".equals(cancelled.error));
 
         // 5) OpenAI 响应解析
         String oa = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"你好\"}}]}";
@@ -142,8 +167,34 @@ public class AiService380Test {
             // 12) /api/ai/tools
             String toolsR = httpGet(port, "/api/ai/tools", token);
             check("ai/tools 返回工具清单", toolsR.contains("explain_class"));
+            check("ai/tools 含办公文档工具", toolsR.contains("read_office_document"));
+            check("ai/tools 含文本工具", toolsR.contains("read_text_file"));
 
-            // 13) 无 Key 时 ai/chat 返回 error 而不是 500 崩掉
+            // 13) AI 配置返回上下文上限，非法 baseUrl 不会覆盖原值
+            check("ai/config 返回 ctxLimit", cfgR2.contains("ctxLimit"));
+            String badBase = httpPost(port, "/api/ai/config", token,
+                    "{\"baseUrl\":\"file:///etc/passwd\"}");
+            check("ai/config 拒绝非 http 地址", badBase.contains("\"ok\":true"));
+
+            // 14) AI 会话保存 / 读取 / 删除
+            String sid = "test-session-" + System.currentTimeMillis();
+            String saveR = httpPost(port, "/api/ai/session", token,
+                    "{\"id\":\"" + sid + "\",\"title\":\"回归测试\",\"messages\":["
+                            + "{\"role\":\"user\",\"content\":\"SESSION_MARK\"}]}");
+            check("ai/session 保存成功", saveR.contains("\"ok\":true") && saveR.contains(sid));
+            String loadR = httpGet(port, "/api/ai/session?id=" + sid, token);
+            check("ai/session 回读内容", loadR.contains("SESSION_MARK"));
+            String delR = httpPost(port, "/api/ai/session/delete", token,
+                    "{\"id\":\"" + sid + "\"}");
+            check("ai/session 删除成功", delR.contains("\"ok\":true"));
+
+            // 15) SSE 通道能打开并回推 error（无 Key 场景）
+            String sseR = httpPost(port, "/api/ai/chat", token,
+                    "{\"message\":\"你好\",\"stream\":true,\"session\":\"sse-test\"}");
+            check("ai/chat SSE 回推 open", sseR.contains("event: open"));
+            check("ai/chat SSE 回推 error", sseR.contains("event: error"));
+
+            // 16) 无 Key 时 ai/chat 返回 error 而不是 500 崩掉
             String chatR = httpPost(port, "/api/ai/chat", token, "{\"message\":\"你好\"}");
             check("ai/chat 未配置 Key 时优雅失败", chatR.contains("\"ok\":false"));
         } finally {

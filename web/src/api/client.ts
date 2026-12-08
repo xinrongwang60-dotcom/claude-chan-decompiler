@@ -23,6 +23,11 @@ function baseUrl(): string {
   return ''
 }
 
+/** SSE / fetch 直连时也要走 Electron 注入的后端地址，不能写死相对路径。 */
+export function apiUrl(path: string): string {
+  return baseUrl() + path
+}
+
 /** 令牌缓存。 */
 let token = ''
 
@@ -48,7 +53,7 @@ const LONG_PATHS = [
 
 export async function request<T = any>(
   path: string,
-  options: { method?: string; body?: any; query?: Record<string, any>; timeoutMs?: number } = {},
+  options: { method?: string; body?: any; query?: Record<string, any>; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<T> {
   const method = options.method || 'GET'
   let url = baseUrl() + path
@@ -65,6 +70,12 @@ export async function request<T = any>(
 
   const timeoutMs = options.timeoutMs ?? (LONG_PATHS.some((p) => path.startsWith(p)) ? LONG_TIMEOUT_MS : SHORT_TIMEOUT_MS)
   const ctrl = new AbortController()
+  let userAborted = false
+  const onExternalAbort = () => { userAborted = true; ctrl.abort() }
+  if (options.signal) {
+    if (options.signal.aborted) onExternalAbort()
+    else options.signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
   // 计时覆盖「等首包 + 读完整响应体」；旧版在 fetch 返回后就清 timer，
   // 后端慢慢吐 body（AI / 大文件读取）时前端仍会永远转圈。
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
@@ -75,10 +86,12 @@ export async function request<T = any>(
     status = res.status
     text = await res.text()
   } catch (e: any) {
+    if (userAborted) throw new Error('已取消')
     if (ctrl.signal.aborted) throw new Error(`请求超时（${Math.round(timeoutMs / 1000)} 秒）：${path}。后端可能正在反编译大包。`)
     throw new Error(`无法连接本地服务：${e?.message || e}（${path}）`)
   } finally {
     clearTimeout(timer)
+    if (options.signal) options.signal.removeEventListener('abort', onExternalAbort)
   }
   let json: any = null
   try {
@@ -285,11 +298,24 @@ export const api = {
   aiTools: () => request<{ tools: string[] }>('/api/ai/tools'),
 
   /** AI 对话（普通 JSON 模式，SSE 不可用时的降级路径）。 */
-  aiChat: (message: string, scope: string, history: { role: string; content: string }[] = []) =>
+  aiChat: (
+    message: string,
+    scope: string,
+    history: { role: string; content: string }[] = [],
+    signal?: AbortSignal,
+    session?: string,
+  ) =>
     request<{ ok: boolean; reply: string; tools?: { name: string; output: string }[]; error?: string }>(
       '/api/ai/chat',
-      { method: 'POST', body: { message, scope, history } },
+      { method: 'POST', body: { message, scope, history, session }, signal },
     ),
+
+  /** 停止后端正在跑的生成（SSE session id）。 */
+  aiCancel: (session: string) =>
+    request<{ ok: boolean; cancelled: boolean }>('/api/ai/cancel', {
+      method: 'POST',
+      body: { session },
+    }),
 
   /** 读 AI 配置（API Key 只回传掩码，不回传明文）。 */
   aiConfig: () =>
@@ -299,6 +325,7 @@ export const api = {
       model: string
       proto: string
       scope: string
+      ctxLimit: number
       hasKey: boolean
       keyMask: string
     }>('/api/ai/config'),
@@ -310,10 +337,40 @@ export const api = {
     proto?: string
     scope?: string
     apiKey?: string
-  }) => request<{ ok: boolean; hasKey: boolean; keyMask: string }>('/api/ai/config', {
+    ctxLimit?: number
+  }) => request<{ ok: boolean; hasKey: boolean; keyMask: string; ctxLimit?: number }>('/api/ai/config', {
     method: 'POST',
     body: cfg,
   }),
+
+  /** AI 会话列表 / 读取 / 保存 / 删除（落盘在后端 chats 目录）。 */
+  aiSessions: () =>
+    request<{ sessions: { id: string; title: string }[] }>('/api/ai/sessions'),
+
+  aiSession: (id: string) =>
+    request<{
+      ok: boolean
+      id: string
+      title: string
+      messages: { role: string; content: string }[]
+      error?: string
+    }>('/api/ai/session', { query: { id } }),
+
+  aiSaveSession: (payload: {
+    id?: string
+    title?: string
+    messages: { role: string; content: string }[]
+  }) =>
+    request<{ ok: boolean; id: string }>('/api/ai/session', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  aiDeleteSession: (id: string) =>
+    request<{ ok: boolean }>('/api/ai/session/delete', {
+      method: 'POST',
+      body: { id },
+    }),
 
   bookmarks: () => request<{ bookmarks: any[] }>('/api/bookmarks'),
 

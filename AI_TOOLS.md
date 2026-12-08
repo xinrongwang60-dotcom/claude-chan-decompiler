@@ -23,7 +23,7 @@
 
 ---
 
-## 2. MCP 工具清单（15 个，v3.0.0+ 按任务拆分）
+## 2. MCP 工具清单（19 个，v3.9.0 含本地文件与办公文档读取）
 
 调用入口：MCP `tools/call`；Server 零依赖（Python 3.8+ 纯标准库），底层 jar 自动定位
 （可用环境变量 `CLAUDECHAN_JAR` / `CLAUDECHAN_JAVA` 覆盖）。
@@ -45,6 +45,10 @@
 | string_refs | AI 任务·字符串引用：关键字在哪些类的常量池里（找 URL/配置/密钥） |
 | security_hints | AI 任务·安全线索：硬编码 URL/口令/加密/反射/动态加载/命令执行 |
 | bytecode_view | AI 任务·字节码视图：javap -p -c（需 JDK） |
+| read_file | 读取本地文本文件（需 `CLAUDECHAN_ALLOW_FS=1`） |
+| list_files | 列出本地目录（需 `CLAUDECHAN_ALLOW_FS=1`） |
+| read_office_document | 抽取 docx/xlsx/pptx/odt/ods/odp/epub 文本（只读） |
+| read_text_file | 稳健读取文本：UTF-8/BOM/GBK 自动识别，32MB 上限 |
 
 **推荐工作流**：`engine_status` → `list_entries` 探路 → `find_entries` 找入口 →
 `explain_class` 逐类解读 → `api_usage` / `string_refs` 追调用与数据 → `security_hints` 扫可疑行为 →
@@ -68,7 +72,8 @@ java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --hardening <apk>   # 加固
 java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --bench <jar>       # 三引擎质量对拍
 ```
 
-GUI 内 AI 工具桥（v3.1.0+）还支持 `read_file` / `list_files` 本地文件读写，配合面板对话使用。
+GUI 内 AI 工具桥（v3.9.0）共 17 个工具：在 MCP 分析类工具之外，还支持 `read_file` / `list_files` /
+`read_office_document` / `read_text_file` 四类本地文件读取，配合面板对话使用；写操作仅完全权限档可用。
 
 ---
 
@@ -154,7 +159,7 @@ Cline 设置 → MCP Servers → 编辑 `cline_mcp_settings.json` 加入上述�
 
 | 层 | 只读档（默认） | 完全权限档 |
 |---|---|---|
-| MCP | 全部 15 个工具可用（其中 export/decompile 即写盘，由 Agent 自行把关） | 同左 |
+| MCP | 全部 19 个工具可用（其中 export/decompile 即写盘，由 Agent 自行把关） | 同左 |
 | GUI 工具桥 | 分析类工具可用；写操作不可用 | 写操作可用，但每次弹窗确认 |
 | 配置 | 默认 | 设置中心 → AI 助手页，或 AI 面板顶部「权限」下拉 |
 

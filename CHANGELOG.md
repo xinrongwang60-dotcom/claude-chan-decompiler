@@ -39,6 +39,13 @@
 - 保存全部改为单文件失败不影响其余文件，最后汇总错误；前端主题缺省从错误的 `dark` 改成与后端一致的 `light`；右上角统计 tooltip 区分「独立打开的本地文件」与工程文件。
 - 回归：新增 `ConfigWhitelistTest`（10 项）与 HTTP 配置白名单端到端断言；`selfcheck` **37/37**，`vue-tsc` 与 `vite build` 全绿。
 
+**AI 助手全面加固（同日第五轮）**
+- **修复 SSE 只发 `open` 就断流**：`LocalApiServer.dispatch()` 的 `finally` 曾无条件 `ex.close()`，把后台线程持有的 SSE 通道提前关掉，前端永远等不到 `done`/`error`。现在 SSE 通道由 `SseSession` 自己关闭，普通接口仍照常收尾。
+- **前端流式和停止生成**：SSE 改走后端注入的 `apiUrl`（Electron 打包后不再写死相对路径）；兼容 CRLF 数据帧和末帧无空行；新增 `delta` 事件先显示回复、工具调用即时展示；「停止生成」同时断开前端 `AbortController` 并调用 `/api/ai/cancel`，后端 `cancelFlag` 贯穿 `LlmClient` 读循环与工具循环，真正停得下来。
+- **上下文与会话**：`AiService.trimHistory` 按 `aiCtxLimit` 裁剪历史，保留最近消息并插入压缩标记；前端只带最近 40 条；设置中心新增上下文上限（20k~2M）。新增 `/api/ai/sessions`、`/api/ai/session`、`/api/ai/session/delete`，落盘到 `workRoot/chats`，面板可切换/新建/删除/自动保存会话。
+- **安全与体验**：完全权限发送前强制确认（与 system 提示词承诺一致）；`AI_TOOL_NAMES` 补齐 `read_office_document` / `read_text_file`（GUI 工具桥 17 项）；配置写入的 `baseUrl` 只接受 http(s)；AI 面板加复制回复、重试上一条、新会话、token 估算、模型提示和「去设置」入口。
+- 回归：`AiService380Test` 扩展覆盖工具调用上限、长历史压缩、取消标志、会话 CRUD、SSE `open`/`error`；`selfcheck` **37/37**，`vue-tsc` 与 `vite build` 全绿。
+
 ## 3.8.5 AI / MCP 接入更新（wxr 2026-12-06）
 
 - **MCP 协议升级**：`tools/mcp/claude_chan_mcp.py` protocolVersion 升到 `2025-06-18`（兼容回协商 2025-03-26 / 2024-11-05），initialize 增加 instructions，tools/list 带 title 与 readOnlyHint 注解。

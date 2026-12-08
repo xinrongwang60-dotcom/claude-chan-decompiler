@@ -22,6 +22,7 @@
  */
 package cn.wxr.decompiler.core.http;
 
+import cn.wxr.decompiler.core.AiChatStore;
 import cn.wxr.decompiler.core.AiService;
 import cn.wxr.decompiler.core.Config;
 import cn.wxr.decompiler.core.EngineOptions;
@@ -43,6 +44,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * v3.8.0 wxr 2026-12-04：把 core 能力注册为本地 HTTP 接口（Vue 前端对接层）。
@@ -114,7 +116,11 @@ public final class ApiRoutes {
     public static final String[] AI_TOOL_NAMES = {
             "list_entries", "find_entries", "explain_class", "read_source", "search_code",
             "api_usage", "string_refs", "security_hints", "bytecode_view", "apk_info",
-            "read_file", "list_files", "decompile_all", "export_gradle", "patch_jar"};
+            "read_file", "list_files", "read_office_document", "read_text_file",
+            "decompile_all", "export_gradle", "patch_jar"};
+
+    /** 流式对话的取消标志：session id → flag，停止生成时置 true。 */
+    private final Map<String, boolean[]> aiCancels = new ConcurrentHashMap<String, boolean[]>();
 
     private final LocalApiServer server;
     private final Session session = new Session();
@@ -750,25 +756,33 @@ public final class ApiRoutes {
                     return r;
                 }
 
-                // SSE 流式：开通道后后台跑对话，逐段回推
+                // SSE 流式：开通道后后台跑对话，工具输出与最终回复即时回推。
                 String sid0 = str(in.get("session"));
                 if (sid0 == null || sid0.isEmpty()) sid0 = "ai-" + System.currentTimeMillis();
                 final String sid = sid0;
+                final boolean[] cancelFlag = new boolean[]{false};
+                aiCancels.put(sid, cancelFlag);
                 final LocalApiServer.SseSession sse = server.openSse(c.exchange(), sid);
                 sse.send("open", "{\"ok\":true}");
                 final File fin = input;
                 final List<String[]> fh = history;
                 final String fmsg = message;
                 final boolean ffull = full;
+                AiService.Listener listener = new AiService.Listener() {
+                    public void onTool(String name, String output) {
+                        Map<String, Object> m = LocalApiServer.map("name", name);
+                        m.put("output", output);
+                        sse.send("tool", cn.wxr.decompiler.core.Json.write(m));
+                    }
+                    public void onReply(String text) {
+                        Map<String, Object> m = LocalApiServer.map("text", text);
+                        sse.send("delta", cn.wxr.decompiler.core.Json.write(m));
+                    }
+                };
                 Thread th = new Thread(new Runnable() {
                     public void run() {
                         try {
-                            AiService.Turn t = AiService.run(fin, fh, fmsg, ffull, 4);
-                            for (String[] tc : t.toolCalls) {
-                                Map<String, Object> m = LocalApiServer.map("name", tc[0]);
-                                m.put("output", tc[1]);
-                                sse.send("tool", cn.wxr.decompiler.core.Json.write(m));
-                            }
+                            AiService.Turn t = AiService.run(fin, fh, fmsg, ffull, 4, cancelFlag, listener);
                             if (t.ok) {
                                 Map<String, Object> m = LocalApiServer.map("reply", t.text);
                                 sse.send("done", cn.wxr.decompiler.core.Json.write(m));
@@ -784,6 +798,7 @@ public final class ApiRoutes {
                             } catch (Exception ignored) {
                             }
                         } finally {
+                            aiCancels.remove(sid);
                             server.closeSse(sid);
                         }
                     }
@@ -791,6 +806,79 @@ public final class ApiRoutes {
                 th.setDaemon(true);
                 th.start();
                 return sse;
+            }
+        });
+
+        // 停止生成：把对应 session 的取消标志置 true。
+        server.post("/api/ai/cancel", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String sid = str(c.json().get("session"));
+                boolean[] flag = sid == null ? null : aiCancels.get(sid);
+                if (flag != null) flag[0] = true;
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("cancelled", flag != null);
+                return r;
+            }
+        });
+
+        // AI 会话列表/读写：Vue 面板与 Swing 共用 <workRoot>/chats 目录。
+        server.get("/api/ai/sessions", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                List<Object> out = new ArrayList<Object>();
+                for (String[] s : AiChatStore.listSessions()) {
+                    Map<String, Object> m = LocalApiServer.map("id", s[0]);
+                    m.put("title", s[1]);
+                    out.add(m);
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("sessions", out);
+                return r;
+            }
+        });
+
+        server.get("/api/ai/session", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String id = safeSessionId(c.q("id", ""));
+                AiChatStore.Session s = AiChatStore.load(id);
+                Map<String, Object> r = LocalApiServer.map("ok", s != null);
+                if (s == null) {
+                    r.put("error", "会话不存在或已损坏");
+                    return r;
+                }
+                List<Object> msgs = new ArrayList<Object>();
+                for (String[] m : s.messages) {
+                    Map<String, Object> one = LocalApiServer.map("role", m[0]);
+                    one.put("content", m[1]);
+                    msgs.add(one);
+                }
+                r.put("id", s.id);
+                r.put("title", s.title);
+                r.put("messages", msgs);
+                return r;
+            }
+        });
+
+        server.post("/api/ai/session", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                AiChatStore.Session s = new AiChatStore.Session();
+                s.id = safeSessionId(str(in.get("id")));
+                s.title = str(in.get("title"));
+                List<String[]> msgs = readHistory(in.get("messages"));
+                for (String[] m : msgs) s.messages.add(m);
+                String id = AiChatStore.save(s);
+                Map<String, Object> r = LocalApiServer.map("ok", !id.isEmpty());
+                r.put("id", id);
+                return r;
+            }
+        });
+
+        server.post("/api/ai/session/delete", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String id = safeSessionId(str(c.json().get("id")));
+                boolean ok = AiChatStore.delete(id);
+                Map<String, Object> r = LocalApiServer.map("ok", ok);
+                return r;
             }
         });
 
@@ -803,6 +891,7 @@ public final class ApiRoutes {
                 r.put("model", cfg.aiModel);
                 r.put("proto", cfg.aiProto);
                 r.put("scope", cfg.aiScope);
+                r.put("ctxLimit", cfg.aiCtxLimit);
                 // API Key 只回传是否已配置，不回传明文
                 r.put("hasKey", cfg.aiApiKey != null && !cfg.aiApiKey.trim().isEmpty());
                 r.put("keyMask", maskKey(cfg.aiApiKey));
@@ -815,13 +904,24 @@ public final class ApiRoutes {
                 Map<String, Object> in = c.json();
                 Config cfg = Config.get();
                 String base = str(in.get("baseUrl"));
-                if (base != null && !base.trim().isEmpty()) cfg.aiBaseUrl = base.trim();
+                if (base != null && !base.trim().isEmpty()) {
+                    String b = base.trim();
+                    while (b.endsWith("/")) b = b.substring(0, b.length() - 1);
+                    // 只接受 http(s)，避免 file:// 之类被 HttpURLConnection 误用；
+                    // 非法值直接忽略，不覆盖原本能用的地址。
+                    if (b.startsWith("http://") || b.startsWith("https://")) cfg.aiBaseUrl = b;
+                }
                 String model = str(in.get("model"));
                 if (model != null) cfg.aiModel = model.trim();
                 String proto = str(in.get("proto"));
                 if (proto != null) cfg.aiProto = "anthropic".equalsIgnoreCase(proto) ? "anthropic" : "openai";
                 String scope = str(in.get("scope"));
                 if (scope != null) cfg.aiScope = "full".equalsIgnoreCase(scope) ? "full" : "tool";
+                Object ctx = in.get("ctxLimit");
+                if (ctx instanceof Number) {
+                    int n = ((Number) ctx).intValue();
+                    cfg.aiCtxLimit = n < 20000 ? 20000 : (n > 2000000 ? 2000000 : n);
+                }
                 String key = str(in.get("apiKey"));
                 // 空字符串表示"保持原值"，传 "***clear***" 表示清除
                 if (key != null && !key.trim().isEmpty()) {
@@ -832,6 +932,7 @@ public final class ApiRoutes {
                 Map<String, Object> r = LocalApiServer.map("ok", true);
                 r.put("hasKey", cfg.aiApiKey != null && !cfg.aiApiKey.trim().isEmpty());
                 r.put("keyMask", maskKey(cfg.aiApiKey));
+                r.put("ctxLimit", cfg.aiCtxLimit);
                 return r;
             }
         });
@@ -875,6 +976,19 @@ public final class ApiRoutes {
             out.add(new String[]{String.valueOf(role), String.valueOf(content)});
         }
         return out;
+    }
+
+    /** 会话 id 必须是纯文件名，拒绝 .. / 路径分隔符，防目录穿越。 */
+    private static String safeSessionId(String id) {
+        if (id == null) return "";
+        String s = id.trim();
+        if (s.isEmpty()) return "";
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            boolean ok = Character.isLetterOrDigit(ch) || ch == '-' || ch == '_';
+            if (!ok) return "";
+        }
+        return s;
     }
 
     /** API Key 掩码显示。 */

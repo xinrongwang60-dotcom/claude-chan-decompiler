@@ -60,6 +60,7 @@ const aiKeyMask = ref('')
 const aiModel = ref('deepseek-chat')
 const aiProto = ref('openai')
 const aiScope = ref('tool')
+const aiCtxLimit = ref(350000)
 /** wxr 2026-12-06：常用模型一键填充（地址/协议/模型名一起带出）。 */
 const MODEL_PRESETS = [
   { label: 'Claude Fable 5.2（Anthropic）', model: 'claude-fable-5-2', baseUrl: 'https://api.anthropic.com', proto: 'anthropic' },
@@ -106,7 +107,7 @@ onMounted(async () => {
     const c = await api.config()
     fontSize.value = c.fontSize || 13
     scale.value = c.scale || 100
-    theme.value = c.theme || 'dark'
+    theme.value = c.theme || 'light'
     lang.value = c.lang || 'zh'
   } catch {
     /* 忽略：设置页允许在未连上后端时打开 */
@@ -117,6 +118,7 @@ onMounted(async () => {
     aiModel.value = a.model || ''
     aiProto.value = a.proto || 'openai'
     aiScope.value = a.scope || 'tool'
+    aiCtxLimit.value = a.ctxLimit || 350000
     aiKeyMask.value = a.keyMask || ''
   } catch {
     /* 忽略 */
@@ -151,6 +153,7 @@ async function saveAi() {
       model: aiModel.value,
       proto: aiProto.value,
       scope: aiScope.value,
+      ctxLimit: aiCtxLimit.value,
       // 空串表示保持原 Key 不变
       apiKey: aiKey.value.trim() ? aiKey.value.trim() : undefined,
     })
@@ -255,6 +258,16 @@ async function onLangChange(code: string) {
               <el-radio-button value="tool">仅本工具</el-radio-button>
               <el-radio-button value="full">完全访问</el-radio-button>
             </el-radio-group>
+          </el-form-item>
+          <el-form-item label="上下文上限">
+            <el-input-number
+              v-model="aiCtxLimit"
+              :min="20000"
+              :max="2000000"
+              :step="50000"
+              controls-position="right"
+            />
+            <span class="cc-ai-hint">字符数；超出后自动丢弃较早消息，防止长聊拖慢响应</span>
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="saveAi">保存 AI 设置</el-button>
@@ -373,6 +386,12 @@ async function onLangChange(code: string) {
 <style scoped>
 .cc-form :deep(.el-form-item) {
   margin-bottom: 18px;
+}
+
+.cc-ai-hint {
+  margin-left: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .cc-about {
