@@ -2,9 +2,9 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-> 🟢 **当前版本 v3.10.4（2026-12-08）** — Vue 3 + Electron 唯一正式界面；XLSX 单元格写回新增写前备份 + 写后结构校验，保证产物仍能被 Word/Excel/WPS 打开；YAML 增加缩进识别、Tab 检查、重复 key 与语法提醒。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
+> 🟢 **当前版本 v3.10.5（2026-12-08）** — Vue 3 + Electron 唯一正式界面；XLSX 单元格写回新增写前备份 + 写后结构校验，保证产物仍能被 Word/Excel/WPS 打开；YAML 增加缩进识别、Tab 检查、重复 key 与语法提醒；打开的文件可一键复制完整路径、一键在系统文件管理器中定位。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
 
-![Version](https://img.shields.io/badge/version-3.10.4-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.10.5-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
 
@@ -28,6 +28,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 🔎 **无扩展名内容识别**（v3.10.2）：没有格式的文件先嗅探内容再决定打开方式；代码、XML、JSON、YAML、SQL、Shell、Dockerfile 等按内容匹配 Monaco 高亮，压缩包内无后缀条目同样生效
 - 🧰 **开发格式五端对齐**（v3.10.3）：165 个开发/配置后缀在文件选择框、类型判定、语言映射、CLI 文本判定、Swing 高亮五处一致；扩展名映射优先于内容嗅探，修复 `.scss` 被误判成 PowerShell 及 `.yml`/`.properties`/`.hbs`/`.tf` 选不到或打不开的问题
 - 🛡️ **办公写回安全 + YAML 精细体验**（v3.10.4）：XLSX 写回前自动备份、写后按 ZIP/XML/工作表引用做结构校验，校验不过不覆盖原文件；界面可一键校验文件结构；YAML 自动识别缩进宽度、Tab 缩进报错、重复 key / 冒号空格 / 引号闭合提醒，缩进可视化并显示在状态条
+- 📍 **文件路径操作**（v3.10.5）：文件菜单与标签右键菜单都能复制当前文件完整路径、在系统文件管理器中定位并选中文件；工程内文件自动拼接工程根路径，压缩包内文件定位到外层压缩包
 - ⚡ **并行解包与即时反馈**（拖入文件立即弹出进度框，多线程解包 215MB fat jar 约 300ms，随时可取消）
 - 🚀 **多进程并行反编译**（Fernflower / CFR 切批后按 CPU 核数多进程并行、上限 8，超大 jar / 大包全量反编译接近核数倍提速；jadx 线程按核数自适应；取消一次终止全部工作进程）
 - 📦 **一键导出反编译工程**（Ctrl+Shift+E，完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开，215MB fat jar 33 秒）
@@ -70,7 +71,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 下载安装
 
-> 📌 **当前最新版本：v3.10.4**（2026-12-08）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）
+> 📌 **当前最新版本：v3.10.5**（2026-12-08）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）
 
 
 

@@ -29,6 +29,8 @@ export default {
     recentTitle: 'Recent Files',
     recentEmpty: 'No recent files',
     recentClear: 'Clear List',
+    copyFullPath: 'Copy Full Path',
+    openLocation: 'Open Containing Folder',
     find: 'Find',
     replace: 'Replace',
     search: 'Full-text Search',

@@ -57,6 +57,10 @@ contextBridge.exposeInMainWorld('ccElectron', {
   pickFolder: () => ipcRenderer.invoke('cc-pick-folder'),
   /** wxr 2026-12-06：另存为对话框，返回目标路径。 */
   saveFile: (defaultName) => ipcRenderer.invoke('cc-save-file', defaultName),
+  /** v3.10.5 wxr：复制文本到系统剪贴板。 */
+  copyText: (text) => ipcRenderer.invoke('cc-copy-text', text),
+  /** v3.10.5 wxr：在系统文件管理器中定位并选中文件。 */
+  showItemInFolder: (filePath) => ipcRenderer.invoke('cc-reveal-file', filePath),
   /** wxr 2026-12-06：退出应用。 */
   quit: () => ipcRenderer.send('cc-quit'),
   /**

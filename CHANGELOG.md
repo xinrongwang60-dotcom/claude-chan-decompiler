@@ -1,5 +1,13 @@
 # 更新日志
 
+## 3.10.5 打开文件路径操作（wxr 2026-12-08）
+
+- 用户反馈「打开的文件要有复制完整路径和一键打开文件所在位置」：文件菜单与标签右键菜单同时新增「复制完整路径」「打开文件所在位置」。
+- 路径解析覆盖四类标签：独立打开的本地文件直接用 `sourcePath`；工程内文件用工程根目录 + 相对路径拼接；压缩包标签定位到压缩包本体；压缩包内条目复制为「压缩包!条目」并定位到外层压缩包。
+- Electron 主进程新增 `cc-copy-text` 与 `cc-reveal-file` IPC，分别用 `clipboard.writeText` 与 `shell.showItemInFolder`，绕开 `file://` 下渲染进程剪贴板权限问题；浏览器模式自动回退 Clipboard API / `execCommand`，并提示不支持直接定位。
+- 新增 `selfcheck` 静态门禁「文件路径操作」，防止菜单、IPC、preload、中英文案任一处漏改；`npm run typecheck` 通过。
+- 版本 3.10.5 / BUILD_TAG 20261208.7；README / STABLE / MCP / package.json / Config 同步。
+
 ## 3.10.4 办公写回安全 + YAML 精细体验（wxr 2026-12-08）
 
 - 用户关注「办公文档在咱软件改完保存后别打不开」：新增 `OfficeValidator.java`，对 ZIP 完整性、OOXML 必需部件、所有 XML/rels 的 well-formed、workbook→sheet 关系、单元格引用重复、条目数/解压总量做流式校验。

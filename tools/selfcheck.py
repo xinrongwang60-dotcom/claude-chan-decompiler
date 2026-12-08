@@ -222,6 +222,39 @@ def check_yaml_lint(ctx):
     ctx.record("门禁", "YAML 语法诊断", code == 0, note)
 
 
+def check_file_path_actions(ctx):
+    """v3.10.5：打开文件的完整路径复制与系统定位必须五端齐全。"""
+    files = {
+        "app": os.path.join(BASE, "web", "src", "App.vue"),
+        "main": os.path.join(BASE, "web", "electron", "main.cjs"),
+        "preload": os.path.join(BASE, "web", "electron", "preload.cjs"),
+        "zh": os.path.join(BASE, "web", "src", "locales", "zh.ts"),
+        "en": os.path.join(BASE, "web", "src", "locales", "en.ts"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "文件路径操作", False, "读取 %s 失败: %s" % (key, e))
+            return
+    checks = {
+        "app": ["case 'copyPath':", "case 'openLocation':", "function copyPathOf", "function revealPathOf"],
+        "main": ["ipcMain.handle('cc-copy-text'", "ipcMain.handle('cc-reveal-file'", "clipboard.writeText", "shell.showItemInFolder"],
+        "preload": ["copyText: (text)", "showItemInFolder: (filePath)"],
+        "zh": ["copyFullPath:", "openLocation:"],
+        "en": ["copyFullPath:", "openLocation:"],
+    }
+    missing = []
+    for key, needles in checks.items():
+        for needle in needles:
+            if needle not in texts[key]:
+                missing.append("%s:%s" % (key, needle))
+    ctx.record("门禁", "文件路径操作", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:6]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -237,6 +270,7 @@ def step_gates(ctx):
 
     check_devfile_maps(ctx)
     check_yaml_lint(ctx)
+    check_file_path_actions(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
     # 本地有 web/release 时必须核对它确实比 web/dist 与 dist/ClaudeChan.jar 新；

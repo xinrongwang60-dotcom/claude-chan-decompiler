@@ -15,7 +15,7 @@
  * Electron 主进程直接跑 JS，不走 Vite 编译；写成 .cjs 免去额外的
  * TS→JS 编译步骤与 tsconfig 的 moduleResolution 坑，打包最稳。
  */
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu } = require('electron')
 const path = require('path')
 const { spawn } = require('child_process')
 const { existsSync } = require('fs')
@@ -360,6 +360,35 @@ ipcMain.handle('cc-save-file', async (_e, defaultName) => {
     defaultPath: defaultName || undefined,
   })
   return r.canceled ? null : r.filePath
+})
+
+/**
+ * v3.10.5 wxr：复制完整路径。
+ * 渲染进程直接写剪贴板在 file:// 下可能没有权限，统一走主进程最稳。
+ */
+ipcMain.handle('cc-copy-text', async (_e, text) => {
+  if (typeof text !== 'string' || !text) return false
+  try {
+    clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+})
+
+/**
+ * v3.10.5 wxr：在系统文件管理器中定位并选中文件。
+ * 路径不存在时直接返回 false，前端给出提示，不打开空文件夹。
+ */
+ipcMain.handle('cc-reveal-file', async (_e, filePath) => {
+  if (typeof filePath !== 'string' || !filePath) return false
+  try {
+    if (!existsSync(filePath)) return false
+    shell.showItemInFolder(filePath)
+    return true
+  } catch {
+    return false
+  }
 })
 
 /** IPC：退出应用。 */

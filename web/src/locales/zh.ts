@@ -31,6 +31,8 @@ export default {
     recentTitle: '最近打开',
     recentEmpty: '暂无最近打开记录',
     recentClear: '清空列表',
+    copyFullPath: '复制完整路径',
+    openLocation: '打开文件所在位置',
     find: '查找',
     replace: '替换',
     search: '全文搜索',

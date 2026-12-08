@@ -11,7 +11,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAppStore } from '@/stores/app'
+import { useAppStore, type TabItem } from '@/stores/app'
 import FileTree from '@/components/FileTree.vue'
 import ContentViewer from '@/components/ContentViewer.vue'
 import { baseName, kindOfPath } from '@/utils/fileKind'
@@ -358,6 +358,12 @@ async function onMenu(cmd: string) {
     case 'recent':
       openRecent()
       break
+    case 'copyPath':
+      copyActivePath()
+      break
+    case 'openLocation':
+      revealActiveFile()
+      break
     case 'closeFile':
       closeActive()
       break
@@ -586,12 +592,131 @@ function onDocKeyDown(e: KeyboardEvent) {
 }
 
 const tabMenuIndex = computed(() => store.tabs.findIndex((x) => x.key === tabMenu.value.key))
+const tabMenuTab = computed(() => store.tabs.find((x) => x.key === tabMenu.value.key) || null)
+const tabMenuPath = computed(() => (tabMenuTab.value ? tabPathOf(tabMenuTab.value).display : ''))
+const tabMenuLocatePath = computed(() => (tabMenuTab.value ? tabPathOf(tabMenuTab.value).locate : ''))
+
+/** 判断字符串是否已经是绝对路径（Windows 盘符 / UNC / POSIX）。 */
+function isAbsolutePath(p: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\') || p.startsWith('/')
+}
+
+/** 拼接工程根目录与相对路径，保留原路径的分隔符风格。 */
+function joinPath(root: string, rel: string): string {
+  if (!root) return ''
+  if (isAbsolutePath(rel)) return rel
+  const sep = root.includes('\\') && !root.includes('/') ? '\\' : '/'
+  return root.replace(/[\\/]+$/, '') + sep + rel.replace(/^[\\/]+/, '')
+}
+
+/**
+ * 取标签对应的本地路径。
+ * - 独立打开的文件 / 办公 / 媒体 / 压缩包：sourcePath 就是磁盘路径；
+ * - 工程内文件：inputPath + rel；
+ * - 压缩包内条目：复制用「压缩包!条目」，定位仍选中外层压缩包。
+ */
+function tabPathOf(tab: TabItem): { display: string; locate: string } {
+  if (tab.sourcePath) return { display: tab.sourcePath, locate: tab.sourcePath }
+  if (tab.archive?.path) return { display: tab.archive.path, locate: tab.archive.path }
+  if (tab.rel.startsWith('archive:')) {
+    const rest = tab.rel.slice('archive:'.length)
+    const container = rest.split('!')[0] || ''
+    const tail = rest.slice(container.length + 1)
+    return { display: container + (tail ? '!' + tail : ''), locate: container }
+  }
+  const rel = tab.rel.startsWith('doc:') ? tab.rel.slice(4) : tab.rel
+  const full = joinPath(store.inputPath || '', rel)
+  return { display: full, locate: full }
+}
+
+/** 剪贴板写入：优先 Electron 主进程，浏览器再退到 Clipboard API / execCommand。 */
+async function copyText(text: string): Promise<boolean> {
+  const w = window as any
+  if (w.ccElectron?.copyText) {
+    try { return !!(await w.ccElectron.copyText(text)) } catch { return false }
+  }
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(ta)
+      return ok
+    } catch {
+      return false
+    }
+  }
+}
+
+/** 复制指定标签的完整路径。 */
+async function copyPathOf(key: string) {
+  const tab = store.tabs.find((x) => x.key === key) || store.activeTab
+  if (!tab) {
+    ElMessage.warning('请先打开一个文件')
+    return
+  }
+  const p = tabPathOf(tab).display
+  if (!p) {
+    ElMessage.warning('当前文件没有本地路径')
+    return
+  }
+  const ok = await copyText(p)
+  if (ok) ElMessage.success('已复制完整路径：' + p)
+  else ElMessage.error('复制失败，请手动复制：' + p)
+}
+
+/** 在系统文件管理器中定位并选中文件。 */
+async function revealPathOf(key: string) {
+  const tab = store.tabs.find((x) => x.key === key) || store.activeTab
+  if (!tab) {
+    ElMessage.warning('请先打开一个文件')
+    return
+  }
+  const p = tabPathOf(tab).locate
+  if (!p) {
+    ElMessage.warning('当前文件没有本地路径')
+    return
+  }
+  const w = window as any
+  if (w.ccElectron?.showItemInFolder) {
+    const ok = await w.ccElectron.showItemInFolder(p)
+    if (ok) ElMessage.success('已在文件管理器中定位：' + p)
+    else ElMessage.error('定位失败，文件可能已被移动或删除：' + p)
+    return
+  }
+  // 浏览器模式没有系统文件管理器权限，至少把路径复制出来。
+  const copied = await copyText(p)
+  ElMessage.info(copied ? '浏览器模式不支持直接定位，已复制路径：' + p : '浏览器模式不支持直接定位，路径：' + p)
+}
+
+/** 对当前活动文件复制路径 / 定位。 */
+function copyActivePath() {
+  copyPathOf(store.activeTabKey)
+}
+function revealActiveFile() {
+  revealPathOf(store.activeTabKey)
+}
 
 /** 执行右键菜单动作。 */
-async function onTabMenu(action: 'close' | 'others' | 'left' | 'right' | 'all') {
+async function onTabMenu(action: 'close' | 'others' | 'left' | 'right' | 'all' | 'copyPath' | 'openLocation') {
   const key = tabMenu.value.key
   const idx = tabMenuIndex.value
   closeTabMenu()
+  if (action === 'copyPath') {
+    await copyPathOf(key)
+    return
+  }
+  if (action === 'openLocation') {
+    await revealPathOf(key)
+    return
+  }
   if (idx < 0) return
   let keys: string[] = []
   if (action === 'close') keys = [key]
@@ -718,6 +843,12 @@ async function beforeUnload(e: BeforeUnloadEvent) {
               </el-dropdown-item>
               <el-dropdown-item command="recent">
                 <el-icon class="cc-mi"><clock /></el-icon>{{ $t('app.recent') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="copyPath" :disabled="!store.activeTab" divided>
+                <el-icon class="cc-mi"><document /></el-icon>{{ $t('app.copyFullPath') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="openLocation" :disabled="!store.activeTab">
+                <el-icon class="cc-mi"><folder-opened /></el-icon>{{ $t('app.openLocation') }}
               </el-dropdown-item>
               <el-dropdown-item command="save" divided>
                 <el-icon class="cc-mi"><files /></el-icon>{{ $t('app.save') }}
@@ -965,6 +1096,23 @@ async function beforeUnload(e: BeforeUnloadEvent) {
       :style="{ left: tabMenu.x + 'px', top: tabMenu.y + 'px' }"
       @contextmenu.prevent
     >
+      <div
+        class="cc-tab-menu-item"
+        :class="{ disabled: !tabMenuPath }"
+        :title="tabMenuPath"
+        @click="tabMenuPath && onTabMenu('copyPath')"
+      >
+        {{ $t('app.copyFullPath') }}
+      </div>
+      <div
+        class="cc-tab-menu-item"
+        :class="{ disabled: !tabMenuLocatePath }"
+        :title="tabMenuLocatePath"
+        @click="tabMenuLocatePath && onTabMenu('openLocation')"
+      >
+        {{ $t('app.openLocation') }}
+      </div>
+      <div class="cc-tab-menu-sep" />
       <div class="cc-tab-menu-item" @click="onTabMenu('close')">
         {{ $t('app.tabClose') }}
       </div>
