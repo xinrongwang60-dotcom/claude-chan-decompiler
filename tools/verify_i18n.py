@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
 # wxr 2026-12-04: 校验全部 i18n 资源：可解析、key 在 en 基准内、无重复 key、转义有效
+# 2026-12-08 修复：原先硬编码 messages_zh_TW.properties（下划线），实际文件是连字符
+#   messages_zh-TW.properties，脚本直接 FileNotFoundError 崩溃。改为按目录动态发现 +
+#   相对仓库路径，避免以后新增/改名语言再次把校验搞挂。
 import io, os, re
 
-RES = r"D:\wxr-tools\decompiler-cn\res\i18n"
-OUT = r"D:\wxr-tools\decompiler-cn\build\_i18n_verify.txt"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RES = os.path.join(BASE, "res", "i18n")
+OUT = os.path.join(BASE, "build", "_i18n_verify.txt")
 
 def parse(path):
     ks, dup = {}, []
@@ -23,9 +27,12 @@ def parse(path):
     return ks, dup
 
 rep = []
-files = ["messages.properties", "messages_en.properties", "messages_ja.properties",
-         "messages_ko.properties", "messages_zh_TW.properties"] + \
-        ["messages_%s.properties" % l for l in ["fr", "de", "es", "pt", "it", "ru", "vi"]]
+# 动态发现全部 messages*.properties；messages.properties 是基准，排在前面
+files = sorted(f for f in os.listdir(RES)
+               if f.startswith("messages") and f.endswith(".properties"))
+files.sort(key=lambda f: (f != "messages.properties", f))
+if not files or "messages.properties" not in files:
+    raise SystemExit("i18n 资源目录缺少基准 messages.properties: " + RES)
 base, _ = parse(os.path.join(RES, "messages.properties"))
 en, _ = parse(os.path.join(RES, "messages_en.properties"))
 allkeys_ok = True

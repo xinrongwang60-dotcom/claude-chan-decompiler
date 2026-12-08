@@ -1,14 +1,18 @@
 # -*- coding: utf-8 -*-
 # wxr 2026-12-04: 编译并单跑 Gui340SmokeTest（headless 不可用，需桌面会话；结果写文件）
+# 2026-12-08 修复：编译输出目录需先创建，否则 javac 报「找不到目录」。
+import os
 import subprocess
 
-BASE = r"D:\wxr-tools\decompiler-cn"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JDK = r"D:\jdk8\jdk8u512-b09\bin"
-CP = BASE + r"\dist\ClaudeChan.jar" + ";" + BASE + r"\lib\rsyntaxtextarea.jar" + ";" + BASE + r"\build\_t33"
+OUT = os.path.join(BASE, "build", "_t33")
+os.makedirs(OUT, exist_ok=True)
+CP = BASE + r"\dist\ClaudeChan.jar" + ";" + BASE + r"\lib\rsyntaxtextarea.jar" + ";" + OUT
 
 c = subprocess.run([JDK + r"\javac.exe", "-encoding", "UTF-8", "-nowarn",
-                    "-cp", BASE + r"\dist\ClaudeChan.jar", "-d", BASE + r"\build\_t33",
-                    BASE + r"\_test\Gui340SmokeTest.java"], capture_output=True)
+                    "-cp", BASE + r"\dist\ClaudeChan.jar", "-d", OUT,
+                    os.path.join(BASE, "_test", "Gui340SmokeTest.java")], capture_output=True)
 o = (c.stdout + c.stderr).decode("gbk", "replace")
 if c.returncode != 0:
     open(BASE + r"\build\_gui340_test.txt", "w", encoding="utf-8").write("COMPILE FAIL\n" + o[:3000])
