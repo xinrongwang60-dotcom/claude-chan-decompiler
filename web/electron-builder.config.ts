@@ -24,9 +24,21 @@ const config: Configuration = {
     'dist/**/*',
     'electron/**/*',
     'package.json',
-    // v3.8.0 wxr：前端依赖已在 vite build 阶段静态编译进 dist/，运行时不需要 node_modules。
-    // 不排除的话 asar 会多背 150MB，安装包白白变大。
-    '!node_modules/**/*',
+    // v3.10.8 wxr：前端依赖仍在 vite build 阶段静态编译进 dist/；
+    // 但 electron-updater 是主进程运行时依赖，必须随 asar 一起打进去。
+    // electron-builder 默认只收 dependencies 里的生产依赖，不会把 devDependencies
+    // 那 150MB 前端工具链带进来，所以这里不再一刀切排除 node_modules。
+  ],
+
+  // v3.10.8 wxr：electron-updater 从 GitHub Releases latest 读取 latest.yml。
+  // 没有 publish 配置，electron-builder 不会生成更新元数据，安装包就永远发现不了新版。
+  publish: [
+    {
+      provider: 'github',
+      owner: 'xinrongwang60-dotcom',
+      repo: 'claude-chan-decompiler',
+      releaseType: 'release',
+    },
   ],
 
   // v3.8.0 wxr：直接用本地已下载的 Electron 运行时，跳过 app-builder 的在线下载。

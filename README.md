@@ -2,9 +2,9 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-> 🟢 **当前版本 v3.10.7（2026-12-08）** — Vue 3 + Electron 唯一正式界面；修复 Word 图文混排时重复图片、表格内图片、页眉/页脚图片丢失，补齐 Excel 工作表插图展示；PDF 扫描件渲染稳定性同步增强。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
+> 🟢 **当前版本 v3.10.8（2026-12-08）** — Vue 3 + Electron 唯一正式界面；安装包支持自动识别最新版、后台下载、一键安装并重启，更新完直接可用。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
 
-![Version](https://img.shields.io/badge/version-3.10.7-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.10.8-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
 
@@ -31,6 +31,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 📍 **文件路径操作**（v3.10.5）：文件菜单与标签右键菜单都能复制当前文件完整路径、在系统文件管理器中定位并选中文件；工程内文件自动拼接工程根路径，压缩包内文件定位到外层压缩包
 - ✨ **打开/关闭体验优化**（v3.10.6）：打开时状态栏显示进度、成功后带文件类型提示；重复打开改为“已切换到该文件”；关闭确认列出具体未保存文件名，关闭后给出轻量反馈；状态栏直接显示当前文件完整路径，点击即可复制；修复 PDF 误走文本打开链路的问题
 - 🖼️ **图文混排完整展示**（v3.10.7）：Word 同段多图、重复图片、表格内图片、文本框 / VML 图片、页眉页脚图片全部保留并按原文顺序展示；修复 OOXML 绝对路径关系拼错导致图片丢失；Excel 工作表插图与 media 兜底图片可查看；PPT 同页重复图片不再被去重；PDF 扫描件渲染清晰度与容错增强
+- 🔄 **安装包自动更新**（v3.10.8）：启动后台识别最新版并自动下载，下载完成一键安装重启，更新完直接回到可用状态；帮助菜单可手动检查，退出时自动安装已下载更新
 - ⚡ **并行解包与即时反馈**（拖入文件立即弹出进度框，多线程解包 215MB fat jar 约 300ms，随时可取消）
 - 🚀 **多进程并行反编译**（Fernflower / CFR 切批后按 CPU 核数多进程并行、上限 8，超大 jar / 大包全量反编译接近核数倍提速；jadx 线程按核数自适应；取消一次终止全部工作进程）
 - 📦 **一键导出反编译工程**（Ctrl+Shift+E，完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开，215MB fat jar 33 秒）
@@ -39,7 +40,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 🖥 **Vue 3 重写版（v3.8.0 起为唯一正式界面）**：后端 Java 逻辑一行未改，全部能力经**本地 HTTP 桥接层**（25+ 个接口、随机端口 + token 校验、零第三方依赖）开放给前端；界面为 Vue 3 + Element Plus + Monaco Editor，菜单/对话框/表单观感由成熟组件库保证，大文件自动切轻量视图不卡顿，登录动画与桌面图标沿用原版。**旧版 Swing 界面已打包封存，不再维护、不再发布。**
 - 🤖 **AI 助手真接通（v3.8.0）**：LLM 调用下沉到 core 层，Swing 与 Vue 共用同一份实现；OpenAI 兼容与 Anthropic 官方双协议；AI 可经工具桥调用本工具的分析能力（列清单/找入口/解读类/读源码/搜代码/查 API 调用/找字符串引用/看安全线索/看字节码），结果回喂后继续回答；权限两档（仅本工具只读 / 完全访问），API Key 只回传掩码不明文回显。
 - ⚙️ **Vue 设置中心（v3.8.0）**：界面（字号/整体缩放/编辑器字号/主题/语言）、AI 助手（地址/协议/Key/模型/默认权限）、关于三页签；语言切换**立即生效**并写回后端配置；另有引擎参数面板与历史备份面板，与 Swing 侧同一套后端配置。
-- 🔔 **应用内更新检查**：启动后台检查新版本（24h 一次，可关），发现新版弹提示并显示更新说明，一键打开下载页；只提示不替换文件，零破坏风险。
+- 🔔 **安装包自动更新**（v3.10.8）：启动后延迟检查新版（每 6 小时复查），发现后自动后台下载并显示进度；下载完成一键「安装并重启」，退出时也会自动安装已下载更新；帮助菜单可手动检查，MSI 等场景提供发布页兜底；安装前会确认未保存文件，避免丢改动。
 - 🖌 **文本格式识别**（java / xml / json / yml / properties / sql / js / css / html / md / bat / sh / log 等自动识别并语法高亮）
 - 🔗 **外部编辑器联动**（右键 / 文件菜单用 Notepad++ / VS Code / Sublime 打开当前文件并跳到光标行，大文件秒开）
 - 🔍 **Notepad++ 风格查找替换**（Ctrl+F / Ctrl+H 弹出五页签大对话框：查找 / 替换 / 文件查找 / 工程中查找 / 标记；普通 / 扩展 / 正则 + 全词 / 大小写 / 循环 / 反向；文件查找后台扫描可取消，「在文件中替换」保持原编码并自动备份进历史库；标记 = 行号槽旗标）
@@ -73,7 +74,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 下载安装
 
-> 📌 **当前最新版本：v3.10.7**（2026-12-08）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）
+> 📌 **当前最新版本：v3.10.8**（2026-12-08）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
 
 
 

@@ -61,6 +61,18 @@ contextBridge.exposeInMainWorld('ccElectron', {
   copyText: (text) => ipcRenderer.invoke('cc-copy-text', text),
   /** v3.10.5 wxr：在系统文件管理器中定位并选中文件。 */
   showItemInFolder: (filePath) => ipcRenderer.invoke('cc-reveal-file', filePath),
+  /** v3.10.8 wxr：安装包自动更新桥接。 */
+  getUpdateState: () => ipcRenderer.invoke('cc-update-state'),
+  checkUpdates: (manual) => ipcRenderer.invoke('cc-update-check', !!manual),
+  installUpdate: () => ipcRenderer.invoke('cc-update-install'),
+  openUpdateRelease: () => ipcRenderer.invoke('cc-update-open-release'),
+  onUpdateEvent: (cb) => {
+    const listener = (_e, state) => {
+      try { cb && cb(state) } catch { /* ignore */ }
+    }
+    ipcRenderer.on('cc-update-event', listener)
+    return () => ipcRenderer.removeListener('cc-update-event', listener)
+  },
   /** wxr 2026-12-06：退出应用。 */
   quit: () => ipcRenderer.send('cc-quit'),
   /**

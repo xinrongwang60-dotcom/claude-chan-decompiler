@@ -223,6 +223,20 @@ def check_yaml_lint(ctx):
     ctx.record("门禁", "YAML 语法诊断", code == 0, note)
 
 
+def check_auto_update_runtime(ctx):
+    """v3.10.8：用假 Electron 驱动真实 updater.cjs，验证检查/下载/安装链路。"""
+    node = shutil.which("node")
+    if not node:
+        ctx.record("门禁", "自动更新运行时回归", True, "未找到 node，跳过")
+        return
+    script = os.path.join(BASE, "tools", "check_auto_update_runtime.cjs")
+    code, out = run([node, script], cwd=BASE, timeout=120)
+    note = ""
+    if code != 0:
+        note = " | ".join([l for l in out.strip().splitlines() if l.strip()][-3:])[:160]
+    ctx.record("门禁", "自动更新运行时回归", code == 0, note)
+
+
 def check_file_path_actions(ctx):
     """v3.10.5：打开文件的完整路径复制与系统定位必须五端齐全。"""
     files = {
@@ -285,6 +299,47 @@ def check_frontend_ux(ctx):
                "" if not missing else "缺少 " + ", ".join(missing[:6]))
 
 
+def check_auto_update(ctx):
+    """v3.10.8：安装包自动更新链路必须完整，防止只装依赖不接线。"""
+    files = {
+        "main": os.path.join(BASE, "web", "electron", "main.cjs"),
+        "updater": os.path.join(BASE, "web", "electron", "updater.cjs"),
+        "preload": os.path.join(BASE, "web", "electron", "preload.cjs"),
+        "app": os.path.join(BASE, "web", "src", "App.vue"),
+        "builder": os.path.join(BASE, "web", "electron-builder.config.ts"),
+        "workflow": os.path.join(BASE, ".github", "workflows", "release.yml"),
+        "zh": os.path.join(BASE, "web", "src", "locales", "zh.ts"),
+        "en": os.path.join(BASE, "web", "src", "locales", "en.ts"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "安装包自动更新", False, "读取 %s 失败: %s" % (key, e))
+            return
+    checks = {
+        "main": ["require('./updater.cjs')", "initAutoUpdater()", "stopAutoUpdater()"],
+        "updater": ["electron-updater", "setFeedURL", "autoDownload = true",
+                    "autoInstallOnAppQuit = true", "cc-update-check", "cc-update-install"],
+        "preload": ["getUpdateState", "checkUpdates", "installUpdate", "onUpdateEvent"],
+        "app": ["case 'checkUpdate'", "initUpdateBridge", "updateCardVisible",
+                "installUpdate", "openUpdateRelease"],
+        "builder": ["publish: [", "provider: 'github'", "repo: 'claude-chan-decompiler'"],
+        "workflow": ["web/release/latest*.yml", "web/release/*.blockmap"],
+        "zh": ["checkUpdate:", "updateFound:", "updateReady:", "updateInstall:", "updateDirty:"],
+        "en": ["checkUpdate:", "updateFound:", "updateReady:", "updateInstall:", "updateDirty:"],
+    }
+    missing = []
+    for key, needles in checks.items():
+        for needle in needles:
+            if needle not in texts[key]:
+                missing.append("%s:%s" % (key, needle))
+    ctx.record("门禁", "安装包自动更新", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:6]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -302,6 +357,8 @@ def step_gates(ctx):
     check_yaml_lint(ctx)
     check_file_path_actions(ctx)
     check_frontend_ux(ctx)
+    check_auto_update(ctx)
+    check_auto_update_runtime(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
     # 本地有 web/release 时必须核对它确实比 web/dist 与 dist/ClaudeChan.jar 新；
@@ -333,6 +390,8 @@ def check_desktop_freshness(ctx):
         "app.jar": os.path.join(release, "win-unpacked", "resources", "app", "ClaudeChan.jar"),
         "installer.exe": os.path.join(release, "ClaudeChan-latest.exe"),
         "installer.msi": os.path.join(release, "ClaudeChan-latest.msi"),
+        # v3.10.8：没有 latest.yml，自动更新就发现不了新版。
+        "latest.yml": os.path.join(release, "latest.yml"),
     }
     missing = [name for name, path in required.items() if not os.path.isfile(path)]
     if missing:

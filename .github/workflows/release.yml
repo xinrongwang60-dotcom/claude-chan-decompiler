@@ -405,9 +405,13 @@ jobs:
         with:
           name: ClaudeChan-electron
           # wxr 2026-12-04: 一个 with 里不能写两个 path（YAML 重复键会让整个 workflow 解析失败 422）
+          # v3.10.8：latest.yml / latest_msi.yml 与 blockmap 是 electron-updater
+          # 识别新版、断线续传和增量下载的依据，必须与安装包一起上传。
           path: |
             web/release/*.exe
             web/release/*.msi
+            web/release/latest*.yml
+            web/release/*.blockmap
 
       - name: Attach electron installer to release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -416,3 +420,5 @@ jobs:
           files: |
             web/release/*.exe
             web/release/*.msi
+            web/release/latest*.yml
+            web/release/*.blockmap

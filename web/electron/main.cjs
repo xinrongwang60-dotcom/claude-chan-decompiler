@@ -19,6 +19,11 @@ const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu } = require(
 const path = require('path')
 const { spawn } = require('child_process')
 const { existsSync } = require('fs')
+/**
+ * v3.10.8 wxr：安装包自动更新。单独成模块，主进程只负责在 app ready 后初始化。
+ * 逻辑详见 electron/updater.cjs：延迟检查 → 自动下载 → 一键安装并重启。
+ */
+const { initAutoUpdater, stopAutoUpdater } = require('./updater.cjs')
 
 /**
  * wxr 2026-12-04：部分 Windows 机器（本机实测）Electron 33 GPU 子进程崩溃，
@@ -235,6 +240,9 @@ app.whenReady().then(() => {
    */
   Menu.setApplicationMenu(null)
 
+  // v3.10.8 wxr：自动更新与主流程解耦。检查失败只记状态、不弹窗、不阻断启动。
+  initAutoUpdater()
+
   // wxr 2026-12-04：先播登录动画（产品约定，与 Swing 版一致），后端同时异步启动。
   // 动画结束（cc-splash-done）后淡出并建主窗口；后端此时大概率已就绪。
   createSplashWindow()
@@ -254,6 +262,8 @@ app.whenReady().then(() => {
 })
 
 app.on('before-quit', () => {
+  // v3.10.8 wxr：停掉定时检查，避免退出阶段还在请求 GitHub Releases。
+  stopAutoUpdater()
   try {
     backendProc && backendProc.kill()
   } catch (e) {

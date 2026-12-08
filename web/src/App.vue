@@ -49,6 +49,68 @@ const tabMenuRef = ref<HTMLElement | null>(null)
 /** v3.10.6：打开大文件时的状态栏反馈，避免用户以为没反应。 */
 const openingName = ref('')
 
+/** v3.10.8：安装包自动更新状态（主进程常驻，前端只做展示与操作入口）。 */
+interface UpdateState {
+  status: 'idle' | 'unsupported' | 'checking' | 'available' | 'downloading'
+  | 'downloaded' | 'installing' | 'not-available' | 'error'
+  currentVersion: string
+  availableVersion: string
+  releaseDate: string
+  releaseNotes: string
+  percent: number
+  transferred: number
+  total: number
+  bytesPerSecond: number
+  manual: boolean
+  message: string
+  time: number
+}
+const updateState = ref<UpdateState>({
+  status: 'idle',
+  currentVersion: '',
+  availableVersion: '',
+  releaseDate: '',
+  releaseNotes: '',
+  percent: 0,
+  transferred: 0,
+  total: 0,
+  bytesPerSecond: 0,
+  manual: false,
+  message: '',
+  time: 0,
+})
+const updateDismissed = ref(false)
+let unsubUpdate: (() => void) | null = null
+
+const updateProgress = computed(() =>
+  Math.max(0, Math.min(100, Math.round(updateState.value.percent || 0))),
+)
+const updateCardVisible = computed(() => {
+  const st = updateState.value
+  const s = st.status
+  // 后台检查失败（网络不通等）不打扰用户；只有手动检查失败才显示错误卡。
+  const errorVisible = s === 'error' && st.manual
+  return !updateDismissed.value
+    && (s === 'available' || s === 'downloading' || s === 'downloaded'
+      || s === 'installing' || errorVisible)
+})
+const updateTitle = computed(() => {
+  const s = updateState.value
+  if (s.status === 'available') return t('app.updateFound', { version: s.availableVersion })
+  if (s.status === 'downloading') return t('app.updateDownloading', { percent: updateProgress.value })
+  if (s.status === 'downloaded') return t('app.updateReady', { version: s.availableVersion })
+  if (s.status === 'installing') return t('app.updateInstalling')
+  if (s.status === 'error') return t('app.updateErrorTitle')
+  return ''
+})
+const updateDetail = computed(() => {
+  const s = updateState.value
+  if (s.status === 'error') return s.message || t('app.updateErrorTitle')
+  if (s.status === 'available') return t('app.updateFoundDetail')
+  if (s.status === 'downloaded') return t('app.updateReadyDetail')
+  return ''
+})
+
 const dirtyLabel = computed(() => {
   const n = store.dirtyCount
   return n > 0 ? ` (${n} 个未保存)` : ''
@@ -177,6 +239,8 @@ watch(() => store.theme, applyThemeClass, { immediate: true })
 
 onMounted(async () => {
   await store.init()
+  // v3.10.8：更新状态由主进程持有，页面加载后补一次，避免错过启动期事件。
+  void initUpdateBridge()
   window.addEventListener('dragover', (e) => {
     e.preventDefault()
     dragging.value = true
@@ -202,6 +266,10 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  if (unsubUpdate) {
+    try { unsubUpdate() } catch { /* ignore */ }
+    unsubUpdate = null
+  }
   window.removeEventListener('mousedown', onDocMouseDown)
   window.removeEventListener('keydown', onDocKeyDown)
   window.removeEventListener('blur', closeTabMenu)
@@ -458,6 +526,9 @@ async function onMenu(cmd: string) {
       break
     case 'about':
       openSettings('about')
+      break
+    case 'checkUpdate':
+      checkUpdates(true)
       break
     case 'viewSearch':
       showSearch.value = !showSearch.value
@@ -856,6 +927,101 @@ async function closeActive() {
 }
 
 /** 退出应用。 */
+/** v3.10.8：接收主进程自动更新事件。只在状态切换时重新展开提示，避免反复打扰。 */
+function applyUpdateState(s: UpdateState | null) {
+  if (!s) return
+  const prev = updateState.value.status
+  updateState.value = Object.assign({}, updateState.value, s)
+  if (prev !== s.status) updateDismissed.value = false
+  if (s.manual && s.status === 'not-available') {
+    ElMessage.success(t('app.updateNoAvailable'))
+  }
+  if (s.manual && s.status === 'error' && s.message) {
+    ElMessage.error(t('app.updateFailed', { msg: s.message }))
+  }
+}
+
+/** v3.10.8：页面加载后补齐主进程已经产生的更新状态。 */
+async function initUpdateBridge() {
+  const w = window as any
+  if (!w.ccElectron || !w.ccElectron.getUpdateState) return
+  try {
+    if (w.ccElectron.onUpdateEvent) unsubUpdate = w.ccElectron.onUpdateEvent(applyUpdateState)
+  } catch {
+    unsubUpdate = null
+  }
+  try {
+    const r = await w.ccElectron.getUpdateState()
+    if (r && r.state) applyUpdateState(r.state)
+  } catch {
+    /* 更新检查失败不影响主界面 */
+  }
+}
+
+/** 帮助菜单「检查更新」：手动触发一次，结果立即反馈。 */
+async function checkUpdates(manual = true) {
+  const w = window as any
+  if (!w.ccElectron || !w.ccElectron.checkUpdates) {
+    if (manual) ElMessage.warning(t('app.updateUnsupported'))
+    return
+  }
+  updateDismissed.value = false
+  try {
+    const r = await w.ccElectron.checkUpdates(manual)
+    if (manual && r && !r.ok && r.message && updateState.value.status !== 'error') {
+      ElMessage.error(t('app.updateFailed', { msg: r.message }))
+    }
+  } catch (e: any) {
+    if (manual) ElMessage.error(t('app.updateFailed', { msg: e?.message || String(e) }))
+  }
+}
+
+/** 下载完成后的安装入口：先确认未保存修改，再让 electron-updater 替换并重启。 */
+async function installUpdate() {
+  const w = window as any
+  if (!w.ccElectron || !w.ccElectron.installUpdate) {
+    ElMessage.warning(t('app.updateUnsupported'))
+    return
+  }
+  if (store.dirtyCount > 0) {
+    const names = store.tabs.filter((x) => x.dirty).map((x) => x.title || x.key).join('、')
+    try {
+      await ElMessageBox.confirm(
+        t('app.updateDirty', { names }),
+        t('app.updateInstall'),
+        { type: 'warning', confirmButtonText: t('app.updateInstall'), cancelButtonText: t('app.cancel') },
+      )
+    } catch {
+      return
+    }
+  }
+  try {
+    const r = await w.ccElectron.installUpdate()
+    if (!r || !r.ok) {
+      ElMessage.error(t('app.updateFailed', { msg: (r && r.message) || '' }))
+      return
+    }
+    ElMessage.success(t('app.updateInstalling'))
+  } catch (e: any) {
+    ElMessage.error(t('app.updateFailed', { msg: e?.message || String(e) }))
+  }
+}
+
+function dismissUpdate() {
+  updateDismissed.value = true
+}
+
+async function openUpdateRelease() {
+  const w = window as any
+  if (!w.ccElectron || !w.ccElectron.openUpdateRelease) return
+  try {
+    const r = await w.ccElectron.openUpdateRelease()
+    if (r && !r.ok) ElMessage.error(t('app.updateFailed', { msg: r.message || '' }))
+  } catch {
+    /* 打开发布页失败不阻断主流程 */
+  }
+}
+
 function quitApp() {
   const w = window as any
   if (w.ccElectron?.quit) w.ccElectron.quit()
@@ -1010,6 +1176,9 @@ async function beforeUnload(e: BeforeUnloadEvent) {
             <el-dropdown-menu>
               <el-dropdown-item command="usage">
                 <el-icon class="cc-mi"><document /></el-icon>{{ $t('app.usage') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="checkUpdate" divided>
+                <el-icon class="cc-mi"><refresh /></el-icon>{{ $t('app.checkUpdate') }}
               </el-dropdown-item>
               <el-dropdown-item command="about">
                 <el-icon class="cc-mi"><star /></el-icon>{{ $t('app.about') }}
@@ -1224,6 +1393,34 @@ async function beforeUnload(e: BeforeUnloadEvent) {
       <div class="cc-tab-menu-sep" />
       <div class="cc-tab-menu-item" @click="onTabMenu('all')">
         {{ $t('app.tabCloseAll') }}
+      </div>
+    </div>
+
+    <!-- v3.10.8：自动更新提示卡。不遮挡编辑区，下载完成后一键安装并重启。 -->
+    <div v-if="updateCardVisible" class="cc-update-card" role="status" aria-live="polite">
+      <div class="cc-update-title">{{ updateTitle }}</div>
+      <div
+        v-if="updateState.status === 'downloading' || updateState.status === 'available'"
+        class="cc-update-progress"
+      >
+        <i :style="{ width: updateProgress + '%' }" />
+      </div>
+      <div v-if="updateDetail" class="cc-update-detail">{{ updateDetail }}</div>
+      <div class="cc-update-actions">
+        <el-button
+          v-if="updateState.status === 'downloaded' || updateState.status === 'installing'"
+          type="primary"
+          size="small"
+          :loading="updateState.status === 'installing'"
+          @click="installUpdate"
+        >
+          {{ $t('app.updateInstall') }}
+        </el-button>
+        <el-button v-if="updateState.status === 'error'" size="small" @click="checkUpdates(true)">
+          {{ $t('app.updateRetry') }}
+        </el-button>
+        <el-button size="small" @click="openUpdateRelease">{{ $t('app.updateRelease') }}</el-button>
+        <el-button size="small" text @click="dismissUpdate">{{ $t('app.updateLater') }}</el-button>
       </div>
     </div>
   </div>
@@ -1605,5 +1802,57 @@ async function beforeUnload(e: BeforeUnloadEvent) {
 /* wxr 2026-12-06：标签关闭按钮常显（Element Plus 默认只在该标签激活/悬停时显示） */
 .cc-tabs :deep(.el-tabs__item .is-icon-close) {
   visibility: visible;
+}
+
+/* v3.10.8：自动更新提示卡（固定在右下角，不抢焦点、不遮编辑区） */
+.cc-update-card {
+  position: fixed;
+  right: 18px;
+  bottom: 40px;
+  z-index: 3100;
+  width: 340px;
+  padding: 12px 14px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 10px;
+  background: var(--el-bg-color-overlay);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.2);
+  color: var(--el-text-color-primary);
+}
+
+.cc-update-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.cc-update-detail {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+  word-break: break-word;
+}
+
+.cc-update-progress {
+  height: 4px;
+  margin-top: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--el-fill-color);
+}
+
+.cc-update-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--el-color-primary);
+  transition: width 0.2s ease;
+}
+
+.cc-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
 }
 </style>

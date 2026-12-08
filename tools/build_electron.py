@@ -261,11 +261,13 @@ def main():
         os.path.join(rel, "win-unpacked", "resources", "app", "ClaudeChan.jar"),
         os.path.join(rel, "ClaudeChan-latest.exe"),
         os.path.join(rel, "ClaudeChan-latest.msi"),
+        # v3.10.8：自动更新元数据必须随包产出，否则用户端永远发现不了新版。
+        os.path.join(rel, "latest.yml"),
     ]
     missing = [p for p in must if not os.path.isfile(p)]
     if missing:
         raise SystemExit("桌面包产物缺失：\n  " + "\n  ".join(missing))
-    stale = [p for p in (must[0], must[2], must[3]) if os.path.getmtime(p) + 2 < started]
+    stale = [p for p in (must[0], must[2], must[3], must[4]) if os.path.getmtime(p) + 2 < started]
     if stale:
         raise SystemExit("桌面包仍是旧的：\n  " + "\n  ".join(stale))
     pkg_jar = must[1]

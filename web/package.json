@@ -1,6 +1,6 @@
 {
   "name": "claudechan-web",
-  "version": "3.10.7",
+  "version": "3.10.8",
   "private": true,
   "description": "Claude 大小姐反编译工坊 · Vue 3 前端（v3.8.0 重写）",
   "author": "wxr <2807660832@qq.com>",
@@ -16,7 +16,7 @@
     "electron:build": "vite build && electron-builder --config electron-builder.config.ts",
     "electron:pack": "vite build && electron-builder --dir --config electron-builder.config.ts"
   },
-  "comment": "v3.8.0 wxr：前端依赖全部只用于 vite build 阶段，产物已静态打包进 dist/，运行时不需要 node_modules。故统一放在 devDependencies，避免打进 asar 让安装包凭空多出 150MB。",
+  "comment": "v3.10.8 wxr：前端依赖只用于 vite build 阶段，放在 devDependencies；electron-updater 是 Electron 主进程运行时依赖，放在 dependencies 并随 asar 打包。",
   "devDependencies": {
     "@element-plus/icons-vue": "^2.3.1",
     "@vitejs/plugin-vue": "^5.2.1",
@@ -31,5 +31,8 @@
     "vue": "^3.5.13",
     "vue-i18n": "^10.0.5",
     "vue-tsc": "^2.1.10"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   }
 }
