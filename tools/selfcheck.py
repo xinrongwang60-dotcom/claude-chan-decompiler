@@ -223,6 +223,62 @@ def check_yaml_lint(ctx):
     ctx.record("门禁", "YAML 语法诊断", code == 0, note)
 
 
+def check_print_center(ctx):
+    """v3.11.0：打印中心必须在菜单、桥接、内容生成与主进程四端齐全。"""
+    files = {
+        "main": os.path.join(BASE, "web", "electron", "main.cjs"),
+        "preload": os.path.join(BASE, "web", "electron", "preload.cjs"),
+        "app": os.path.join(BASE, "web", "src", "App.vue"),
+        "dialog": os.path.join(BASE, "web", "src", "components", "PrintDialog.vue"),
+        "content": os.path.join(BASE, "web", "src", "utils", "printContent.ts"),
+        "print": os.path.join(BASE, "web", "electron", "print.cjs"),
+        "zh": os.path.join(BASE, "web", "src", "locales", "zh.ts"),
+        "en": os.path.join(BASE, "web", "src", "locales", "en.ts"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "打印中心", False, "读取 %s 失败: %s" % (key, e))
+            return
+    checks = {
+        "main": ["initPrinting(() => mainWindow)"],
+        "preload": ["printPrinters:", "printRender:", "printDo:", "printUrl:",
+                    "printSavePdf:", "printSaveUrl:"],
+        "app": ["showPrint", "PrintDialog v-model", "case 'print'", "openPrint()"],
+        "dialog": ["buildPrintPayload", "pageRanges", "marginTop", "printSavePdf"],
+        "content": ["buildPrintPayload", "wordHtml", "excelHtml", "pptHtml",
+                    "mode: 'pdf'", "cc-print-grid"],
+        "print": ["cc-print-printers", "cc-print-render", "cc-print-do",
+                  "cc-print-url", "getPrintersAsync", "printToPDF"],
+        "zh": ["print: '打印 / 打印预览'"],
+        "en": ["print: 'Print / Print Preview'"],
+    }
+    missing = []
+    for key, needles in checks.items():
+        for needle in needles:
+            if needle not in texts[key]:
+                missing.append("%s:%s" % (key, needle))
+    ctx.record("门禁", "打印中心", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:6]))
+
+
+def check_print_runtime(ctx):
+    """v3.11.0：用假 Electron 驱动真实 print.cjs，验证打印配置与 IPC。"""
+    node = shutil.which("node")
+    if not node:
+        ctx.record("门禁", "打印运行时回归", True, "未找到 node，跳过")
+        return
+    script = os.path.join(BASE, "tools", "check_print_runtime.cjs")
+    code, out = run([node, script], cwd=BASE, timeout=120)
+    note = ""
+    if code != 0:
+        note = " | ".join([l for l in out.strip().splitlines() if l.strip()][-3:])[:160]
+    ctx.record("门禁", "打印运行时回归", code == 0, note)
+
+
 def check_auto_update_runtime(ctx):
     """v3.10.8：用假 Electron 驱动真实 updater.cjs，验证检查/下载/安装链路。"""
     node = shutil.which("node")
@@ -359,6 +415,8 @@ def step_gates(ctx):
     check_frontend_ux(ctx)
     check_auto_update(ctx)
     check_auto_update_runtime(ctx)
+    check_print_center(ctx)
+    check_print_runtime(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
     # 本地有 web/release 时必须核对它确实比 web/dist 与 dist/ClaudeChan.jar 新；

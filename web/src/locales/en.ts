@@ -60,6 +60,7 @@ export default {
     nav: 'Code Navigation',
     engine: 'Engine Options',
     export: 'Export Gradle Project',
+    print: 'Print / Print Preview',
     history: 'History Backup',
     settings: 'Settings',
     theme: 'Theme',

@@ -23,6 +23,8 @@ import {
   ZoomOut, Refresh,
   // wxr 2026-12-06：顶栏主题切换图标
   Sunny, Moon, MagicStick, SwitchButton,
+  // wxr 2026-12-08：打印中心菜单图标
+  Printer,
 } from '@element-plus/icons-vue'
 
 import App from './App.vue'
@@ -66,6 +68,7 @@ const ICONS = {
   Moon,
   MagicStick,
   SwitchButton,
+  Printer,
 }
 for (const [name, comp] of Object.entries(ICONS)) {
   app.component(name, comp)

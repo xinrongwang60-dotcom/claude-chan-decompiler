@@ -1,6 +1,6 @@
 {
   "name": "claudechan-web",
-  "version": "3.10.8",
+  "version": "3.11.0",
   "private": true,
   "description": "Claude 大小姐反编译工坊 · Vue 3 前端（v3.8.0 重写）",
   "author": "wxr <2807660832@qq.com>",

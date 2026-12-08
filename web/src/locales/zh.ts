@@ -62,6 +62,7 @@ export default {
     nav: '代码导航',
     engine: '引擎参数',
     export: '导出 Gradle 工程',
+    print: '打印 / 打印预览',
     history: '历史备份',
     settings: '设置',
     theme: '主题',

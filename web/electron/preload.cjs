@@ -61,6 +61,13 @@ contextBridge.exposeInMainWorld('ccElectron', {
   copyText: (text) => ipcRenderer.invoke('cc-copy-text', text),
   /** v3.10.5 wxr：在系统文件管理器中定位并选中文件。 */
   showItemInFolder: (filePath) => ipcRenderer.invoke('cc-reveal-file', filePath),
+  /** v3.11.0 wxr：统一打印中心桥接。 */
+  printPrinters: () => ipcRenderer.invoke('cc-print-printers'),
+  printRender: (payload) => ipcRenderer.invoke('cc-print-render', payload),
+  printDo: (payload) => ipcRenderer.invoke('cc-print-do', payload),
+  printUrl: (payload) => ipcRenderer.invoke('cc-print-url', payload),
+  printSavePdf: (payload) => ipcRenderer.invoke('cc-print-save-pdf', payload),
+  printSaveUrl: (payload) => ipcRenderer.invoke('cc-print-save-url', payload),
   /** v3.10.8 wxr：安装包自动更新桥接。 */
   getUpdateState: () => ipcRenderer.invoke('cc-update-state'),
   checkUpdates: (manual) => ipcRenderer.invoke('cc-update-check', !!manual),

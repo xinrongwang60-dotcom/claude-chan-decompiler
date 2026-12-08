@@ -24,6 +24,11 @@ const { existsSync } = require('fs')
  * 逻辑详见 electron/updater.cjs：延迟检查 → 自动下载 → 一键安装并重启。
  */
 const { initAutoUpdater, stopAutoUpdater } = require('./updater.cjs')
+/**
+ * v3.11.0 wxr：统一打印中心。隐藏窗口渲染打印 HTML / PDF，
+ * 由主进程提供打印机枚举、打印预览 PDF、系统打印与 PDF 导出。
+ */
+const { initPrinting } = require('./print.cjs')
 
 /**
  * wxr 2026-12-04：部分 Windows 机器（本机实测）Electron 33 GPU 子进程崩溃，
@@ -242,6 +247,9 @@ app.whenReady().then(() => {
 
   // v3.10.8 wxr：自动更新与主流程解耦。检查失败只记状态、不弹窗、不阻断启动。
   initAutoUpdater()
+
+  // v3.11.0 wxr：打印中心 IPC。拿到的是mainWindow引用，但只在调用时才读取。
+  initPrinting(() => mainWindow)
 
   // wxr 2026-12-04：先播登录动画（产品约定，与 Swing 版一致），后端同时异步启动。
   // 动画结束（cc-splash-done）后淡出并建主窗口；后端此时大概率已就绪。

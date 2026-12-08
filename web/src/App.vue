@@ -22,6 +22,7 @@ import NavPanel from '@/components/NavPanel.vue'
 import SettingsDialog from '@/components/SettingsDialog.vue'
 import EnginePanel from '@/components/EnginePanel.vue'
 import HistoryPanel from '@/components/HistoryPanel.vue'
+import PrintDialog from '@/components/PrintDialog.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '@/api/client'
 
@@ -36,6 +37,8 @@ const showSettings = ref(false)
 const settingsTab = ref('ui')
 const showHistory = ref(false)
 const showEngine = ref(false)
+/** v3.11.0：统一打印中心 */
+const showPrint = ref(false)
 const showRecent = ref(false)
 const recentList = ref<string[]>([])
 const mainRef = ref<HTMLElement | null>(null)
@@ -420,6 +423,10 @@ function onGlobalKey(e: KeyboardEvent) {
     if (e.shiftKey) saveAsActive()
     else if (e.altKey) saveAll()
     else saveActive()
+  } else if (ctrl && e.key.toLowerCase() === 'p') {
+    // v3.11.0：Ctrl+P 打开应用内打印中心，不再走浏览器默认打印。
+    e.preventDefault()
+    openPrint()
   } else if (ctrl && e.key.toLowerCase() === 'w') {
     e.preventDefault()
     closeActive()
@@ -487,6 +494,9 @@ async function onMenu(cmd: string) {
       break
     case 'openLocation':
       revealActiveFile()
+      break
+    case 'print':
+      openPrint()
       break
     case 'closeFile':
       closeActive()
@@ -1022,6 +1032,15 @@ async function openUpdateRelease() {
   }
 }
 
+/** v3.11.0：打开统一打印中心；没有活动文件时给明确提示。 */
+function openPrint() {
+  if (!store.activeTab) {
+    ElMessage.warning('请先打开一个文件')
+    return
+  }
+  showPrint.value = true
+}
+
 function quitApp() {
   const w = window as any
   if (w.ccElectron?.quit) w.ccElectron.quit()
@@ -1107,6 +1126,9 @@ async function beforeUnload(e: BeforeUnloadEvent) {
               </el-dropdown-item>
               <el-dropdown-item command="export" divided>
                 <el-icon class="cc-mi"><download /></el-icon>{{ $t('app.export') }}
+              </el-dropdown-item>
+              <el-dropdown-item command="print">
+                <el-icon class="cc-mi"><printer /></el-icon>{{ $t('app.print') }} <small>(Ctrl+P)</small>
               </el-dropdown-item>
               <el-dropdown-item command="quit" divided>
                 <el-icon class="cc-mi"><switch-button /></el-icon>{{ $t('app.quit') }}
@@ -1314,6 +1336,9 @@ async function beforeUnload(e: BeforeUnloadEvent) {
 
     <!-- 设置中心 -->
     <SettingsDialog v-model="showSettings" :initial-tab="settingsTab" />
+
+    <!-- v3.11.0：统一打印中心 -->
+    <PrintDialog v-model="showPrint" :tab="store.activeTab" />
 
     <!-- 最近打开（wxr 2026-12-06） -->
     <el-dialog v-model="showRecent" :title="$t('app.recentTitle')" width="560px" top="12vh">

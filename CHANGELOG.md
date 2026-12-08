@@ -1,5 +1,15 @@
 # 更新日志
 
+## 3.11.0 统一打印中心：WPS 式预览、页设置与多格式打印（wxr 2026-12-08）
+
+- 用户反馈「打开的很多格式要有打印功能，办公三件套和其他格式也要能打印，要能设置打印页、连接打印机、兼容各种打印配置」：新增 Vue 端统一打印中心，文件菜单与 `Ctrl+P` 均可打开。
+- 打印中心左侧提供打印机枚举/刷新、份数、页码范围、逐份打印、纸张（含自定义）、方向、边距、缩放、背景图形、彩色/灰度、双面、每张纸页数、页眉页脚和静默直接打印；配置通过 localStorage 持久化。
+- 右侧使用 pdf.js 预览 Electron 按同一套页设置生成的 PDF，保证「预览页数 = 实际打印页数」；支持翻页、缩放、适合宽度和导出 PDF。
+- 覆盖格式：文本/代码（带行号）、Word（同段多图、表格、图表、附件）、Excel/ODS（多工作表、公式标记、工作表图片）、PPT（逐页、图片、图表、备注）、ODF/EPUB 章节、PDF 原文件、图片、音频/视频信息卡、压缩包目录树。
+- Electron 新增 `web/electron/print.cjs`：隐藏窗口渲染打印 HTML，`printToPDF` 生成预览，`webContents.print()` 调用系统打印对话框，PDF 原文件走 `loadURL + print` 保留矢量质量；`getPrintersAsync()` 枚举系统打印机，失败时回退提示导出 PDF。
+- 新增 `tools/check_print_runtime.cjs` 26 项运行时回归与 `selfcheck` 静态门禁「打印中心」；`npm run typecheck` 通过。
+- 版本 3.11.0 / BUILD_TAG 20261208.11；README / STABLE / AI_TOOLS / MCP / package.json / Config 同步。
+
 ## 3.10.8 安装包自动更新：识别新版 → 拉取 → 安装即用（wxr 2026-12-08）
 
 - 用户反馈「安装包要有识别最新版本的功能，识别到就拉取更新，更新完就直接能用」：桌面端接入 `electron-updater@6.3.9`，从 GitHub Releases latest 读取 `latest.yml` 自动判定新版。
