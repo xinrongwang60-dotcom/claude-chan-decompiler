@@ -24,8 +24,11 @@ import sys
 
 BASE = r"D:\wxr-tools\decompiler-cn"
 WEB = os.path.join(BASE, "web")
-NODE = r"C:\Users\Administrator\.workbuddy\binaries\node\versions\22.22.2-3\node.exe"
-NPM = r"C:\Users\Administrator\.workbuddy\binaries\node\versions\22.22.2-3\npm.cmd"
+
+# wxr 2026-12-08：Node 运行时版本会随 WorkBuddy 升级变化（22.22.2-3 → 22.23.4-6），
+# 写死路径会让打包脚本直接 FileNotFoundError。优先用 PATH，再退回历史固定路径。
+NODE = shutil.which("node") or r"C:\Users\Administrator\.workbuddy\binaries\node\versions\22.22.2-3\node.exe"
+NPM = shutil.which("npm") or r"C:\Users\Administrator\.workbuddy\binaries\node\versions\22.22.2-3\npm.cmd"
 JDK21_CANDIDATES = [
     r"C:\Program Files\Java\jdk-21\bin",
     r"D:\jdk21\bin",

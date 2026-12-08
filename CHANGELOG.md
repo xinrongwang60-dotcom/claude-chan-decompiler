@@ -52,6 +52,8 @@
 - **图片 / 音频 / 视频预览**：新增 `MediaTypes`、`/api/media/info`、`/api/media/file`（支持 HTTP Range 206 / 416、`Accept-Ranges`、正确 MIME 与中文文件名），新增 `MediaViewer.vue`：图片缩放/旋转/滚轮适应窗口，视频/音频原生播放器；媒体字节流不进前端内存，`<img>/<video>` 用 query token 通过鉴权。
 - **统一内容路由**：`TabItem` 新增 `kind/mime/sourcePath/office/mediaUrl`；`App.vue` 按扩展名分派到 OfficeViewer / MediaViewer / CodeEditor / 反编译工程；办公与媒体只读禁止回写，状态栏编码下拉只对文本显示。
 - **回归**：`OfficeTextTest` 扩展结构化断言；`ApiServer380Test` 覆盖 `/api/document/analyze`、媒体 MIME、Range 206/416；`selfcheck` **37/37**，`vue-tsc` 与 `vite build` 全绿。
+- **同日补丁**：用户仍反馈打不开，追到两个交付链路问题——① Electron 文件选择框默认过滤器没列办公/媒体扩展名，文档选择器里根本看不到 docx/png/mp4；② `web/release` 里的 `app.asar` 与后端 jar 还是 12-06 旧包，界面跑的是旧代码。已补齐分组过滤器、修正 `build_electron.py` 写死 Node 路径导致打包失败的问题，并重新生成 `ClaudeChan-latest.exe/.msi`。
+- **真实验收**：用生成的 docx/xlsx/pptx/png/mp4/mp3 样例在生产前端包中逐项打开：Word 段落/表格/页眉、Excel 双工作表、PPT 正文/备注、图片 1×1 实际加载、视频 640×360/5s 且跳到 3.5s 走 Range、音频 3s 正常加载。
 
 ## 3.8.5 AI / MCP 接入更新（wxr 2026-12-06）
 

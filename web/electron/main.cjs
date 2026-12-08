@@ -273,8 +273,36 @@ ipcMain.handle('cc-pick-file', async () => {
     properties: ['openFile'],
     filters: [
       {
+        // v3.9.0 wxr：默认过滤器必须包含办公/图片/音视频，
+        // 否则用户从「文件 → 打开文件」选 docx/png/mp4 时根本看不到文件，
+        // 只能手动切到「全部文件」——体验上就等于“兼容不了”。
         name: '所有支持的文件',
-        extensions: ['jar', 'class', 'war', 'ear', 'zip', 'apk', 'dex', 'java', 'xml', 'json', 'txt', 'md'],
+        extensions: [
+          'jar', 'class', 'war', 'ear', 'zip', 'apk', 'dex',
+          'java', 'xml', 'json', 'txt', 'md',
+          'doc', 'docx', 'docm', 'dot', 'dotx', 'dotm',
+          'xls', 'xlsx', 'xlsm', 'xltx', 'xltm', 'xlsb',
+          'ppt', 'pptx', 'pptm', 'pps', 'ppsx', 'ppsm',
+          'odt', 'ods', 'odp', 'odg', 'epub',
+          'png', 'apng', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg', 'avif',
+          'mp3', 'wav', 'wave', 'ogg', 'oga', 'm4a', 'aac', 'flac', 'opus', 'weba',
+          'mp4', 'm4v', 'webm', 'ogv', 'mov', 'mkv', 'avi', 'wmv', 'flv',
+        ],
+      },
+      {
+        name: '办公文档',
+        extensions: ['doc', 'docx', 'docm', 'dot', 'dotx', 'dotm', 'xls', 'xlsx', 'xlsm',
+          'xltx', 'xltm', 'xlsb', 'ppt', 'pptx', 'pptm', 'pps', 'ppsx', 'ppsm',
+          'odt', 'ods', 'odp', 'odg', 'epub'],
+      },
+      {
+        name: '图片',
+        extensions: ['png', 'apng', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg', 'avif'],
+      },
+      {
+        name: '音频 / 视频',
+        extensions: ['mp3', 'wav', 'wave', 'ogg', 'oga', 'm4a', 'aac', 'flac', 'opus', 'weba',
+          'mp4', 'm4v', 'webm', 'ogv', 'mov', 'mkv', 'avi', 'wmv', 'flv'],
       },
       { name: '全部文件', extensions: ['*'] },
     ],
