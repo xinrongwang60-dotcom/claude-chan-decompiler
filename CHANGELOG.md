@@ -1,5 +1,20 @@
 # 更新日志
 
+## 3.10.7 Word/PPT/Excel 图文混排完整展示（wxr 2026-12-08）
+
+- 用户反馈「docx 里多张图片和文字混排时有些图片不显示」：复现后定位四类根因：
+  1. `addImageBlock` 按图片部件全局去重，同一张图在不同段落 / 表格 / 页眉重复出现时只显示第一处；
+  2. 图片块在 `<a:blip>` 处立即写入、段落文字在 `</w:p>` 才写入，导致图片全部跑到文字前面，观感像“图丢了”；
+  3. 页眉 / 页脚 / 脚注只抽文字，根本没解析图片；
+  4. `resolveRel` 把 `/word/media/x.png` 这类包内绝对路径错误拼成 `word/word/media/x.png`。
+- Word 修复：图片块改为按原文顺序插入（文字先 flush 再落图片）；同一段落内 Choice/Fallback 才去重，不同段落 / 表格 / 页眉重复使用同一图片都会展示；页眉页脚脚注用富内容 handler 再读一遍（`emitText=false` 避免文字重复）；绝对 rel 路径按包根解析。
+- PPT 修复：同一页重复引用同一图片不再被全局去重；同样受益于绝对 rel 路径修复。
+- Excel 修复：新增 `appendExcelImages()`，通过 sheet→drawing→media 关系逐表抽取插图并写入 `sheets[].images`；没有 drawing 关系的老文件用 `xl/media/*` 作为兜底 `images`；前端 OfficeViewer 在表格下方展示工作表图片。
+- PDF 同步增强：`useSystemFonts` + `stopAtErrors:false`，渲染前开启高质量图像平滑，渲染后 `pg.cleanup()` 释放位图资源；扫描件 / 图文混排 PDF 更稳更清晰。
+- 新增 `OfficeMixedContentTest` 14 项：同段多图、重复图片、表格内图片、VML、页眉绝对 rel、Excel 插图与兜底、PPT 同页重复图片；纳入 selfcheck 与 CI core tests。
+- 新增验收样例 `D:\workbuddy-workspace\decompiler-cn-viewer-check\混排图文.docx` 与 `make_mixed_docx.py`。
+- 版本 3.10.7 / BUILD_TAG 20261208.9；README / STABLE / MCP / package.json / Config 同步。
+
 ## 3.10.6 前端打开/关闭体验优化（wxr 2026-12-08）
 
 - 用户反馈「优化前端体验，比如打开某个文件提示和关闭」：打开文件现在在状态栏显示「正在打开：文件名」，完成后给出带类型的轻量提示（办公文档 / 图片 / PDF / 压缩包 / 文本等）；重复打开同一文件改为「已切换到已打开的文件」，不再误报“已打开”。

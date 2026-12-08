@@ -54,6 +54,7 @@ TESTS = [
     ("_test/ChildHeap390Test.java", "cn.wxr.decompiler.core.ChildHeap390Test", []),
     ("_test/OfficeTextTest.java", "cn.wxr.decompiler.core.OfficeTextTest", []),
     ("_test/OfficeFormulaTest.java", "cn.wxr.decompiler.core.OfficeFormulaTest", []),
+    ("_test/OfficeMixedContentTest.java", "cn.wxr.decompiler.core.OfficeMixedContentTest", []),
     ("_test/ArchiveBrowserTest.java", "cn.wxr.decompiler.core.ArchiveBrowserTest", []),
     ("_test/ContentSniffTest.java", "cn.wxr.decompiler.core.ContentSniffTest", []),
     ("_test/cn/wxr/decompiler/ui/DevFileCompatTest.java", "cn.wxr.decompiler.ui.DevFileCompatTest", []),

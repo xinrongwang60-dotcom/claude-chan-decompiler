@@ -329,6 +329,20 @@ function fmtSize(n?: number): string {
               </tbody>
             </table>
           </div>
+          <!-- v3.10.7：工作表内嵌图片（含只有 media 部件的兜底展示） -->
+          <div
+            v-if="(sheet.images && sheet.images.length) || (doc.images && doc.images.length)"
+            class="cc-sheet-images"
+          >
+            <div class="cc-block-label">工作表图片</div>
+            <template
+              v-for="(img, i) in ((sheet.images && sheet.images.length) ? sheet.images : (doc.images || []))"
+              :key="'xi' + i"
+            >
+              <img v-if="partUrl(img)" :src="partUrl(img)" alt="工作表图片" class="cc-office-image" />
+              <div v-else class="cc-office-hint">压缩包内文档的图片需在解压后打开</div>
+            </template>
+          </div>
           <div class="cc-excel-foot">
             <span>共 {{ (sheet.rows || []).length }} 行 · 当前显示 {{ visibleRows.length }} 行</span>
             <button v-if="hasMoreRows" class="cc-more" @click="excelLimit += 200">加载更多</button>
@@ -681,6 +695,13 @@ function fmtSize(n?: number): string {
   min-width: 42px;
   color: var(--el-text-color-placeholder);
   text-align: right !important;
+}
+.cc-sheet-images {
+  margin: 14px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-fill-color-lighter);
 }
 .cc-excel-foot {
   display: flex;

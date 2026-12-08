@@ -25,10 +25,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -202,7 +204,7 @@ public final class OfficeText {
             return;
         }
         try {
-            parse(in, wordStructureHandler(blocks, zf, rels, "word/"));
+            parse(in, wordStructureHandler(blocks, zf, rels, "word/", true));
         } catch (IOException e) {
             if (required) throw e;
             warnings(r).add("已跳过损坏的" + name + "：" + oneLine(e.getMessage()));
@@ -211,16 +213,20 @@ public final class OfficeText {
         }
     }
 
-    /** w:p -> 段落块；w:tbl -> 表格块；a:blip/c:chart -> 图片/图表块。 */
+    /** w:p -> 段落块；w:tbl -> 表格块；a:blip/c:chart -> 图片/图表块（按文档顺序）。 */
     @SuppressWarnings("unchecked")
     private static Handler wordStructureHandler(final List<Map<String, Object>> blocks,
                                                 final ZipFile zf,
                                                 final Map<String, String> rels,
-                                                final String baseDir) {
+                                                final String baseDir,
+                                                final boolean emitText) {
         final boolean[] inDel = {false}, inTbl = {false}, inTr = {false}, inTc = {false}, inT = {false};
         final StringBuilder para = new StringBuilder();
         final StringBuilder cell = new StringBuilder();
         final StringBuilder style = new StringBuilder();
+        // 同一段落里 Choice/Fallback 往往引用同一张图，只在段落内去重；
+        // 不同段落 / 表格 / 页眉重复使用同一图片必须都展示。
+        final Set<String> paraRich = new HashSet<String>();
         final List<List<String>> rows = new ArrayList<List<String>>();
         final List<String> row = new ArrayList<String>();
         return new Handler() {
@@ -228,7 +234,12 @@ public final class OfficeText {
                 if (name.equals("w:tbl")) { rows.clear(); inTbl[0] = true; }
                 else if (name.equals("w:tr")) { row.clear(); inTr[0] = true; }
                 else if (name.equals("w:tc")) { cell.setLength(0); inTc[0] = true; }
-                else if (name.equals("w:p")) { para.setLength(0); style.setLength(0); }
+                else if (name.equals("w:p")) {
+                    flushText();
+                    para.setLength(0);
+                    style.setLength(0);
+                    paraRich.clear();
+                }
                 else if (name.equals("w:pStyle")) {
                     String v = attrs.get("val");
                     if (v == null) v = attrs.get("w:val");
@@ -239,15 +250,42 @@ public final class OfficeText {
                 else if (name.equals("w:br") || name.equals("w:cr")) target().append('\n');
                 else if (local(name).equals("blip") || local(name).equals("imagedata")) {
                     String part = resolveRel(rels, relAttr(attrs), baseDir);
-                    if (part != null && isImagePart(part)) addImageBlock(blocks, part);
+                    if (part != null && isImagePart(part)) {
+                        String key = "I|" + part;
+                        // 同一段落里如果换了另一张图，再出现前一张图应视为新的排版位置；
+                        // 只有 Choice/Fallback 连续引用同一张图才当作重复跳过。
+                        if (!paraRich.isEmpty() && !paraRich.contains(key)) paraRich.clear();
+                        if (paraRich.add(key)) {
+                            flushText();  // 保持「文字 → 图片 → 文字」的原始顺序
+                            addImageBlock(blocks, part);
+                        }
+                    }
                 } else if (local(name).equals("chart")) {
                     String part = resolveRel(rels, relAttr(attrs), baseDir);
-                    if (part != null) {
+                    if (part != null && paraRich.add("C|" + part)) {
+                        flushText();
                         try {
                             blocks.add(map("type", "chart", "chart", chartData(zf, part), "src", part));
                         } catch (IOException ignored) { }
                     }
                 }
+            }
+            /** 把之前累积的文字先落成块，避免图片全部挤到段落前面。 */
+            private void flushText() {
+                String s = cleanLine(para.toString());
+                if (s.isEmpty()) return;
+                if (inTc[0]) {
+                    if (cell.length() > 0) cell.append('\n');
+                    cell.append(s);
+                } else if (emitText) {
+                    String st = style.toString();
+                    String type = st.toLowerCase(Locale.ROOT).contains("heading") || st.startsWith("标题")
+                            ? "heading" : "paragraph";
+                    Map<String, Object> b = map("type", type, "text", s);
+                    if (!st.isEmpty()) b.put("style", st);
+                    blocks.add(b);
+                }
+                para.setLength(0);
             }
             private StringBuilder target() {
                 return inTc[0] ? cell : para;
@@ -258,27 +296,16 @@ public final class OfficeText {
             public void end(String name) {
                 if (name.equals("w:t")) inT[0] = false;
                 else if (name.equals("w:del") || name.equals("w:moveFrom")) inDel[0] = false;
-                else if (name.equals("w:p")) {
-                    String s = cleanLine(para.toString());
-                    if (inTc[0]) {
-                        if (cell.length() > 0) cell.append('\n');
-                        cell.append(s);
-                    } else if (!s.isEmpty()) {
-                        String st = style.toString();
-                        String type = st.toLowerCase(Locale.ROOT).contains("heading") || st.startsWith("标题")
-                                ? "heading" : "paragraph";
-                        Map<String, Object> b = map("type", type, "text", s);
-                        if (!st.isEmpty()) b.put("style", st);
-                        blocks.add(b);
-                    }
-                } else if (name.equals("w:tc")) {
+                else if (name.equals("w:p")) flushText();
+                else if (name.equals("w:tc")) {
                     row.add(cleanLine(cell.toString()));
                     inTc[0] = false;
+                    cell.setLength(0);
                 } else if (name.equals("w:tr")) {
                     rows.add(new ArrayList<String>(row));
                     inTr[0] = false;
                 } else if (name.equals("w:tbl")) {
-                    if (!rows.isEmpty()) blocks.add(map("type", "table", "rows", rows));
+                    if (!rows.isEmpty() && emitText) blocks.add(map("type", "table", "rows", rows));
                     inTbl[0] = false;
                 }
             }
@@ -302,6 +329,20 @@ public final class OfficeText {
         }
         String t = collapseBlank(sb.toString()).trim();
         if (!t.isEmpty()) blocks.add(map("type", "section", "label", label, "text", t));
+        // v3.10.7：页眉/页脚/脚注里的图片此前完全丢失。用同一套富内容 handler
+        // 再读一遍，但 emitText=false，文字仍由上面的 section 块承载，避免重复。
+        int slash = name.lastIndexOf('/');
+        String dir = slash >= 0 ? name.substring(0, slash + 1) : "";
+        Map<String, String> rels = relsOf(zf, dir + "_rels/" + baseName(name) + ".rels");
+        InputStream rich = readPartStream(zf, name);
+        if (rich == null) return;
+        try {
+            parse(rich, wordStructureHandler(blocks, zf, rels, dir, false));
+        } catch (IOException e) {
+            warnings(r).add("已跳过" + label + "富内容：" + oneLine(e.getMessage()));
+        } finally {
+            close(rich);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -357,6 +398,55 @@ public final class OfficeText {
             if (fc instanceof Integer) formulaTotal += (Integer) fc;
         }
         r.put("formulaCount", formulaTotal);
+        appendExcelImages(zf, parts, sheets, r);
+    }
+
+    /**
+     * v3.10.7：Excel 插图识别。旧版只抽单元格，工作表里嵌入的图片全部丢失。
+     * 通过 sheet rels 找到 drawing，再由 drawing rels 映射到真实图片部件。
+     */
+    @SuppressWarnings("unchecked")
+    private static void appendExcelImages(ZipFile zf, List<String> sheetParts,
+                                          List<Map<String, Object>> sheets,
+                                          Map<String, Object> r) throws IOException {
+        boolean any = false;
+        Pattern blip = Pattern.compile("<(?:[A-Za-z0-9]+:)?blip\\b([^>]*)>", Pattern.DOTALL);
+        for (int i = 0; i < sheetParts.size() && i < sheets.size(); i++) {
+            String part = sheetParts.get(i);
+            int slash = part.lastIndexOf('/');
+            String dir = slash >= 0 ? part.substring(0, slash + 1) : "";
+            Map<String, String> rels = relsOf(zf, dir + "_rels/" + baseName(part) + ".rels");
+            String drawing = null;
+            for (Map.Entry<String, String> e : rels.entrySet()) {
+                String t = e.getValue();
+                if (t.contains("drawing") && t.endsWith(".xml")) {
+                    drawing = resolveRel(rels, e.getKey(), dir);
+                    break;
+                }
+            }
+            List<String> images = new ArrayList<String>();
+            if (drawing != null) {
+                int ds = drawing.lastIndexOf('/');
+                String ddir = ds >= 0 ? drawing.substring(0, ds + 1) : "";
+                Map<String, String> dRels = relsOf(zf, ddir + "_rels/" + baseName(drawing) + ".rels");
+                String xml = smallText(zf, drawing, 8L * 1024 * 1024);
+                if (xml != null) {
+                    Matcher m = blip.matcher(xml);
+                    while (m.find() && images.size() < 64) {
+                        String p = resolveRel(dRels, attrOf(m.group(1), "embed", "link", "id"), ddir);
+                        if (p != null && isImagePart(p)) images.add(p);
+                    }
+                }
+            }
+            sheets.get(i).put("images", images);
+            if (!images.isEmpty()) any = true;
+        }
+        // 有些老文件只有 media 部件、drawing 关系缺失；作为兜底展示，不让图片凭空消失。
+        if (!any) {
+            List<String> media = new ArrayList<String>();
+            for (String n : sortedNames(zf, "^xl/media/.+")) if (isImagePart(n)) media.add(n);
+            if (!media.isEmpty()) r.put("images", media);
+        }
     }
 
     /**
@@ -578,7 +668,8 @@ public final class OfficeText {
             Matcher mb = Pattern.compile("<(?:[A-Za-z0-9]+:)?blip\\b([^>]*)>", Pattern.DOTALL).matcher(xml);
             while (mb.find()) {
                 String p = resolveRel(rels, attrOf(mb.group(1), "embed", "link", "id"), dir);
-                if (p != null && isImagePart(p) && !images.contains(p) && images.size() < 64) images.add(p);
+                // v3.10.7：同一张图片在同一页 repeated 使用也是有效内容，不再全局去重。
+                if (p != null && isImagePart(p) && images.size() < 64) images.add(p);
             }
             if (!images.isEmpty()) slide.put("images", images);
             List<Map<String, Object>> charts = new ArrayList<Map<String, Object>>();
@@ -1180,7 +1271,11 @@ public final class OfficeText {
         if (id == null || rels == null) return null;
         String target = rels.get(id);
         if (target == null) return null;
-        while (target.startsWith("/")) target = target.substring(1);
+        int frag = target.indexOf('#');
+        if (frag >= 0) target = target.substring(0, frag);
+        // v3.10.7：以 / 开头是包内绝对路径，不能再拼 baseDir，
+        // 否则 /word/media/x.png 会错拼成 word/word/media/x.png，图片就“凭空消失”。
+        if (target.startsWith("/")) return target.substring(1);
         if (target.startsWith("../")) {
             String b = baseDir;
             while (target.startsWith("../") && b.endsWith("/")) {
@@ -1204,9 +1299,12 @@ public final class OfficeText {
 
     @SuppressWarnings("unchecked")
     private static void addImageBlock(List<Map<String, Object>> blocks, String part) {
+        // 段落内去重由 paraRich 负责；这里只做总量上限，避免异常文档刷屏。
+        int images = 0;
         for (Object o : blocks) {
-            if (o instanceof Map && part.equals(((Map<?, ?>) o).get("src"))) return;
+            if (o instanceof Map && "image".equals(((Map<?, ?>) o).get("type"))) images++;
         }
+        if (images >= 128) return;
         blocks.add(map("type", "image", "src", part, "name", baseName(part)));
     }
 

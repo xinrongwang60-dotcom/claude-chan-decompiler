@@ -100,6 +100,10 @@ async function openDoc() {
       cMapPacked: true,
       standardFontDataUrl: assetsBase + 'standard_fonts/',
       disableFontFace: false,
+      // v3.10.7：扫描件/图文混排 PDF 更依赖系统字体与容错渲染。
+      useSystemFonts: true,
+      stopAtErrors: false,
+      isEvalSupported: false,
     }).promise
     if (seq !== loadSeq) return
     pageCount.value = doc.numPages
@@ -128,6 +132,7 @@ async function render() {
   const canvas = canvasRef.value
   if (!doc || !canvas || mode.value !== 'page') return
   const seq = loadSeq
+  error.value = ''
   try {
     const pg = await doc.getPage(page.value)
     if (seq !== loadSeq || !doc) return
@@ -140,7 +145,11 @@ async function render() {
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    await pg.render({ canvasContext: ctx, viewport, canvas }).promise
+    // 扫描件 / 内嵌位图放大时更清晰
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    await pg.render({ canvasContext: ctx, viewport }).promise
+    if (typeof pg.cleanup === 'function') pg.cleanup()
   } catch (e: any) {
     if (seq === loadSeq) error.value = '页码渲染失败：' + (e?.message || String(e))
   }

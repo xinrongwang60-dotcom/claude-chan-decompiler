@@ -63,6 +63,8 @@ export interface OfficeSheet {
   cells?: (OfficeCell | null)[][]
   merged?: OfficeMergedRange[]
   formulaCount?: number
+  /** v3.10.7：工作表内嵌图片部件 */
+  images?: string[]
   truncated?: boolean
   error?: string
 }
@@ -91,6 +93,8 @@ export interface OfficeViewData {
   }[]
   chapters?: { title: string; lines: string[] }[]
   attachments?: { path: string; name: string; size: number; kind: string }[]
+  /** v3.10.7：没有 drawing 关系时，工作簿级兜底图片 */
+  images?: string[]
   warnings?: string[]
   formulaCount?: number
 }
