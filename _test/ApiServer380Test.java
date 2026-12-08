@@ -127,6 +127,8 @@ public class ApiServer380Test {
                 body = String.valueOf(r[1]);
                 check("读取文件返回内容", ((Integer) r[0]) == 200 && body.contains("\"text\""),
                         "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+                check("读取文件带字节数（右上角统计用）", body.contains("\"size\""),
+                        "body=" + body.substring(0, Math.min(200, body.length())));
             }
 
             // 8) 搜索
@@ -162,6 +164,8 @@ public class ApiServer380Test {
                 body = String.valueOf(r[1]);
                 check("本地文本读取接口", ((Integer) r[0]) == 200 && body.contains("API_DOC_MARK 中文"),
                         "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+                check("本地文本返回原始字节数", body.contains("\"size\":" + tmp.length()),
+                        "body=" + body.substring(0, Math.min(200, body.length())));
             } finally {
                 tmp.delete();
             }

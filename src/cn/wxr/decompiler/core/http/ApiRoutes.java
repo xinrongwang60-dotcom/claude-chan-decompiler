@@ -270,6 +270,7 @@ public final class ApiRoutes {
                         r.put("text", text);
                         r.put("binary", false);
                         r.put("encoding", forced != null ? enc.trim() : TextLoader.detectEncoding(raw));
+                        r.put("size", raw.length());
                         r.put("note", msg.toString());
                         return r;
                     }
@@ -282,6 +283,7 @@ public final class ApiRoutes {
                 r.put("binary", false);
                 r.put("decompiled", decompiled);
                 r.put("encoding", forced != null ? enc.trim() : TextLoader.detectEncoding(java));
+                r.put("size", java.length());
                 r.put("note", msg.toString());
                 return r;
             }
@@ -391,6 +393,7 @@ public final class ApiRoutes {
                 File f = new File(path.trim());
                 if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
                 Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("size", f.length()); // 原始文件大小，前端右上角显示用
                 if (OfficeText.isOffice(f)) {
                     r.put("text", OfficeText.extract(f));
                     r.put("binary", false);

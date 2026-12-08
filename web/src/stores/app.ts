@@ -27,6 +27,8 @@ export interface TabItem {
   binary: boolean
   /** wxr 2026-12-06：当前文件编码（保存按此编码写回） */
   encoding: string
+  /** v3.9.0：原始文件字节数（右上角统计用，后端返回，前端不重复读磁盘） */
+  sizeBytes?: number
 }
 
 export const useAppStore = defineStore('app', {
@@ -182,6 +184,7 @@ export const useAppStore = defineStore('app', {
         dirty: false,
         binary: !!r.binary,
         encoding: r.encoding || 'UTF-8',
+        sizeBytes: r.size,
       }
       this.tabs.push(tab)
       this.activeTabKey = tab.key
@@ -210,6 +213,7 @@ export const useAppStore = defineStore('app', {
         dirty: false,
         binary: !!r.binary,
         encoding: r.encoding || 'UTF-8',
+        sizeBytes: r.size,
       }
       this.tabs.push(tab)
       this.activeTabKey = tab.key

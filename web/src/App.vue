@@ -52,6 +52,92 @@ const dirtyLabel = computed(() => {
 })
 
 /**
+ * v3.9.0 wxr：右上角文件统计。
+ * 性能约定：原始大小取后端返回的字节数（不重复读磁盘）；
+ * 行数和字符数只在「切标签 / 停止输入 350ms 后」算一次，绝不在每次按键时全量扫文本。
+ */
+interface FileStat {
+  key: string
+  sizeBytes: number
+  lines: number
+  chars: number
+  textLen: number
+  stamp: string
+}
+const statCache = new Map<string, FileStat>()
+const fileStat = ref<FileStat | null>(null)
+let statTimer = 0
+
+function textStamp(s: string): string {
+  const n = s.length
+  return n + ':' + (n ? s.charCodeAt(0) : 0) + ':' + (n ? s.charCodeAt(n - 1) : 0)
+}
+
+function countLines(s: string): number {
+  if (!s) return 0
+  let n = 1
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) === 10) n++
+  return n
+}
+
+function statOf(t: any): FileStat | null {
+  if (!t) return null
+  const size = t.sizeBytes || 0
+  const stamp = textStamp(t.text || '')
+  const hit = statCache.get(t.key)
+  if (hit && hit.stamp === stamp && hit.sizeBytes === size) return hit
+  const s: FileStat = {
+    key: t.key,
+    sizeBytes: size,
+    lines: countLines(t.text || ''),
+    chars: (t.text || '').length,
+    textLen: (t.text || '').length,
+    stamp,
+  }
+  statCache.set(t.key, s)
+  return s
+}
+
+function refreshStat() {
+  clearTimeout(statTimer)
+  fileStat.value = statOf(store.activeTab)
+}
+
+watch(() => store.activeTabKey, refreshStat)
+watch(() => store.activeTab?.text, () => {
+  clearTimeout(statTimer)
+  statTimer = window.setTimeout(refreshStat, 350)
+})
+watch(() => [store.activeTab?.sizeBytes, store.activeTab?.encoding], refreshStat)
+
+function fmtSize(n: number): string {
+  if (!n || n < 0) return '—'
+  if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB'
+  if (n >= 1024) return (n / 1024).toFixed(1) + ' KB'
+  return n + ' B'
+}
+function fmtCount(n: number): string {
+  if (n >= 100000000) return (n / 100000000).toFixed(1) + '亿'
+  if (n >= 10000) return (n / 10000).toFixed(1) + '万'
+  return String(n)
+}
+const statTitle = computed(() => {
+  const t = store.activeTab
+  const s = fileStat.value
+  if (!t || !s) return '当前文件统计'
+  const lines = [
+    '文件：' + t.title,
+    '原始大小：' + fmtSize(s.sizeBytes) + '（' + s.sizeBytes.toLocaleString() + ' 字节）',
+    '文本长度：' + s.chars.toLocaleString() + ' 字符',
+    '行数：' + s.lines.toLocaleString(),
+    '编码：' + (t.encoding || 'UTF-8'),
+    t.dirty ? '状态：有未保存修改' : '状态：已保存',
+    '工程：' + store.classCount + ' 个 class / ' + store.tree.length + ' 个文件',
+  ]
+  return lines.join('\n')
+})
+
+/**
  * wxr 2026-12-06：主题落到根节点。
  * Element Plus 的暗色变量挂在 html.dark 上；浅色是默认变量，移除 dark 即可。
  * aurora 仍按深色处理（它是深色变体）。
@@ -96,6 +182,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('mousedown', onDocMouseDown)
   window.removeEventListener('keydown', onDocKeyDown)
   window.removeEventListener('blur', closeTabMenu)
+  clearTimeout(statTimer)
+  statCache.clear()
 })
 
 /**
@@ -689,6 +777,13 @@ async function beforeUnload(e: BeforeUnloadEvent) {
         </el-dropdown>
       </nav>
       <div class="cc-topbar-right">
+        <div v-if="fileStat" class="cc-file-stats" :title="statTitle">
+          <span class="cc-stat-size">{{ fmtSize(fileStat.sizeBytes) }}</span>
+          <span class="cc-stat-sep">·</span>
+          <span>{{ fmtCount(fileStat.lines) }} 行</span>
+          <span class="cc-stat-sep">·</span>
+          <span>{{ fmtCount(fileStat.chars) }} 字符</span>
+        </div>
         <el-button size="small" circle class="cc-tb-icon" :title="$t('app.settings')" @click="openSettings('ui')">
           <el-icon><setting /></el-icon>
         </el-button>
@@ -946,6 +1041,32 @@ async function beforeUnload(e: BeforeUnloadEvent) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* v3.9.0：当前文件统计（右上角）。窄屏隐藏次要项，避免挤压菜单 */
+.cc-file-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+.cc-file-stats .cc-stat-size {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+}
+.cc-file-stats .cc-stat-sep {
+  color: var(--el-text-color-placeholder);
+}
+@media (max-width: 1180px) {
+  .cc-file-stats span:not(.cc-stat-size) { display: none; }
 }
 
 .cc-tb-icon {

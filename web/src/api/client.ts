@@ -154,14 +154,14 @@ export const api = {
   projectInfo: () => request<{ input: string; classCount: number; fileCount: number }>('/api/project/info'),
 
   readFile: (rel: string, encoding?: string) =>
-    request<{ rel: string; text: string; binary: boolean; decompiled?: boolean; encoding?: string; note: string }>(
+    request<{ rel: string; text: string; binary: boolean; decompiled?: boolean; encoding?: string; size?: number; note: string }>(
       '/api/file/read',
       { query: encoding ? { rel, encoding } : { rel } },
     ),
 
   /** v3.9.0：Notepad++ 式打开本地文件——Office 抽文本 / 普通文本按编码读 */
   readDocument: (path: string) =>
-    request<{ ok: boolean; text: string; binary: boolean; encoding: string; note: string }>(
+    request<{ ok: boolean; text: string; binary: boolean; encoding: string; size?: number; note: string }>(
       '/api/document/read', { method: 'POST', body: { path } },
     ),
 
