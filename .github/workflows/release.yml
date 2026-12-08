@@ -73,7 +73,9 @@ jobs:
             _test/ApiServer380Test.java \
             _test/AiService380Test.java \
             _test/ConfigPath380Test.java \
-            _test/ChildHeap390Test.java
+            _test/ChildHeap390Test.java \
+            _test/OfficeTextTest.java \
+            _test/cn/wxr/decompiler/ui/SyntaxStateTest.java
           java -Dfile.encoding=UTF-8 -cp build:build/_test HistoryStoreTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.FormatDetectTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.I18nTest
@@ -90,6 +92,9 @@ jobs:
           java -Dfile.encoding=UTF-8 -cp build:build/_test ConfigPath380Test
           # wxr 2026-12-07：并行子进程堆上限分配回归（防 OOM 崩溃与堆上限被改坏）
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.ChildHeap390Test
+          # wxr 2026-12-08：Office 文档抽取 + Notepad++ 式语言识别回归
+          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.OfficeTextTest
+          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.SyntaxStateTest
           echo "core tests passed"
 
       # v3.8.0 wxr：Vue 前端类型检查 + 构建门禁

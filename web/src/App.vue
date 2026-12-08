@@ -117,7 +117,22 @@ async function filePathOf(f: File | undefined | null): Promise<string> {
 }
 
 /** 打开文件/工程（Electron 下能拿到真实路径，浏览器下退化提示）。 */
+/** v3.9.0 wxr：Notepad++ 式直接打开——办公文档与普通文本不进"解包工程"流程 */
+const OFFICE_EXT_RE = /\.(docx?|dotx?|xlsx?|xltx?|pptx?|ppsx?|od[stpg]|epub)$/i
+const TEXT_EXT_RE = /\.(txt|text|log|ini|conf|cfg|properties|ya?ml|json|jsonc|xml|html?|xhtml|css|less|scss|sass|js|jsx|mjs|ts|tsx|vue|java|kt|kts|scala|groovy|py|pyw|rb|php|pl|pm|lua|go|rs|swift|c|h|cpp|hpp|cc|cxx|cs|vb|sql|sh|bash|zsh|bat|cmd|ps1|psm1|gradle|mf|mk|make|gitignore|gitattributes|editorconfig|md|markdown|rst|tex|csv|tsv|asm|v|vhdl|proto|tcl|lisp|clj|d|idl|toml|env|diff|patch|srt)$/i
+
 async function handleOpen(path: string) {
+  const base = String(path || '').split(/[\\/]/).pop() || ''
+  if (OFFICE_EXT_RE.test(base) || TEXT_EXT_RE.test(base)
+      || /^(makefile|dockerfile|hosts|htaccess)$/i.test(base)) {
+    try {
+      await store.openDocument(path)
+      ElMessage.success(`已打开：${base}`)
+    } catch (e: any) {
+      ElMessage.error(e?.message || String(e))
+    }
+    return
+  }
   try {
     const r: any = await store.openProject(path)
     ElMessage.success(`已打开：${path}`)

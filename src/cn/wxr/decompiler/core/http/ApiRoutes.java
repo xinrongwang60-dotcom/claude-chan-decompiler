@@ -28,7 +28,9 @@ import cn.wxr.decompiler.core.EngineOptions;
 import cn.wxr.decompiler.core.GradleExporter;
 import cn.wxr.decompiler.core.I18n;
 import cn.wxr.decompiler.core.NavIndex;
+import cn.wxr.decompiler.core.OfficeText;
 import cn.wxr.decompiler.core.Project;
+import cn.wxr.decompiler.core.TextFile;
 import cn.wxr.decompiler.core.TextLoader;
 import cn.wxr.decompiler.core.UserData;
 import cn.wxr.decompiler.engine.CfrEngine;
@@ -375,6 +377,50 @@ public final class ApiRoutes {
                 }
                 Map<String, Object> r = LocalApiServer.map("ok", true);
                 r.put("dest", out.getAbsolutePath());
+                return r;
+            }
+        });
+
+        // v3.9.0 wxr：Notepad++ 式直接打开本地文件——Office/ODF/EPUB 抽文本，普通文本按编码读。
+        // 与 CLI --office / --text 共用 core 实现，前端和 Agent 看到的结果一致。
+        server.post("/api/document/read", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String path = str(c.json().get("path"));
+                if (path == null || path.trim().isEmpty()) path = c.q("path", null);
+                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+                File f = new File(path.trim());
+                if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                if (OfficeText.isOffice(f)) {
+                    r.put("text", OfficeText.extract(f));
+                    r.put("binary", false);
+                    r.put("encoding", "UTF-8");
+                    r.put("note", "Office 文档只读预览：文本由容器抽取，修改请回到原软件");
+                } else {
+                    r.put("text", TextFile.read(f));
+                    r.put("binary", false);
+                    r.put("encoding", "UTF-8");
+                    r.put("note", "直接读取本地文本（UTF-8/BOM/GBK 自动识别）");
+                }
+                return r;
+            }
+        });
+        // 独立文件保存：办公文档只读；纯文本写回原路径（原编码由前端传入）
+        server.post("/api/document/write", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                String path = str(in.get("path"));
+                String text = str(in.get("text"));
+                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+                if (text == null) throw new IllegalArgumentException("缺少 text");
+                File f = new File(path.trim());
+                if (OfficeText.isOffice(f))
+                    throw new IllegalStateException("办公文档为只读预览，请用原软件修改后重新打开");
+                java.nio.charset.Charset cs = java.nio.charset.Charset.forName(
+                        str(in.get("encoding")) == null ? "UTF-8" : str(in.get("encoding")));
+                java.nio.file.Files.write(f.toPath(), text.getBytes(cs));
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("path", f.getAbsolutePath());
                 return r;
             }
         });

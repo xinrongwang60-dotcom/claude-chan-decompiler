@@ -1,5 +1,28 @@
 # 更新日志
 
+## 3.9.0 稳定性 + Notepad++ 式文件支持（wxr 2026-12-08）
+
+**引擎稳定性（实测复现后修复）**
+- 并行反编译子进程不带 `-Xmx`：24 核 / 32GB 机器起 8 进程时默认堆合计超 60GB，JVM 原生 OOM 崩溃（`hs_err_pid`，G1 virtual space），表现为反编译/搜索随机失败。新增 `EngineOptions.childHeapMb/workers`，按物理内存一半与可用内存 60% 双重预算分配，夹在 384~2048MB。
+- Fernflower 遇个别畸形 class 返回非 0 → 旧逻辑丢弃整批产物，一个坏 class 毁掉整次搜索/反编译。改为按失败性质分流：有产物记警告继续；崩溃/OOM 降级单进程重试。
+- CFR 完全不看退出码 → 子进程被 OOM 打死仍报成功（732 → 183 个 .java 静默丢失）。改为非 0 即上报。
+- `--bench` 三引擎全零产出仍报 `BENCH_OK`，改为 `BENCH_FAIL` + 退出码 2；运行期错误不再刷 40 行用法。
+- 回编译 argfile / javac 子进程字符集统一，修复中文路径下「找不到文件」与中文错误行乱码导致错误数恒为 0。
+
+**性能**
+- 反编译产物跨进程复用：完成标记 `decompile.done`（引擎标签\tclass数\tjava数）三重校验，重复 `--search`/`--source` 从 ~31s 降到 ~1s；新增 `--refresh` 强制重编。
+
+**Notepad++ 式文件支持**
+- 办公文档只读预览：`docx/docm/xlsx/xlsm/pptx/pptm/odt/ods/odp/epub` 纯文本抽取（Word 正文/脚注/页眉页脚、Excel 多工作表 TSV、PPT 每页文字与备注、ODF/EPUB），JDK 自带 ZipFile+StAX，零第三方依赖，单部件 64MB 上限防压缩包炸弹。
+- 普通文本直接打开：UTF-8/BOM/GBK 自动识别，32MB 上限；Swing 与 Vue 前端都可编辑保存回原文件，办公文档只读。
+- CLI 新增 `--office <文档>`、`--text <文件>`；本地 HTTP 新增 `/api/document/read`、`/api/document/write`；MCP 新增 `read_office_document`、`read_text_file`（沿用 FS 白名单开关）。
+- 语言高亮：Swing 由 11 种扩到 60+ 种精确分词器映射；Vue/Monaco 注册全部 84 种基础语言，扩展名表覆盖 Notepad++ 常见格式，无扩展名脚本按 shebang/内容嗅探。
+
+**测试与工程**
+- 新增 `tools/selfcheck.py`：静态门禁 → 编译打包 → 14 个测试类 → CLI 退出码矩阵 → 端到端集成，一条命令本地等价于 CI；新增中文路径热修补、缓存复用、Office 抽取、GBK 文本等回归用例。
+- `ChildHeap390Test` / `OfficeTextTest` / `SyntaxStateTest` 挂进 `release.yml` 门禁。
+- 版本 3.9.0 / BUILD_TAG 20261208.1。
+
 ## 3.8.5 AI / MCP 接入更新（wxr 2026-12-06）
 
 - **MCP 协议升级**：`tools/mcp/claude_chan_mcp.py` protocolVersion 升到 `2025-06-18`（兼容回协商 2025-03-26 / 2024-11-05），initialize 增加 instructions，tools/list 带 title 与 readOnlyHint 注解。

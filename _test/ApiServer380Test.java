@@ -154,7 +154,36 @@ public class ApiServer380Test {
             check("配置接口可用", ((Integer) r[0]) == 200 && body.contains("\"version\""),
                     "code=" + r[0] + " body=" + body);
 
-            // 12) 未知路由 404
+            // 12) v3.9.0：Notepad++ 式本地文件读取（普通文本 + Office 抽取）
+            java.io.File tmp = java.io.File.createTempFile("cc-doc-test-", ".txt");
+            java.nio.file.Files.write(tmp.toPath(), "API_DOC_MARK 中文".getBytes("GBK"));
+            try {
+                r = req("POST", "/api/document/read?path=" + urlEnc(tmp.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("本地文本读取接口", ((Integer) r[0]) == 200 && body.contains("API_DOC_MARK 中文"),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+            } finally {
+                tmp.delete();
+            }
+
+            java.io.File docx = java.io.File.createTempFile("cc-doc-test-", ".docx");
+            java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(
+                    new java.io.FileOutputStream(docx));
+            zo.putNextEntry(new java.util.zip.ZipEntry("word/document.xml"));
+            zo.write(("<w:document xmlns:w='urn:w'><w:body><w:p><w:r><w:t>OFFICE_API_MARK</w:t>"
+                    + "</w:r></w:p></w:body></w:document>").getBytes("UTF-8"));
+            zo.closeEntry();
+            zo.close();
+            try {
+                r = req("POST", "/api/document/read?path=" + urlEnc(docx.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("Office 抽取接口", ((Integer) r[0]) == 200 && body.contains("OFFICE_API_MARK"),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+            } finally {
+                docx.delete();
+            }
+
+            // 13) 未知路由 404
             r = req("GET", "/api/no-such-api", token);
             check("未知路由 404", ((Integer) r[0]) == 404, "code=" + r[0]);
         } finally {

@@ -25,7 +25,77 @@ import java.util.regex.Pattern;
  * 无扩展名/生僻扩展名的文件也能高亮分色。
  */
 final class Syntax {
-    enum Mode {JAVA, HTML, XML, JSON, PROP, SQL, CLIKE, CSS, MD, SH, PLAIN}
+    /**
+     * v3.9.0 wxr：模式扩到 Notepad++ 常见语言全集。
+     * 每种 Mode 在 CodeView.styleOf() 一对一映射到 RSyntaxTextArea 的分词器，
+     * 不再把 python/js/go/cs 全塞进 C 系（之前关键字、字符串、注释颜色都不准）。
+     */
+    enum Mode {
+        JAVA, HTML, XML, JSON, PROP, SQL, CLIKE, CSS, MD, SH, PLAIN,
+        PYTHON, JAVASCRIPT, TYPESCRIPT, C, CPP, CSHARP, PHP, RUBY, GO, RUST, SWIFT,
+        KOTLIN, SCALA, GROOVY, PERL, LUA, YAML, INI, BATCH, POWERSHELL, ASM,
+        LATEX, FORTRAN, D, DART, CLOJURE, LISP, TCL, PROTO, DOCKERFILE, MAKEFILE,
+        CSV, VB, VHDL, BBCODE, HOSTS, HTACCESS, JSONC, DTD, JSP, MXML, HANDLEBARS,
+        SAS, NSIS, VISUAL_BASIC, LESS, DELPHI, ACTIONSCRIPT
+    }
+
+    /** 扩展名 → 模式，集中维护（Notepad++ 语言菜单里的常见后缀全覆盖） */
+    private static final java.util.Map<String, Mode> EXT = new java.util.HashMap<String, Mode>();
+    static {
+        // 原有细分
+        EXT.put("java", Mode.JAVA);
+        EXT.put("jsp", Mode.JSP);
+        EXT.put("htm", Mode.HTML); EXT.put("html", Mode.HTML); EXT.put("xhtml", Mode.HTML);
+        EXT.put("vue", Mode.HTML);
+        EXT.put("xml", Mode.XML); EXT.put("xsl", Mode.XML); EXT.put("xsd", Mode.XML);
+        EXT.put("dtd", Mode.DTD); EXT.put("tld", Mode.XML); EXT.put("tag", Mode.XML);
+        EXT.put("fxml", Mode.XML); EXT.put("svg", Mode.XML); EXT.put("pom", Mode.XML);
+        EXT.put("wsdl", Mode.XML); EXT.put("mxml", Mode.MXML);
+        EXT.put("json", Mode.JSON); EXT.put("jsonc", Mode.JSONC);
+        EXT.put("properties", Mode.PROP); EXT.put("env", Mode.PROP); EXT.put("gitignore", Mode.PROP);
+        EXT.put("ini", Mode.INI); EXT.put("cfg", Mode.INI); EXT.put("conf", Mode.INI);
+        EXT.put("toml", Mode.INI); EXT.put("editorconfig", Mode.INI);
+        EXT.put("yml", Mode.YAML); EXT.put("yaml", Mode.YAML);
+        EXT.put("sql", Mode.SQL);
+        EXT.put("css", Mode.CSS); EXT.put("scss", Mode.CSS); EXT.put("sass", Mode.CSS);
+        EXT.put("less", Mode.LESS);
+        EXT.put("md", Mode.MD); EXT.put("markdown", Mode.MD); EXT.put("rst", Mode.MD);
+        // 脚本 / 编译语言
+        EXT.put("sh", Mode.SH); EXT.put("bash", Mode.SH); EXT.put("zsh", Mode.SH); EXT.put("fish", Mode.SH);
+        EXT.put("bat", Mode.BATCH); EXT.put("cmd", Mode.BATCH);
+        EXT.put("ps1", Mode.POWERSHELL); EXT.put("psm1", Mode.POWERSHELL);
+        EXT.put("py", Mode.PYTHON); EXT.put("pyw", Mode.PYTHON); EXT.put("pyi", Mode.PYTHON);
+        EXT.put("js", Mode.JAVASCRIPT); EXT.put("jsx", Mode.JAVASCRIPT); EXT.put("mjs", Mode.JAVASCRIPT);
+        EXT.put("ts", Mode.TYPESCRIPT); EXT.put("tsx", Mode.TYPESCRIPT);
+        EXT.put("c", Mode.C); EXT.put("h", Mode.C);
+        EXT.put("cpp", Mode.CPP); EXT.put("hpp", Mode.CPP); EXT.put("cc", Mode.CPP); EXT.put("cxx", Mode.CPP);
+        EXT.put("cs", Mode.CSHARP);
+        EXT.put("php", Mode.PHP); EXT.put("phtml", Mode.PHP);
+        EXT.put("rb", Mode.RUBY); EXT.put("rake", Mode.RUBY);
+        EXT.put("go", Mode.GO); EXT.put("rs", Mode.RUST);
+        EXT.put("swift", Mode.SWIFT); EXT.put("kt", Mode.KOTLIN); EXT.put("kts", Mode.KOTLIN);
+        EXT.put("scala", Mode.SCALA); EXT.put("groovy", Mode.GROOVY); EXT.put("gradle", Mode.GROOVY);
+        EXT.put("pl", Mode.PERL); EXT.put("pm", Mode.PERL);
+        EXT.put("lua", Mode.LUA); EXT.put("r", Mode.SAS); EXT.put("sas", Mode.SAS);
+        EXT.put("clj", Mode.CLOJURE); EXT.put("cljs", Mode.CLOJURE);
+        EXT.put("lisp", Mode.LISP); EXT.put("el", Mode.LISP); EXT.put("scm", Mode.LISP);
+        EXT.put("tcl", Mode.TCL);
+        EXT.put("d", Mode.D); EXT.put("dart", Mode.DART);
+        EXT.put("asm", Mode.ASM); EXT.put("s", Mode.ASM);
+        EXT.put("v", Mode.VHDL); EXT.put("vhdl", Mode.VHDL);
+        EXT.put("f", Mode.FORTRAN); EXT.put("f90", Mode.FORTRAN); EXT.put("for", Mode.FORTRAN);
+        EXT.put("tex", Mode.LATEX); EXT.put("sty", Mode.LATEX);
+        EXT.put("vb", Mode.VISUAL_BASIC); EXT.put("vbs", Mode.VISUAL_BASIC);
+        EXT.put("proto", Mode.PROTO);
+        EXT.put("csv", Mode.CSV); EXT.put("tsv", Mode.CSV);
+        EXT.put("makefile", Mode.MAKEFILE); EXT.put("mk", Mode.MAKEFILE); EXT.put("mf", Mode.MAKEFILE);
+        EXT.put("dockerfile", Mode.DOCKERFILE);
+        EXT.put("hosts", Mode.HOSTS); EXT.put("htaccess", Mode.HTACCESS);
+        EXT.put("hbs", Mode.HANDLEBARS); EXT.put("handlebars", Mode.HANDLEBARS);
+        EXT.put("bbcode", Mode.BBCODE); EXT.put("nsi", Mode.NSIS);
+        EXT.put("pas", Mode.DELPHI); EXT.put("dpr", Mode.DELPHI); EXT.put("dfm", Mode.DELPHI);
+        EXT.put("as", Mode.ACTIONSCRIPT);
+    }
 
     private static final Set<String> KW_JAVA = new HashSet<String>(Arrays.asList(
             "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
@@ -97,35 +167,19 @@ final class Syntax {
         return (dark ? DARK : LIGHT)[5];
     }
 
-    /** 按文件名选模式（Notepad++ 常见格式全覆盖） */
+    /** 按文件名选模式（v3.9.0：Notepad++ 常见格式全覆盖，统一走 EXT 表） */
     static Mode of(String name) {
+        if (name == null) return Mode.PLAIN;
         String n = name.toLowerCase(Locale.ROOT);
+        // 无扩展名的常见文件名
+        if (n.equals("makefile") || n.equals("gnumakefile")) return Mode.MAKEFILE;
+        if (n.equals("dockerfile")) return Mode.DOCKERFILE;
+        if (n.equals("hosts")) return Mode.HOSTS;
+        if (n.equals("htaccess")) return Mode.HTACCESS;
         int i = n.lastIndexOf('.');
         String ext = i < 0 ? "" : n.substring(i + 1);
-        if (ext.equals("java")) return Mode.JAVA;
-        // v3.4.1：html/htm/xhtml 用 RSTA 专用 HTML 分词器（此前归 XML，标签属性分色不准）
-        if (ext.equals("htm") || ext.equals("html") || ext.equals("xhtml")) return Mode.HTML;
-        if (ext.equals("xml") || ext.equals("xsl") || ext.equals("xsd") || ext.equals("dtd")
-                || ext.equals("jsp") || ext.equals("tld")
-                || ext.equals("tag") || ext.equals("fxml") || ext.equals("svg") || ext.equals("pom")
-                || n.equals("web.xml") || n.endsWith(".xml") || ext.equals("wsdl"))
-            return Mode.XML;
-        if (ext.equals("json")) return Mode.JSON;
-        if (ext.equals("properties") || ext.equals("ini") || ext.equals("cfg") || ext.equals("conf")
-                || ext.equals("yml") || ext.equals("yaml") || ext.equals("env") || ext.equals("gitignore"))
-            return Mode.PROP;
-        if (ext.equals("sql")) return Mode.SQL;
-        if (ext.equals("css")) return Mode.CSS;
-        if (ext.equals("md") || ext.equals("markdown")) return Mode.MD;
-        if (ext.equals("sh") || ext.equals("bash") || ext.equals("bat") || ext.equals("cmd")
-                || ext.equals("ps1") || ext.equals("gradle") || ext.equals("mf"))
-            return Mode.SH;
-        if (ext.equals("js") || ext.equals("ts") || ext.equals("jsx") || ext.equals("c") || ext.equals("h")
-                || ext.equals("cpp") || ext.equals("hpp") || ext.equals("cs") || ext.equals("php")
-                || ext.equals("py") || ext.equals("go") || ext.equals("rs") || ext.equals("swift")
-                || ext.equals("kt") || ext.equals("scala") || ext.equals("groovy") || ext.equals("rb"))
-            return Mode.CLIKE;
-        return Mode.PLAIN;
+        Mode m = EXT.get(ext);
+        return m == null ? Mode.PLAIN : m;
     }
 
     /**
@@ -164,9 +218,22 @@ final class Syntax {
             return Mode.CLIKE;
         if (low.startsWith("import ") || (low.startsWith("from ") && low.contains(" import ")))
             return Mode.CLIKE;
-        // Shell：shebang
-        if (low.startsWith("#!"))
+        // Shebang：无扩展名脚本也能识别到具体语言
+        if (low.startsWith("#!")) {
+            String line = low.split("\\r?\\n", 2)[0];
+            if (line.contains("python")) return Mode.PYTHON;
+            if (line.contains("node") || line.contains("/js")) return Mode.JAVASCRIPT;
+            if (line.contains("ruby")) return Mode.RUBY;
+            if (line.contains("perl")) return Mode.PERL;
+            if (line.contains("php")) return Mode.PHP;
+            if (line.contains("lua")) return Mode.LUA;
             return Mode.SH;
+        }
+        // 常见脚本特征（无扩展名 / 生僻后缀）
+        if (low.startsWith("def ") && low.contains(":\n")) return Mode.PYTHON;
+        if (low.contains("const ") && low.contains("=>")) return Mode.JAVASCRIPT;
+        if (low.contains("<?php")) return Mode.PHP;
+        if (low.startsWith("---\n") || low.matches("(?s)^[\\w-]+:\\s.*")) return Mode.YAML;
         // Properties：所有非空行都是注释 / 节 / key=value 形态
         boolean propLike = true, anyLine = false;
         for (String ln : head.split("\r\n|\n|\r")) {

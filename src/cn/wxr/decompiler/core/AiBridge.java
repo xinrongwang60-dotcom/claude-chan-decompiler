@@ -59,6 +59,8 @@ public final class AiBridge {
         sb.append("  bytecode_view {class:com.foo.Bar}        javap -p -c 字节码视图\n");
         sb.append("  apk_info {}                              APK 信息（权限/组件/签名摘要）\n");
         sb.append("  read_file {path:D:\\a\\b.txt, maxKB:100}   读本地文本文件\n");
+        sb.append("  read_office_document {path:D:\\a\\b.docx}  抽 Office/ODF 文档文本（只读）\n");
+        sb.append("  read_text_file {path:D:\\a\\b.txt}         稳健读文本（UTF-8/BOM/GBK）\n");
         sb.append("  list_files {path:D:\\dir}                 列本地目录\n");
         if (full) {
             sb.append("【完全权限】以下写操作可用：\n");
@@ -117,6 +119,10 @@ public final class AiBridge {
         if ("bytecode_view".equals(name))   return AiTools.bytecodeView(input, cls);
         if ("apk_info".equals(name))        return ApkInfo.parse(input).brief();
         if ("read_file".equals(name))       return readFile(new File(argStr(args, "path")), argInt(args, "maxKB", 100));
+        if ("read_office_document".equals(name))
+            return OfficeText.extract(new File(argStr(args, "path")));
+        if ("read_text_file".equals(name))
+            return TextFile.read(new File(argStr(args, "path")));
         if ("list_files".equals(name))      return listFiles(new File(argStr(args, "path")));
         // 写操作（仅 full 档）
         if (full) {

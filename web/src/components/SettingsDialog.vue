@@ -322,7 +322,7 @@ async function onLangChange(code: string) {
               <li>视图 → 历史面板：列出编辑过的文件，点击可重新打开。</li>
               <li>右侧「AI 助手」：在设置 → AI 助手里填 API 地址、Key、模型后即可对话。</li>
               <li>权限「仅本工具 / 完全访问」控制 AI 能调用的操作范围；Ctrl+Enter 发送。</li>
-              <li>MCP 接入：tools/mcp/claude_chan_mcp.py（17 个工具，协议 2025-06-18），配置见 tools/mcp/README.md。</li>
+              <li>MCP 接入：tools/mcp/claude_chan_mcp.py（19 个工具，协议 2025-06-18），配置见 tools/mcp/README.md。</li>
             </ul>
           </section>
           <section>

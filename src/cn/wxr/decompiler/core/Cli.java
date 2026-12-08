@@ -33,7 +33,7 @@ public final class Cli {
             if ("--decompile".equals(a) || "--diff".equals(a) || "--deps".equals(a)
                     || "--gradle".equals(a) || "--list".equals(a) || "--search".equals(a)
                     || "--source".equals(a) || "--patch".equals(a) || "--hardening".equals(a)
-                    || "--bench".equals(a)
+                    || "--bench".equals(a) || "--office".equals(a) || "--text".equals(a)
                     || "--explain".equals(a) || "--entries".equals(a) || "--usage".equals(a)
                     || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)
                     || "--help".equals(a) || "-h".equals(a)
@@ -75,7 +75,7 @@ public final class Cli {
                 if ("--decompile".equals(a) || "--diff".equals(a) || "--deps".equals(a)
                         || "--gradle".equals(a) || "--list".equals(a) || "--search".equals(a)
                         || "--source".equals(a) || "--patch".equals(a) || "--hardening".equals(a)
-                        || "--bench".equals(a)
+                        || "--bench".equals(a) || "--office".equals(a) || "--text".equals(a)
                         || "--explain".equals(a) || "--entries".equals(a) || "--usage".equals(a)
                         || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)) {
                     cmd = a;
@@ -140,7 +140,7 @@ public final class Cli {
             if ("--tools".equals(cmd)) {
                 // wxr 2026-12-04: v3.4.0 AI 工具目录——任何 Agent 一条命令看清本工具全部可调用能力
                 System.out.println("AI Tools Catalog (" + Config.APP_NAME + " v" + Config.VERSION + ")");
-                System.out.println("CLI: ClaudeChanCLI.bat/sh --tools | MCP: tools/mcp/claude_chan_mcp.py (17 tools)");
+                System.out.println("CLI: ClaudeChanCLI.bat/sh --tools | MCP: tools/mcp/claude_chan_mcp.py (19 tools)");
                 System.out.println(AiBridge.catalog());
                 return 0;
             }
@@ -171,6 +171,14 @@ public final class Cli {
                 if (pos.size() < 1) return fail("缺少输入文件");
                 File input = new File(pos.get(0));
                 return bench(input, out);
+            }
+            if ("--office".equals(cmd)) {
+                if (pos.size() < 1) return fail("--office 需要 <docx/xlsx/pptx/odt/...>");
+                return office(new File(pos.get(0)), out);
+            }
+            if ("--text".equals(cmd)) {
+                if (pos.size() < 1) return fail("--text 需要 <文本文件>");
+                return textFile(new File(pos.get(0)), out);
             }
             if ("--explain".equals(cmd)) {
                 if (pos.size() < 2) return fail("--explain 需要 <输入文件> <类名>");
@@ -210,6 +218,40 @@ public final class Cli {
     }
 
     /** AI 工具输出：-o 写文件（UTF-8），否则打印 stdout */
+    /** v3.9.0 wxr：Office/ODF/EPUB 文档抽文本（GUI 与 CLI/MCP 共用同一实现） */
+    public static int office(File input, String outPath) {
+        if (!input.exists()) return failQuiet("输入不存在: " + input.getAbsolutePath());
+        try {
+            String text = OfficeText.extract(input);
+            if (outPath != null) {
+                write(new File(outPath), text);
+                System.out.println("OFFICE_OK -> " + outPath + " (" + text.length() + " chars)");
+            } else {
+                System.out.println(text);
+            }
+            return 0;
+        } catch (Exception e) {
+            return failQuiet("office 失败: " + e.getMessage());
+        }
+    }
+
+    /** v3.9.0 wxr：读文本（UTF-8/BOM/GBK 自动识别，AI 工具可直接调用） */
+    public static int textFile(File input, String outPath) {
+        if (!input.exists()) return failQuiet("输入不存在: " + input.getAbsolutePath());
+        try {
+            String text = TextFile.read(input);
+            if (outPath != null) {
+                write(new File(outPath), text);
+                System.out.println("TEXT_OK -> " + outPath + " (" + text.length() + " chars)");
+            } else {
+                System.out.println(text);
+            }
+            return 0;
+        } catch (Exception e) {
+            return failQuiet("text 失败: " + e.getMessage());
+        }
+    }
+
     private static int aiOut(String text, String outPath) throws Exception {
         if (outPath != null) {
             write(new File(outPath), text);
@@ -629,6 +671,10 @@ public final class Cli {
         System.out.println("      加固厂商识别（360/腾讯乐固/梆梆/爱加密/百度/阿里等）+ 处理建议");
         System.out.println("  --bench <输入> [-o 报告]");
         System.out.println("      三引擎质量对拍：反编译→回编译，统计可编译率与耗时");
+        System.out.println("  --office <docx/xlsx/pptx/odt/ods/odp/epub> [-o 文本]");
+        System.out.println("      办公文档纯文本抽取：正文/表格/幻灯片/备注按可读格式输出（只读，不解压）");
+        System.out.println("  --text <文本文件> [-o 文本]");
+        System.out.println("      稳健读文本：UTF-8/BOM/GBK 自动识别，超大文件拒绝");
         System.out.println("  ---- v3.0.0 AI 专用任务工具（输出结构化文本，-o 可写文件）----");
         System.out.println("  --explain <输入> <类名> [-o 文件]");
         System.out.println("      类解读：声明/注解/字段/方法/外部调用/字符串常量 + 反编译源码");

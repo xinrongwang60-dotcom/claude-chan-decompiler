@@ -29,49 +29,54 @@ let editor: any = null
 let monaco: any = null
 let suppressChange = false
 
-/** 按扩展名选 Monaco 语言。 */
+/**
+ * v3.9.0 wxr：按扩展名选 Monaco 语言（Notepad++ 常见格式全覆盖）。
+ * doc: 前缀是独立打开的本地文件，扩展名照常从路径尾部取。
+ */
 function langOf(rel: string): string {
   const ext = (rel.split('.').pop() || '').toLowerCase()
   const map: Record<string, string> = {
-    java: 'java',
-    xml: 'xml',
-    json: 'json',
-    yml: 'yaml',
-    yaml: 'yaml',
-    properties: 'properties',
-    sql: 'sql',
-    js: 'javascript',
-    ts: 'typescript',
-    css: 'css',
-    html: 'html',
-    md: 'markdown',
-    bat: 'shell',
-    sh: 'shell',
-    log: 'plaintext',
-    txt: 'plaintext',
-    class: 'plaintext',
+    java: 'java', jsp: 'html', class: 'plaintext',
+    xml: 'xml', xsl: 'xml', xsd: 'xml', svg: 'xml', pom: 'xml', dtd: 'xml', wsdl: 'xml',
+    html: 'html', htm: 'html', xhtml: 'html', vue: 'html', svelte: 'html',
+    json: 'json', jsonc: 'json', json5: 'json',
+    yml: 'yaml', yaml: 'yaml', properties: 'ini', ini: 'ini', cfg: 'ini', conf: 'ini', toml: 'ini', env: 'ini',
+    sql: 'sql', mysql: 'sql', pgsql: 'sql',
+    js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
+    ts: 'typescript', tsx: 'typescript',
+    css: 'css', scss: 'scss', less: 'less', sass: 'scss',
+    md: 'markdown', markdown: 'markdown', rst: 'markdown',
+    bat: 'bat', cmd: 'bat', sh: 'shell', bash: 'shell', zsh: 'shell', fish: 'shell', ps1: 'powershell', psm1: 'powershell',
+    c: 'cpp', h: 'cpp', cpp: 'cpp', hpp: 'cpp', cc: 'cpp', cxx: 'cpp',
+    cs: 'csharp', go: 'go', rs: 'rust', swift: 'swift', kt: 'kotlin', kts: 'kotlin',
+    scala: 'scala', groovy: 'groovy', gradle: 'groovy', php: 'php', phtml: 'php',
+    rb: 'ruby', rake: 'ruby', pl: 'perl', pm: 'perl', lua: 'lua', r: 'r', clj: 'clojure',
+    tcl: 'tcl', dart: 'dart', pas: 'pascal', dpr: 'pascal', vb: 'vb', vbs: 'vb',
+    proto: 'protobuf', dockerfile: 'dockerfile', mk: 'makefile', make: 'makefile', mf: 'makefile',
+    graphql: 'graphql', hcl: 'ini', tf: 'ini', handlebars: 'handlebars', hbs: 'handlebars',
+    csv: 'plaintext', tsv: 'plaintext', log: 'plaintext', txt: 'plaintext', tex: 'plaintext',
+    // 办公文档抽取出来的是纯文本，不套语言高亮
+    doc: 'plaintext', docx: 'plaintext', xls: 'plaintext', xlsx: 'plaintext',
+    ppt: 'plaintext', pptx: 'plaintext', odt: 'plaintext', ods: 'plaintext', odp: 'plaintext', epub: 'plaintext',
   }
-  return map[ext] || 'plaintext'
+  if (map[ext]) return map[ext]
+  const base = rel.split(/[\\/]/).pop() || ''
+  if (/^makefile$/i.test(base)) return 'makefile'
+  if (/^dockerfile$/i.test(base)) return 'dockerfile'
+  return 'plaintext'
 }
 
 /**
- * v3.8.0 wxr：按需注册 monaco 基础语言。
+ * v3.9.0 wxr：Notepad++ 式语言覆盖——一次性注册 Monaco 全部 84 种基础语言。
  *
- * 完整 monaco.contribution 会一次性引入 80+ 种语言（约 2.9MB），
- * 而本项目实际只用 8 种，逐个 register.js 导入可把语言包压到 ~200KB。
- * 注意 monaco 包的 exports 把 "./*" 映射到 "./esm/vs/*.js"，
- * 所以路径写 "monaco-editor/languages/definitions/<lang>/register"（不带 esm/vs 前缀）。
+ * 用动态 import 单独切成一个 chunk：首屏不加载，第一次打开编辑器才拉，
+ * 之后切换任何语言都不会出现"纯文本没有颜色"。
+ * 早期只注册 8 种是为了省 2.9MB，代价是 py/go/cs/php 等全是灰字，
+ * 用户明确要求"支持 Notepad++ 那种全语言"，这里接受一次性的体积成本。
+ *
+ * 注意 monaco 0.58 的 exports 把 "./*" 映射到 "./esm/vs/*.js"，
+ * 所以写 "monaco-editor/languages/definitions/register.all"（不带 esm/vs 前缀）。
  */
-const LANG_MODULES = [
-  'monaco-editor/languages/definitions/java/register',
-  'monaco-editor/languages/definitions/xml/register',
-  'monaco-editor/languages/definitions/json/register',
-  'monaco-editor/languages/definitions/yaml/register',
-  'monaco-editor/languages/definitions/sql/register',
-  'monaco-editor/languages/definitions/css/register',
-  'monaco-editor/languages/definitions/javascript/register',
-  'monaco-editor/languages/definitions/shell/register',
-]
 
 /**
  * v3.8.0 wxr：Monaco 的 worker 必须显式指定。
@@ -143,8 +148,8 @@ async function ensureMonaco() {
     },
   }
 
-  // 只注册用到的语言，避免拖入全部 80+ 种
-  await Promise.all(LANG_MODULES.map((m) => import(/* @vite-ignore */ m)))
+  // v3.9.0：全语言注册（独立 chunk，首次打开编辑器时加载）
+  await import('monaco-editor/languages/definitions/register.all')
   return monaco
 }
 
@@ -184,7 +189,10 @@ async function mountEditor() {
  */
 function isReadonly(rel: string): boolean {
   const ext = (rel.split('.').pop() || '').toLowerCase()
-  return ext === 'class' || ext === 'dex'
+  if (ext === 'class' || ext === 'dex') return true
+  // 办公文档是抽取出来的只读预览，不能把纯文本写回 docx/xlsx
+  if (rel.startsWith('doc:') && /\.(docx?|dotx?|xlsx?|xltx?|pptx?|ppsx?|od[stpg]|epub)$/i.test(rel)) return true
+  return false
 }
 
 /** 跳到指定行。 */

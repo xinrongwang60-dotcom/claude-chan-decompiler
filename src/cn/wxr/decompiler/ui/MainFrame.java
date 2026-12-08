@@ -1726,6 +1726,51 @@ public class MainFrame extends JFrame {
         return out;
     }
 
+    /** v3.9.0 wxr：Office/ODF/EPUB 直接打开为只读文本标签（后台抽取，不卡 UI） */
+    private void openOfficeTab(final File f) {
+        statusLabel.setText("正在抽取文档文本: " + f.getName() + " …");
+        new SwingWorker<String, Void>() {
+            private String err;
+            protected String doInBackground() {
+                try {
+                    return cn.wxr.decompiler.core.OfficeText.extract(f);
+                } catch (Exception e) {
+                    err = e.getMessage();
+                    return null;
+                }
+            }
+            protected void done() {
+                String text = null;
+                try { text = get(); } catch (Exception ignored) { }
+                if (text == null) {
+                    statusLabel.setText("OFFICE_FAIL " + (err == null ? "未知错误" : err));
+                    JOptionPane.showMessageDialog(MainFrame.this,
+                            "无法抽取文档文本：" + err, "打开失败", JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                String head = "// 只读预览：" + f.getName()
+                        + " —— 文本由文档容器抽取；要修改请回到原软件。\n\n";
+                openTab("office:" + f.getAbsolutePath(), f, false, true,
+                        Syntax.Mode.PLAIN, f.getName(), head + text);
+                statusLabel.setText("OFFICE_OK " + f.getName() + " — " + text.length() + " 字符");
+            }
+        }.execute();
+    }
+
+    /** v3.9.0 wxr：普通文本直接打开为可编辑标签，保存写回原文件 */
+    private void openStandaloneTextTab(File f) {
+        try {
+            String text = cn.wxr.decompiler.core.TextFile.read(f);
+            openTab(f.getAbsolutePath(), f, false, false,
+                    Syntax.of(f.getName()), f.getName(), text);
+            statusLabel.setText("OPEN_OK " + f.getName() + " — " + text.length() + " 字符");
+        } catch (Exception e) {
+            statusLabel.setText("OPEN_FAIL " + e.getMessage());
+            JOptionPane.showMessageDialog(this, "无法读取文本文件：" + e.getMessage(),
+                    "打开失败", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     private void openFile() {
         JFileChooser fc = new JFileChooser();
         fc.setDialogTitle(I18n.t("MainFrame.s157"));
@@ -1748,6 +1793,17 @@ public class MainFrame extends JFrame {
         }
         lastInput = f.getAbsoluteFile();
         UserData.addRecent(f.getAbsolutePath());
+        // v3.9.0 wxr：Notepad++ 式直接打开——办公文档/纯文本不再当作"待解包工程"，
+        // 直接抽文本进标签页。docx/xlsx/pptx 只读，普通文本可编辑并保存回原文件。
+        if (f.isFile() && cn.wxr.decompiler.core.OfficeText.isOffice(f)) {
+            openOfficeTab(f);
+            return;
+        }
+        if (f.isFile() && (cn.wxr.decompiler.core.TextFile.isTextExt(f.getName())
+                || cn.wxr.decompiler.core.TextFile.looksTextual(f))) {
+            openStandaloneTextTab(f);
+            return;
+        }
         // v2.9.5 文件历史备份：首次打开留原版（后台），防改坏无底可回
         try { cn.wxr.decompiler.core.HistoryStore.onOpen(f); } catch (Exception ignored) {}
         final int seq = openSeq.incrementAndGet();

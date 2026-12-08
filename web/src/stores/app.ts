@@ -188,6 +188,34 @@ export const useAppStore = defineStore('app', {
       return tab
     },
 
+    /**
+     * v3.9.0 wxr：Notepad++ 式直接打开本地文件。
+     * Office/ODF/EPUB 由后端抽成只读文本；普通文本可编辑并保存回原路径。
+     * rel 用 doc: 前缀与工程内文件区分，保存时 client.writeFile 自动路由。
+     */
+    async openDocument(path: string) {
+      const rel = 'doc:' + path
+      const exist = this.tabs.find((t) => t.rel === rel)
+      if (exist) {
+        this.activeTabKey = exist.key
+        return exist
+      }
+      const r = await api.readDocument(path)
+      const parts = path.split(/[\\/]/)
+      const tab: TabItem = {
+        key: `${rel}#${Date.now()}`,
+        rel,
+        title: parts[parts.length - 1] || path,
+        text: r.text ?? '',
+        dirty: false,
+        binary: !!r.binary,
+        encoding: r.encoding || 'UTF-8',
+      }
+      this.tabs.push(tab)
+      this.activeTabKey = tab.key
+      return tab
+    },
+
     /** 关闭标签页。 */
     closeTab(key: string) {
       this.closeTabs([key])

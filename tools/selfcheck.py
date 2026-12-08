@@ -48,6 +48,8 @@ TESTS = [
     ("_test/AiService380Test.java", "AiService380Test", []),
     ("_test/ConfigPath380Test.java", "ConfigPath380Test", []),
     ("_test/ChildHeap390Test.java", "cn.wxr.decompiler.core.ChildHeap390Test", []),
+    ("_test/OfficeTextTest.java", "cn.wxr.decompiler.core.OfficeTextTest", []),
+    ("_test/cn/wxr/decompiler/ui/SyntaxStateTest.java", "cn.wxr.decompiler.ui.SyntaxStateTest", []),
     # 真实打开 lib/cfr-bcv.jar 的 HTTP 桥接端到端测试
     ("_test/ApiServer380Test.java", "ApiServer380Test", ["lib/cfr-bcv.jar"]),
 ]
@@ -61,6 +63,8 @@ CLI_CASES = [
     ("输入文件不存在", ["--list", "__NOPE__.jar"], 2),
     ("参数缺失（--search 少关键字）", ["--search", "__NOPE__.jar"], 2),
     ("--source 找不到类", ["--source", "lib/cfr-bcv.jar", "com.foo.NoSuchClass"], 2),
+    ("--office 输入不存在", ["--office", "__NOPE__.docx"], 2),
+    ("--text 输入不存在", ["--text", "__NOPE__.txt"], 2),
 ]
 
 
@@ -333,6 +337,27 @@ def step_integration(ctx):
                       env={"CLAUDECHAN_JAVAC": ctx.exe("javac")})
     ctx.record("集成", "--refresh 强制重编", code3 == 0 and ("Decompiling" in out3),
                "" if code3 == 0 else "退出码 %d" % code3)
+
+    # v3.9.0：Notepad++ 式打开文件——CLI 侧 Office 抽取与 GBK 文本读取
+    import zipfile
+    docx = os.path.join(proj, "测试 文档.docx")
+    with zipfile.ZipFile(docx, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("word/document.xml",
+                    "<w:document xmlns:w='urn:w'><w:body><w:p><w:r><w:t>OFFICE_TEXT_MARK 中文</w:t>"
+                    "</w:r></w:p></w:body></w:document>")
+    code4, out4 = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar, "--office", docx],
+                      timeout=300)
+    ctx.record("集成", "Office 文档抽取 --office",
+               code4 == 0 and "OFFICE_TEXT_MARK 中文" in out4,
+               "" if code4 == 0 else "退出码 %d" % code4)
+
+    gbk_txt = os.path.join(proj, "中文文本.txt")
+    with open(gbk_txt, "wb") as fh:
+        fh.write("TEXT_MARK 中文内容".encode("gbk"))
+    code5, out5 = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar, "--text", gbk_txt],
+                      timeout=300)
+    ctx.record("集成", "GBK 文本读取 --text", code5 == 0 and "TEXT_MARK 中文内容" in out5,
+               "" if code5 == 0 else "退出码 %d" % code5)
 
 
 def main():

@@ -25,7 +25,7 @@ import sys
 PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 SERVER_NAME = "claudechan-decompiler"
-SERVER_VERSION = "3.8.5"
+SERVER_VERSION = "3.9.0"
 
 # 输出上限（字符），防止撑爆 Agent 上下文
 MAX_OUTPUT = 48000
@@ -339,6 +339,34 @@ def t_read_file(a):
     return True, text + note
 
 
+def t_read_office(a):
+    """抽 Office/ODF/EPUB 文档文本（docx/xlsx/pptx 等，只读）。"""
+    path = (a.get("path") or "").strip()
+    if not path:
+        return False, "缺少 path"
+    ok, real, err = _fs_guard(path)
+    if not ok:
+        return False, err
+    if not os.path.isfile(real):
+        return False, "文件不存在: %s" % path
+    good, out = run_cli(["--office", real], timeout=300)
+    return good, cap(out)
+
+
+def t_read_text(a):
+    """读本地文本（UTF-8/BOM/GBK 自动识别，比 read_file 更稳）。"""
+    path = (a.get("path") or "").strip()
+    if not path:
+        return False, "缺少 path"
+    ok, real, err = _fs_guard(path)
+    if not ok:
+        return False, err
+    if not os.path.isfile(real):
+        return False, "文件不存在: %s" % path
+    good, out = run_cli(["--text", real], timeout=300)
+    return good, cap(out)
+
+
 def t_list_files(a):
     """列本地目录（最多 500 项）。"""
     path = (a.get("path") or "").strip()
@@ -579,6 +607,32 @@ TOOLS = [
             "required": ["path"],
         },
         "fn": t_read_file,
+    },
+    {
+        "name": "read_office_document",
+        "title": "读取办公文档文本",
+        "description": "读取 docx/xlsx/pptx/odt/ods/odp/epub 的可读文本：Word 正文、Excel 表格（制表符分隔）、PPT 每页文字与备注。只读，不修改原文件。需开启 CLAUDECHAN_ALLOW_FS=1。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "办公文档完整路径"},
+            },
+            "required": ["path"],
+        },
+        "fn": t_read_office,
+    },
+    {
+        "name": "read_text_file",
+        "title": "稳健读取本地文本",
+        "description": "读取本地文本，自动识别 UTF-8/BOM/GBK，超过 32MB 拒绝。需开启 CLAUDECHAN_ALLOW_FS=1。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "文本文件完整路径"},
+            },
+            "required": ["path"],
+        },
+        "fn": t_read_text,
     },
     {
         "name": "list_files",

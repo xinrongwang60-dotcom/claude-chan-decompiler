@@ -159,11 +159,25 @@ export const api = {
       { query: encoding ? { rel, encoding } : { rel } },
     ),
 
-  writeFile: (rel: string, text: string, encoding?: string) =>
-    request<{ rel: string; editedCount: number }>('/api/file/write', {
+  /** v3.9.0：Notepad++ 式打开本地文件——Office 抽文本 / 普通文本按编码读 */
+  readDocument: (path: string) =>
+    request<{ ok: boolean; text: string; binary: boolean; encoding: string; note: string }>(
+      '/api/document/read', { method: 'POST', body: { path } },
+    ),
+
+  writeFile: (rel: string, text: string, encoding?: string) => {
+    // doc: 前缀 = 独立打开的本地文件，走专用保存端点（办公文档会被后端拒绝写回）
+    if (rel.startsWith('doc:')) {
+      return request<{ ok: boolean; path: string }>('/api/document/write', {
+        method: 'POST',
+        body: { path: rel.slice(4), text, encoding: encoding || 'UTF-8' },
+      })
+    }
+    return request<{ rel: string; editedCount: number }>('/api/file/write', {
       method: 'POST',
       body: encoding ? { rel, text, encoding } : { rel, text },
-    }),
+    })
+  },
 
   saveAs: (rel: string, dest: string, encoding?: string) =>
     request<{ dest: string }>('/api/file/save-as', {
