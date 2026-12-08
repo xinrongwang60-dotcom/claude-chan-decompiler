@@ -1,5 +1,13 @@
 # 更新日志
 
+## 3.12.1 修复拖文件到软件图标启动后不打开对应文件（wxr 2026-12-08）
+
+- 用户反馈：把文件拖到软件图标上启动，软件起来了但对应文件没打开。根因：操作系统把文件路径作为命令行参数传给 Electron，而主进程完全不读 `process.argv`，也没有单实例锁、`second-instance`、`open-file` 事件处理；窗口内拖放（drop 事件）本来就正常，只有「图标启动」这条链路没接。
+- 新增可测试模块 `web/electron/startup-files.cjs`：单实例锁（已运行时再拖文件交给同一实例，不开第二个窗口）；从 argv / `second-instance` / `open-file` 解析真实文件路径（跳过程序自身、开关、目录、不存在路径，支持空格与中文，去重）；队列缓存待打开文件，渲染进程就绪后通过 `cc-consume-open-files` 拉取，避免首屏竞态丢文件。
+- `main.cjs` 在 `whenReady` 之前同步安装入口，抢不到锁就 `app.quit()`；抢到锁时新文件入队会通知并激活窗口。`preload.cjs` 暴露 `consumeOpenFiles` / `onOpenFilesAvailable`；`App.vue` 在 `store.init()` 后拉取并逐个 `handleOpen`，运行中再次拖入也实时响应。
+- 回归：`tools/check_startup_files_runtime.cjs` 用假 Electron 驱动真实模块，9 项通过（argv 解析/去重/队列/second-instance/open-file/IPC/抢锁失败）；`selfcheck` 新增「图标拖放启动」静态门禁与运行时回归；完整 `selfcheck` 56 项全绿；`npm run typecheck` 通过。
+- 版本 3.12.1 / BUILD_TAG 20261208.14；README / STABLE / CHANGELOG / AI_TOOLS / MCP / package.json(+lock) / Config 同步。
+
 ## 3.12.0 文件版本管理：打开即备份、原版不可变、按内容识别历史（wxr 2026-12-08）
 
 - 用户反馈「之前有版本管理，继续优化：打开先备份一遍，修改到关闭算一个版本，左侧列版本历史，最初版本不可变，下次拖进来之前版本或改过的自动识别历史」。诊断发现后端 `HistoryStore` 早已成熟（原版/保存前/还原/滚动清理）但**只接在 Swing 老界面**，Electron 前端的历史面板只是列「编辑过的工程文件」，HTTP API 完全没暴露版本能力——本轮把整条链路接通并加固。

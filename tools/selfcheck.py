@@ -318,6 +318,20 @@ def check_print_runtime(ctx):
     ctx.record("门禁", "打印运行时回归", code == 0, note)
 
 
+def check_startup_files_runtime(ctx):
+    """v3.12.1：假 Electron 驱动 startup-files.cjs，验证图标拖放启动打开链路。"""
+    node = shutil.which("node")
+    if not node:
+        ctx.record("门禁", "图标拖放启动回归", True, "未找到 node，跳过")
+        return
+    script = os.path.join(BASE, "tools", "check_startup_files_runtime.cjs")
+    code, out = run([node, script], cwd=BASE, timeout=120)
+    note = ""
+    if code != 0:
+        note = " | ".join([l for l in out.strip().splitlines() if l.strip()][-3:])[:160]
+    ctx.record("门禁", "图标拖放启动回归", code == 0, note)
+
+
 def check_auto_update_runtime(ctx):
     """v3.10.8：用假 Electron 驱动真实 updater.cjs，验证检查/下载/安装链路。"""
     node = shutil.which("node")
@@ -474,6 +488,38 @@ def check_version_history(ctx):
                "" if not missing else "缺少 " + ", ".join(missing[:6]))
 
 
+def check_icon_drop_open(ctx):
+    """v3.12.1：拖文件到软件图标打开的链路必须完整（主进程→preload→前端）。"""
+    files = {
+        "module": os.path.join(BASE, "web", "electron", "startup-files.cjs"),
+        "main": os.path.join(BASE, "web", "electron", "main.cjs"),
+        "preload": os.path.join(BASE, "web", "electron", "preload.cjs"),
+        "app": os.path.join(BASE, "web", "src", "App.vue"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "图标拖放启动", False, "读取 %s 失败: %s" % (key, e))
+            return
+    checks = {
+        "module": ["requestSingleInstanceLock", "second-instance", "open-file",
+                   "extractOpenPaths", "cc-consume-open-files"],
+        "main": ["initStartupFiles", "startupFiles.gotLock", "app.quit()"],
+        "preload": ["consumeOpenFiles", "onOpenFilesAvailable", "cc-open-files-available"],
+        "app": ["drainStartupFiles", "onOpenFilesAvailable", "handleOpen(p)"],
+    }
+    missing = []
+    for key, needles in checks.items():
+        for needle in needles:
+            if needle not in texts[key]:
+                missing.append("%s:%s" % (key, needle))
+    ctx.record("门禁", "图标拖放启动", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:6]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -497,6 +543,8 @@ def step_gates(ctx):
     check_print_runtime(ctx)
     check_binary_guard_and_decompile(ctx)
     check_version_history(ctx)
+    check_icon_drop_open(ctx)
+    check_startup_files_runtime(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
     # 本地有 web/release 时必须核对它确实比 web/dist 与 dist/ClaudeChan.jar 新；

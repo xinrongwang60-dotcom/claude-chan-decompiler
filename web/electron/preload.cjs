@@ -51,6 +51,17 @@ contextBridge.exposeInMainWorld('ccElectron', {
       try { cb && cb() } catch { /* ignore */ }
     })
   },
+  /**
+   * v3.12.1 wxr：拖文件到软件图标启动时，主进程缓存的待打开文件队列。
+   * 前端就绪后拉取并逐个 handleOpen；采用拉取而非推送，避免首屏竞态丢文件。
+   */
+  consumeOpenFiles: () => ipcRenderer.invoke('cc-consume-open-files'),
+  /** 又有新文件进队列（已运行时再次拖到图标），收到后重新拉取。 */
+  onOpenFilesAvailable: (cb) => {
+    const listener = () => { try { cb && cb() } catch { /* ignore */ } }
+    ipcRenderer.on('cc-open-files-available', listener)
+    return () => ipcRenderer.removeListener('cc-open-files-available', listener)
+  },
   /** 弹系统文件选择框，拿真实磁盘路径（仅文件）。 */
   pickFile: () => ipcRenderer.invoke('cc-pick-file'),
   /** wxr 2026-12-06：弹系统文件夹选择框（openFile/openDirectory 不能同设）。 */

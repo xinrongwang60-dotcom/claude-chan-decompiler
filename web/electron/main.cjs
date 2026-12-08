@@ -29,6 +29,11 @@ const { initAutoUpdater, stopAutoUpdater } = require('./updater.cjs')
  * 由主进程提供打印机枚举、打印预览 PDF、系统打印与 PDF 导出。
  */
 const { initPrinting } = require('./print.cjs')
+/**
+ * v3.12.1 wxr：拖文件到软件图标启动——单实例锁 + 启动参数/second-instance/open-file
+ * 解析与缓存，渲染进程就绪后来取。详见 electron/startup-files.cjs。
+ */
+const { initStartupFiles } = require('./startup-files.cjs')
 
 /**
  * wxr 2026-12-04：部分 Windows 机器（本机实测）Electron 33 GPU 子进程崩溃，
@@ -235,6 +240,32 @@ async function bootBackend() {
   }
 }
 
+/**
+ * v3.12.1 wxr：图标拖放启动的入口处理。必须同步执行、早于 whenReady，
+ * 否则单实例锁抢不到（第二个窗口已经起来了）。
+ * 抢锁失败 = 这是用户第二次拖文件到图标：本进程直接退出，
+ * argv 会由 Electron 送给已存在实例的 second-instance 事件去打开。
+ */
+let pendingOpen = null
+function notifyOpenFiles() {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  try { mainWindow.webContents.send('cc-open-files-available') } catch (e) { /* 前端未就绪 */ }
+}
+const startupFiles = initStartupFiles({ app, ipcMain }, {
+  onFiles: () => notifyOpenFiles(),
+  onSecondInstance: () => {
+    // 已运行时再次拖文件到图标：把现有窗口激活，用户立刻看到新打开的文件
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    }
+  },
+})
+pendingOpen = startupFiles.queue
+
+if (!startupFiles.gotLock) {
+  app.quit()
+} else {
 app.whenReady().then(() => {
   /**
    * wxr 2026-12-05：移除 Electron 默认原生菜单栏。
@@ -268,6 +299,7 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0 && !splashWindow) createWindow()
   })
 })
+} // end if (startupFiles.gotLock)
 
 app.on('before-quit', () => {
   // v3.10.8 wxr：停掉定时检查，避免退出阶段还在请求 GitHub Releases。

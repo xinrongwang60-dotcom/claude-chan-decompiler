@@ -90,6 +90,23 @@ const updateState = ref<UpdateState>({
 })
 const updateDismissed = ref(false)
 let unsubUpdate: (() => void) | null = null
+/** v3.12.1：图标拖放启动的文件监听退订句柄。 */
+let unsubOpenFiles: (() => void) | null = null
+
+/**
+ * v3.12.1：拉取主进程缓存的「图标拖放启动」文件并逐个打开。
+ * 拉取模式避免首屏竞态：后端未就绪时主进程只会通知，前端 init 完再取。
+ */
+async function drainStartupFiles() {
+  const w = window as any
+  if (!w.ccElectron?.consumeOpenFiles) return
+  try {
+    const paths: string[] = await w.ccElectron.consumeOpenFiles()
+    for (const p of paths || []) {
+      if (typeof p === 'string' && p) await handleOpen(p)
+    }
+  } catch { /* 拉取失败不影响正常使用 */ }
+}
 
 const updateProgress = computed(() =>
   Math.max(0, Math.min(100, Math.round(updateState.value.percent || 0))),
@@ -248,6 +265,12 @@ watch(() => store.theme, applyThemeClass, { immediate: true })
 
 onMounted(async () => {
   await store.init()
+  // v3.12.1：拖文件到软件图标启动——先取冷启动缓存的文件，再监听运行中再次拖入。
+  void drainStartupFiles()
+  const w = window as any
+  if (w.ccElectron?.onOpenFilesAvailable) {
+    unsubOpenFiles = w.ccElectron.onOpenFilesAvailable(() => { void drainStartupFiles() })
+  }
   // v3.10.8：更新状态由主进程持有，页面加载后补一次，避免错过启动期事件。
   void initUpdateBridge()
   window.addEventListener('dragover', (e) => {
@@ -278,6 +301,10 @@ onBeforeUnmount(() => {
   if (unsubUpdate) {
     try { unsubUpdate() } catch { /* ignore */ }
     unsubUpdate = null
+  }
+  if (unsubOpenFiles) {
+    try { unsubOpenFiles() } catch { /* ignore */ }
+    unsubOpenFiles = null
   }
   window.removeEventListener('mousedown', onDocMouseDown)
   window.removeEventListener('keydown', onDocKeyDown)
