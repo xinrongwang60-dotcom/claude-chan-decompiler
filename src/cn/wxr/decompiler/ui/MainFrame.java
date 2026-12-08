@@ -1757,18 +1757,34 @@ public class MainFrame extends JFrame {
         }.execute();
     }
 
-    /** v3.9.0 wxr：普通文本直接打开为可编辑标签，保存写回原文件 */
-    private void openStandaloneTextTab(File f) {
-        try {
-            String text = cn.wxr.decompiler.core.TextFile.read(f);
-            openTab(f.getAbsolutePath(), f, false, false,
-                    Syntax.of(f.getName()), f.getName(), text);
-            statusLabel.setText("OPEN_OK " + f.getName() + " — " + text.length() + " 字符");
-        } catch (Exception e) {
-            statusLabel.setText("OPEN_FAIL " + e.getMessage());
-            JOptionPane.showMessageDialog(this, "无法读取文本文件：" + e.getMessage(),
-                    "打开失败", JOptionPane.ERROR_MESSAGE);
-        }
+    /** v3.9.0 wxr：普通文本直接打开为可编辑标签，保存写回原文件。
+     *  32MB 上限的读取必须放后台：在 EDT 里读大日志会假死，用户以为卡死。 */
+    private void openStandaloneTextTab(final File f) {
+        statusLabel.setText("正在读取文本: " + f.getName() + " …");
+        new SwingWorker<String, Void>() {
+            private String err;
+            protected String doInBackground() {
+                try {
+                    return cn.wxr.decompiler.core.TextFile.read(f);
+                } catch (Exception e) {
+                    err = e.getMessage();
+                    return null;
+                }
+            }
+            protected void done() {
+                String text = null;
+                try { text = get(); } catch (Exception ignored) { }
+                if (text == null) {
+                    statusLabel.setText("OPEN_FAIL " + (err == null ? "未知错误" : err));
+                    JOptionPane.showMessageDialog(MainFrame.this, "无法读取文本文件：" + err,
+                            "打开失败", JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                openTab(f.getAbsolutePath(), f, false, false,
+                        Syntax.of(f.getName()), f.getName(), text);
+                statusLabel.setText("OPEN_OK " + f.getName() + " — " + text.length() + " 字符");
+            }
+        }.execute();
     }
 
     private void openFile() {

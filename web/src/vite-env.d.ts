@@ -34,3 +34,24 @@ declare module '*?url' {
   const url: string
   export default url
 }
+
+/**
+ * v3.9.0 wxr：Monaco 语言按需加载用的路径别名。
+ * 这些 register.js 是纯副作用模块，没有类型声明；按 any 处理即可。
+ */
+declare module '@monaco-core' {
+  const monaco: any
+  export default monaco
+}
+declare module '@monaco-langs/*' {
+  const register: any
+  export default register
+}
+declare module '@monaco-language/*' {
+  const contribution: any
+  export default contribution
+}
+declare module '@monaco-editor-core/*' {
+  const contribution: any
+  export default contribution
+}

@@ -49,6 +49,7 @@ TESTS = [
     ("_test/ConfigPath380Test.java", "ConfigPath380Test", []),
     ("_test/ChildHeap390Test.java", "cn.wxr.decompiler.core.ChildHeap390Test", []),
     ("_test/OfficeTextTest.java", "cn.wxr.decompiler.core.OfficeTextTest", []),
+    ("_test/OfficeStressTest.java", "cn.wxr.decompiler.core.OfficeStressTest", []),
     ("_test/cn/wxr/decompiler/ui/SyntaxStateTest.java", "cn.wxr.decompiler.ui.SyntaxStateTest", []),
     # 真实打开 lib/cfr-bcv.jar 的 HTTP 桥接端到端测试
     ("_test/ApiServer380Test.java", "ApiServer380Test", ["lib/cfr-bcv.jar"]),

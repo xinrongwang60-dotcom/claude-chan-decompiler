@@ -75,6 +75,7 @@ jobs:
             _test/ConfigPath380Test.java \
             _test/ChildHeap390Test.java \
             _test/OfficeTextTest.java \
+            _test/OfficeStressTest.java \
             _test/cn/wxr/decompiler/ui/SyntaxStateTest.java
           java -Dfile.encoding=UTF-8 -cp build:build/_test HistoryStoreTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.FormatDetectTest
@@ -94,6 +95,8 @@ jobs:
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.ChildHeap390Test
           # wxr 2026-12-08：Office 文档抽取 + Notepad++ 式语言识别回归
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.OfficeTextTest
+          # wxr 2026-12-08：2 万行大表 + 损坏可选部件的流式/容错回归
+          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.OfficeStressTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.SyntaxStateTest
           echo "core tests passed"
 

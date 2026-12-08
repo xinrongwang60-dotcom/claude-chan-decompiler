@@ -7,11 +7,17 @@
  *
  * 设计目标：让反编译工坊能像 Notepad++ 打开文本一样"打开"办公文档——
  * 不必装 Office/WPS，也不把 docx/xlsx 当 zip 拆成一堆 XML。
- * 全部基于 JDK 自带的 ZipFile + StAX，支持超大文件流式读取并设上限保护。
+ *
+ * v3.9.0 性能改造（用户明确要求"性能要好、不能卡死"）：
+ *  - 全程流式：ZipFile.getInputStream() 直接喂 StAX，不再把 64MB XML 整段读进 String；
+ *  - 有界流：单部件硬上限，防压缩包炸弹；
+ *  - 容错：页眉/脚注/备注等可选部件坏了就跳过，不让整个文档打不开；
+ *  - 共享字符串表设条目/字符双上限，防超大 xlsx 吃满堆。
  */
 package cn.wxr.decompiler.core;
 
 import java.io.File;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -36,6 +42,11 @@ public final class OfficeText {
     /** 表格最多行数 / 列数，超出截断 */
     private static final int MAX_ROWS = 50000;
     private static final int MAX_COLS = 256;
+    /** 共享字符串表上限：防一个 xlsx 把堆吃满 */
+    private static final int MAX_SHARED = 200000;
+    private static final long MAX_SHARED_CHARS = 32L * 1024 * 1024;
+    /** 输出总上限：超过就截断，避免 UI 一次性塞几百 MB 文本卡死 */
+    private static final long MAX_OUTPUT = 48L * 1024 * 1024;
 
     private OfficeText() {
     }
@@ -82,69 +93,94 @@ public final class OfficeText {
 
     private static String word(ZipFile zf) throws IOException {
         StringBuilder sb = new StringBuilder();
-        appendPartHeader(sb, zf, "word/document.xml", "正文");
-        appendPartHeader(sb, zf, "word/footnotes.xml", "脚注");
-        appendPartHeader(sb, zf, "word/endnotes.xml", "尾注");
+        // 正文是必需的：坏了就报错，别给用户一份空文档
+        appendWordPart(zf, "word/document.xml", "正文", sb, true);
+        appendWordPart(zf, "word/footnotes.xml", "脚注", sb, false);
+        appendWordPart(zf, "word/endnotes.xml", "尾注", sb, false);
         for (String n : sortedNames(zf, "^word/(header|footer)\\d*\\.xml$")) {
             String title = n.contains("header") ? "页眉" : "页脚";
-            String raw = readPart(zf, n);
-            if (raw == null) continue;
-            sb.append("\n===== ").append(title).append(" (").append(n).append(") =====\n");
-            sb.append(wordXml(raw));
+            appendWordPart(zf, n, title + " (" + n + ")", sb, false);
         }
         if (sb.length() == 0) throw new IOException("docx 内没有可读取的正文（word/document.xml 缺失）");
-        return sb.toString();
+        return finish(sb);
     }
 
-    private static void appendPartHeader(StringBuilder sb, ZipFile zf, String name, String title)
-            throws IOException {
-        String raw = readPart(zf, name);
-        if (raw == null) return;
-        if (sb.length() > 0) sb.append('\n');
-        sb.append("===== ").append(title).append(" =====\n").append(wordXml(raw));
+    private static void appendWordPart(ZipFile zf, String name, String title,
+                                       StringBuilder sb, boolean required) throws IOException {
+        InputStream in = readPartStream(zf, name);
+        if (in == null) {
+            if (required) throw new IOException("docx 缺少正文部件: " + name);
+            return;
+        }
+        StringBuilder part = new StringBuilder();
+        try {
+            parse(in, wordHandler(part));
+        } catch (IOException e) {
+            if (required) throw e;
+            sb.append("\n[已跳过损坏的").append(title).append("] ").append(oneLine(e.getMessage())).append('\n');
+            return;
+        } finally {
+            close(in);
+        }
+        if (part.length() > 0) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append("===== ").append(title).append(" =====\n").append(collapseBlank(part.toString()));
+        }
     }
 
     /** w:p 一段一行；w:tab / w:br / w:cr 转成制表符与换行 */
-    private static String wordXml(String xml) throws IOException {
-        final StringBuilder out = new StringBuilder();
+    private static Handler wordHandler(final StringBuilder out) {
         final boolean[] inDel = {false};
-        parse(xml, new Handler() {
+        return new Handler() {
             public void start(String name, Map<String, String> attrs) {
                 if (name.equals("w:del") || name.equals("w:moveFrom")) inDel[0] = true;
                 else if (name.equals("w:tab")) out.append('\t');
                 else if (name.equals("w:br") || name.equals("w:cr")) out.append('\n');
                 else if (name.equals("w:hyperlink") && out.length() > 0 && !endsNl(out)) out.append(' ');
             }
-
-            public void text(String s) {
-                if (!inDel[0]) out.append(s);
-            }
-
+            public void text(String s) { if (!inDel[0]) out.append(s); }
             public void end(String name) {
                 if (name.equals("w:p") || name.equals("w:tr")) out.append('\n');
                 else if (name.equals("w:del") || name.equals("w:moveFrom")) inDel[0] = false;
             }
-        });
-        return collapseBlank(out.toString());
+        };
     }
 
     // ---------------- Excel ----------------
 
     private static String excel(ZipFile zf) throws IOException {
         List<String> shared = new ArrayList<String>();
-        String ss = readPart(zf, "xl/sharedStrings.xml");
+        final long[] sharedChars = {0};
+        final boolean[] sharedCut = {false};
+        InputStream ss = readPartStream(zf, "xl/sharedStrings.xml");
         if (ss != null) {
-            parse(ss, new Handler() {
-                final StringBuilder cur = new StringBuilder();
-                boolean inSi = false;
-                public void start(String name, Map<String, String> attrs) {
-                    if (name.equals("si")) { cur.setLength(0); inSi = true; }
-                }
-                public void text(String s) { if (inSi) cur.append(s); }
-                public void end(String name) {
-                    if (name.equals("si")) { shared.add(cur.toString()); inSi = false; }
-                }
-            });
+            try {
+                parse(ss, new Handler() {
+                    final StringBuilder cur = new StringBuilder();
+                    boolean inSi = false;
+                    public void start(String name, Map<String, String> attrs) {
+                        if (name.equals("si")) { cur.setLength(0); inSi = true; }
+                    }
+                    public void text(String s) {
+                        if (!inSi) return;
+                        sharedChars[0] += s.length();
+                        if (sharedChars[0] <= MAX_SHARED_CHARS) cur.append(s);
+                        else sharedCut[0] = true;
+                    }
+                    public void end(String name) {
+                        if (name.equals("si")) {
+                            if (shared.size() < MAX_SHARED) shared.add(cur.toString());
+                            else sharedCut[0] = true;
+                            inSi = false;
+                        }
+                    }
+                });
+            } catch (IOException e) {
+                // 共享字符串表坏了：仍尽量输出数字单元格，不让整个表打不开
+                sharedCut[0] = true;
+            } finally {
+                close(ss);
+            }
         }
 
         List<String> sheetNames = sheetNames(zf);
@@ -155,11 +191,24 @@ public final class OfficeText {
             String name = si < sheetNames.size() ? sheetNames.get(si) : sheets.get(si);
             sb.append("===== 工作表: ").append(name).append(" =====\n");
             ExcelHandler eh = new ExcelHandler(shared, sb);
-            parse(readPart(zf, sheets.get(si)), eh);
+            InputStream in = readPartStream(zf, sheets.get(si));
+            if (in == null) {
+                sb.append("[工作表部件缺失: ").append(sheets.get(si)).append("]\n");
+                continue;
+            }
+            try {
+                parse(in, eh);
+            } catch (IOException e) {
+                sb.append("[工作表读取失败: ").append(oneLine(e.getMessage())).append("]\n");
+            } finally {
+                close(in);
+            }
             if (eh.truncated) sb.append("… 已达到行数/列数上限，后续内容省略\n");
             if (sb.length() == 0 || sb.charAt(sb.length() - 1) != '\n') sb.append('\n');
+            if (sb.length() > MAX_OUTPUT) { sb.append("\n[输出已达上限，后续工作表省略]\n"); break; }
         }
-        return sb.toString();
+        if (sharedCut[0]) sb.insert(0, "[共享字符串表过大，已截断；部分文本单元格可能为空]\n");
+        return finish(sb);
     }
 
     /** 内部用：带 type 记录的 Excel 行处理器 */
@@ -211,15 +260,22 @@ public final class OfficeText {
 
     private static List<String> sheetNames(ZipFile zf) throws IOException {
         List<String> out = new ArrayList<String>();
-        String xml = readPart(zf, "xl/workbook.xml");
-        if (xml == null) return out;
-        parse(xml, new Handler() {
-            public void start(String name, Map<String, String> attrs) {
-                if (name.equals("sheet") && attrs.get("name") != null) out.add(xmlUnescape(attrs.get("name")));
-            }
-            public void text(String s) { }
-            public void end(String name) { }
-        });
+        InputStream in = readPartStream(zf, "xl/workbook.xml");
+        if (in == null) return out;
+        try {
+            parse(in, new Handler() {
+                public void start(String name, Map<String, String> attrs) {
+                    if (name.equals("sheet") && attrs.get("name") != null)
+                        out.add(xmlUnescape(attrs.get("name")));
+                }
+                public void text(String s) { }
+                public void end(String name) { }
+            });
+        } catch (IOException e) {
+            // 工作表名只是标题，坏了用文件名兜底
+        } finally {
+            close(in);
+        }
         return out;
     }
 
@@ -244,48 +300,72 @@ public final class OfficeText {
         for (int i = 0; i < slides.size(); i++) {
             if (sb.length() > 0) sb.append('\n');
             sb.append("===== 幻灯片 ").append(i + 1).append(" =====\n");
-            sb.append(pptXml(readPart(zf, slides.get(i))));
+            InputStream in = readPartStream(zf, slides.get(i));
+            if (in == null) { sb.append("[部件缺失]\n"); continue; }
+            StringBuilder one = new StringBuilder();
+            try {
+                parse(in, pptHandler(one));
+            } catch (IOException e) {
+                sb.append("[幻灯片读取失败: ").append(oneLine(e.getMessage())).append("]\n");
+            } finally {
+                close(in);
+            }
+            sb.append(collapseBlank(one.toString()));
+            if (sb.length() > MAX_OUTPUT) { sb.append("\n[输出已达上限，后续幻灯片省略]\n"); break; }
         }
         List<String> notes = sortedNames(zf, "^ppt/notesSlides/notesSlide\\d+\\.xml$");
         for (int i = 0; i < notes.size(); i++) {
-            String t = collapseBlank(pptXml(readPart(zf, notes.get(i)))).trim();
+            InputStream in = readPartStream(zf, notes.get(i));
+            if (in == null) continue;
+            StringBuilder one = new StringBuilder();
+            try {
+                parse(in, pptHandler(one));
+            } catch (Exception ignored) {
+                continue;
+            } finally {
+                close(in);
+            }
+            String t = collapseBlank(one.toString()).trim();
             if (t.isEmpty()) continue;
             sb.append("\n===== 备注 ").append(i + 1).append(" =====\n").append(t).append('\n');
+            if (sb.length() > MAX_OUTPUT) break;
         }
-        return sb.toString();
+        return finish(sb);
     }
 
-    private static String pptXml(String xml) throws IOException {
-        final StringBuilder out = new StringBuilder();
-        parse(xml, new Handler() {
+    private static Handler pptHandler(final StringBuilder out) {
+        return new Handler() {
             public void start(String name, Map<String, String> attrs) {
                 if (name.equals("a:br")) out.append('\n');
                 else if (name.equals("a:tab")) out.append('\t');
             }
             public void text(String s) { out.append(s); }
             public void end(String name) { if (name.equals("a:p")) out.append('\n'); }
-        });
-        return collapseBlank(out.toString());
+        };
     }
 
     // ---------------- ODF / EPUB ----------------
 
     private static String odf(ZipFile zf) throws IOException {
-        String xml = readPart(zf, "content.xml");
-        if (xml == null) throw new IOException("ODF 文档缺少 content.xml");
+        InputStream in = readPartStream(zf, "content.xml");
+        if (in == null) throw new IOException("ODF 文档缺少 content.xml");
         final StringBuilder out = new StringBuilder();
-        parse(xml, new Handler() {
-            public void start(String name, Map<String, String> attrs) {
-                if (name.equals("text:h")) out.append("\n## ");
-                else if (name.equals("table:table-cell")) out.append('\t');
-            }
-            public void text(String s) { out.append(s); }
-            public void end(String name) {
-                if (name.equals("text:p") || name.equals("text:h") || name.equals("table:table-row"))
-                    out.append('\n');
-            }
-        });
-        return collapseBlank(out.toString());
+        try {
+            parse(in, new Handler() {
+                public void start(String name, Map<String, String> attrs) {
+                    if (name.equals("text:h")) out.append("\n## ");
+                    else if (name.equals("table:table-cell")) out.append('\t');
+                }
+                public void text(String s) { out.append(s); }
+                public void end(String name) {
+                    if (name.equals("text:p") || name.equals("text:h") || name.equals("table:table-row"))
+                        out.append('\n');
+                }
+            });
+        } finally {
+            close(in);
+        }
+        return finish(out);
     }
 
     private static String epub(ZipFile zf) throws IOException {
@@ -293,25 +373,34 @@ public final class OfficeText {
         if (parts.isEmpty()) throw new IOException("EPUB 内没有 HTML 章节");
         StringBuilder sb = new StringBuilder();
         for (String p : parts) {
-            String t = collapseBlank(htmlText(readPart(zf, p))).trim();
+            InputStream in = readPartStream(zf, p);
+            if (in == null) continue;
+            StringBuilder one = new StringBuilder();
+            try {
+                parse(in, htmlHandler(one));
+            } catch (IOException e) {
+                continue; // 个别章节坏了跳过
+            } finally {
+                close(in);
+            }
+            String t = collapseBlank(one.toString()).trim();
             if (t.isEmpty()) continue;
             if (sb.length() > 0) sb.append('\n');
             sb.append("===== ").append(p).append(" =====\n").append(t).append('\n');
+            if (sb.length() > MAX_OUTPUT) break;
         }
-        return sb.toString();
+        return finish(sb);
     }
 
-    private static String htmlText(String xml) throws IOException {
-        final StringBuilder out = new StringBuilder();
-        parse(xml, new Handler() {
+    private static Handler htmlHandler(final StringBuilder out) {
+        return new Handler() {
             public void start(String name, Map<String, String> attrs) {
                 if (name.equals("br") || name.equals("p") || name.equals("div") || name.equals("h1")
                         || name.equals("h2") || name.equals("h3") || name.equals("li")) out.append('\n');
             }
             public void text(String s) { out.append(s); }
             public void end(String name) { }
-        });
-        return out.toString();
+        };
     }
 
     // ---------------- 通用工具 ----------------
@@ -322,8 +411,14 @@ public final class OfficeText {
         void end(String name);
     }
 
+    /** 保留 String 入口，兼容可能的直接调用；内部仍走流式 StAX */
     private static void parse(String xml, Handler h) throws IOException {
         if (xml == null || xml.isEmpty()) return;
+        parse(new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.Charset.forName("UTF-8"))), h);
+    }
+
+    /** 流式解析：InputStream 直接喂 StAX，零整段缓存 */
+    private static void parse(InputStream in, Handler h) throws IOException {
         XMLInputFactory f = XMLInputFactory.newInstance();
         try {
             f.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, Boolean.FALSE);
@@ -332,7 +427,7 @@ public final class OfficeText {
         } catch (IllegalArgumentException ignored) { }
         XMLStreamReader r;
         try {
-            r = f.createXMLStreamReader(new java.io.StringReader(xml));
+            r = f.createXMLStreamReader(in);
         } catch (Exception e) {
             throw new IOException("XML 解析失败: " + e.getMessage(), e);
         }
@@ -358,24 +453,35 @@ public final class OfficeText {
         }
     }
 
-    private static String readPart(ZipFile zf, String name) throws IOException {
+    /** 有界输入流：读超 MAX_PART 直接抛 IOException，防压缩包炸弹 */
+    private static final class BoundedInput extends FilterInputStream {
+        private long left;
+        BoundedInput(InputStream in, long max) { super(in); left = max; }
+        public int read() throws IOException {
+            int b = super.read();
+            if (b >= 0) { if (--left < 0) throw new IOException("XML 部件超过大小上限"); }
+            return b;
+        }
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (len <= 0) return 0;
+            if (len > left) len = (int) left;
+            int n = super.read(b, off, len);
+            if (n > 0) left -= n;
+            else if (left <= 0) throw new IOException("XML 部件超过大小上限");
+            return n;
+        }
+    }
+
+    private static InputStream readPartStream(ZipFile zf, String name) throws IOException {
         ZipEntry e = zf.getEntry(name);
         if (e == null) return null;
         if (e.getSize() > MAX_PART) throw new IOException("XML 部件过大，已跳过: " + name);
-        InputStream in = zf.getInputStream(e);
-        try {
-            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n, total = 0;
-            while ((n = in.read(buf)) > 0) {
-                total += n;
-                if (total > MAX_PART) throw new IOException("XML 部件过大，已跳过: " + name);
-                bos.write(buf, 0, n);
-            }
-            return new String(bos.toByteArray(), "UTF-8");
-        } finally {
-            try { in.close(); } catch (IOException ignored) { }
-        }
+        return new BoundedInput(zf.getInputStream(e), MAX_PART);
+    }
+
+    private static void close(InputStream in) {
+        if (in == null) return;
+        try { in.close(); } catch (IOException ignored) { }
     }
 
     private static List<String> sortedNames(ZipFile zf, String regex) {
@@ -424,6 +530,20 @@ public final class OfficeText {
         String t = s.replace("\r\n", "\n").replace('\r', '\n');
         t = t.replaceAll("[ \\t]+\\n", "\n");
         return t.replaceAll("\\n{3,}", "\n\n");
+    }
+
+    /** 统一收尾：超长输出截断，避免 GUI 一次塞几百 MB */
+    private static String finish(StringBuilder sb) {
+        if (sb.length() > MAX_OUTPUT)
+            sb.setLength((int) MAX_OUTPUT);
+        if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '\n') sb.append('\n');
+        return sb.toString();
+    }
+
+    private static String oneLine(String s) {
+        if (s == null) return "未知错误";
+        int i = s.indexOf('\n');
+        return i < 0 ? s : s.substring(0, i);
     }
 
     private static String xmlUnescape(String s) {

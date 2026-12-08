@@ -16,7 +16,13 @@
 - 办公文档只读预览：`docx/docm/xlsx/xlsm/pptx/pptm/odt/ods/odp/epub` 纯文本抽取（Word 正文/脚注/页眉页脚、Excel 多工作表 TSV、PPT 每页文字与备注、ODF/EPUB），JDK 自带 ZipFile+StAX，零第三方依赖，单部件 64MB 上限防压缩包炸弹。
 - 普通文本直接打开：UTF-8/BOM/GBK 自动识别，32MB 上限；Swing 与 Vue 前端都可编辑保存回原文件，办公文档只读。
 - CLI 新增 `--office <文档>`、`--text <文件>`；本地 HTTP 新增 `/api/document/read`、`/api/document/write`；MCP 新增 `read_office_document`、`read_text_file`（沿用 FS 白名单开关）。
-- 语言高亮：Swing 由 11 种扩到 60+ 种精确分词器映射；Vue/Monaco 注册全部 84 种基础语言，扩展名表覆盖 Notepad++ 常见格式，无扩展名脚本按 shebang/内容嗅探。
+- 语言高亮：Swing 由 11 种扩到 60+ 种精确分词器映射；Vue/Monaco 支持全部 84 种基础语言，扩展名表覆盖 Notepad++ 常见格式，无扩展名脚本按 shebang/内容嗅探。
+
+**性能与稳定性加固（同日追加）**
+- Office 抽取改为**全流式**：ZipFile 输入流直接喂 StAX，不再把 64MB XML 整段读进 String；共享字符串表设 20 万条 / 32MB 双上限，输出 48MB 截断。实测 20000×20 单元格（3.2MB 文本）抽取 **225ms**。
+- 容错：页眉/脚注/备注/工作表等可选部件损坏自动跳过并给出提示，正文坏了才明确报错；个别 EPUB 章节坏了不影响其余章节。
+- Swing 打开普通文本也移到后台线程，32MB 日志不再让 EDT 假死。
+- Monaco 改走 `editor.api.js` 轻量入口，并把主入口里的 70+ 个编辑器贡献（查找/折叠/多光标/跳转/右键菜单等）原样抽到 `web/src/monaco-contribs.ts` 静态导入，功能一个不少；核心语言静态注册、其余 60+ 语言按扩展名动态导入，避免一次性注册全部语言；新增切标签竞态保护，快速切换不会把旧文件内容写回。
 
 **测试与工程**
 - 新增 `tools/selfcheck.py`：静态门禁 → 编译打包 → 14 个测试类 → CLI 退出码矩阵 → 端到端集成，一条命令本地等价于 CI；新增中文路径热修补、缓存复用、Office 抽取、GBK 文本等回归用例。

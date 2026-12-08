@@ -15,6 +15,34 @@
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
+// v3.9.0：编辑器能力（查找/折叠/多光标/跳转等），但不含语言定义
+import '@/monaco-contribs'
+
+// v3.9.0：语言服务（校验/补全）与核心语言静态注册
+import '@monaco-language/json/monaco.contribution.js'
+import '@monaco-language/css/monaco.contribution.js'
+import '@monaco-language/html/monaco.contribution.js'
+import '@monaco-language/typescript/monaco.contribution.js'
+import '@monaco-langs/java/register.js'
+import '@monaco-langs/xml/register.js'
+import '@monaco-langs/html/register.js'
+import '@monaco-langs/yaml/register.js'
+import '@monaco-langs/sql/register.js'
+import '@monaco-langs/css/register.js'
+import '@monaco-langs/javascript/register.js'
+import '@monaco-langs/typescript/register.js'
+import '@monaco-langs/shell/register.js'
+import '@monaco-langs/ini/register.js'
+import '@monaco-langs/bat/register.js'
+import '@monaco-langs/powershell/register.js'
+import '@monaco-langs/cpp/register.js'
+import '@monaco-langs/csharp/register.js'
+import '@monaco-langs/python/register.js'
+import '@monaco-langs/go/register.js'
+import '@monaco-langs/rust/register.js'
+import '@monaco-langs/php/register.js'
+import '@monaco-langs/ruby/register.js'
+import '@monaco-langs/markdown/register.js'
 
 const store = useAppStore()
 
@@ -49,10 +77,11 @@ function langOf(rel: string): string {
     bat: 'bat', cmd: 'bat', sh: 'shell', bash: 'shell', zsh: 'shell', fish: 'shell', ps1: 'powershell', psm1: 'powershell',
     c: 'cpp', h: 'cpp', cpp: 'cpp', hpp: 'cpp', cc: 'cpp', cxx: 'cpp',
     cs: 'csharp', go: 'go', rs: 'rust', swift: 'swift', kt: 'kotlin', kts: 'kotlin',
-    scala: 'scala', groovy: 'groovy', gradle: 'groovy', php: 'php', phtml: 'php',
+    scala: 'scala', groovy: 'java', gradle: 'java', php: 'php', phtml: 'php',
     rb: 'ruby', rake: 'ruby', pl: 'perl', pm: 'perl', lua: 'lua', r: 'r', clj: 'clojure',
     tcl: 'tcl', dart: 'dart', pas: 'pascal', dpr: 'pascal', vb: 'vb', vbs: 'vb',
-    proto: 'protobuf', dockerfile: 'dockerfile', mk: 'makefile', make: 'makefile', mf: 'makefile',
+    // Monaco 没有 makefile 分词器，用 plaintext 比伪装成 shell 更不容易误导
+    proto: 'protobuf', dockerfile: 'dockerfile', mk: 'plaintext', make: 'plaintext', mf: 'plaintext',
     graphql: 'graphql', hcl: 'ini', tf: 'ini', handlebars: 'handlebars', hbs: 'handlebars',
     csv: 'plaintext', tsv: 'plaintext', log: 'plaintext', txt: 'plaintext', tex: 'plaintext',
     // 办公文档抽取出来的是纯文本，不套语言高亮
@@ -61,22 +90,96 @@ function langOf(rel: string): string {
   }
   if (map[ext]) return map[ext]
   const base = rel.split(/[\\/]/).pop() || ''
-  if (/^makefile$/i.test(base)) return 'makefile'
+  if (/^makefile$/i.test(base)) return 'plaintext'
   if (/^dockerfile$/i.test(base)) return 'dockerfile'
   return 'plaintext'
 }
 
 /**
- * v3.9.0 wxr：Notepad++ 式语言覆盖——一次性注册 Monaco 全部 84 种基础语言。
+ * v3.9.0 wxr：Notepad++ 式全语言覆盖 + 按需加载。
  *
- * 用动态 import 单独切成一个 chunk：首屏不加载，第一次打开编辑器才拉，
- * 之后切换任何语言都不会出现"纯文本没有颜色"。
- * 早期只注册 8 种是为了省 2.9MB，代价是 py/go/cs/php 等全是灰字，
- * 用户明确要求"支持 Notepad++ 那种全语言"，这里接受一次性的体积成本。
+ * 核心 21 种静态注册（首屏直接用），其余 60+ 种在第一次打开对应后缀时
+ * 才动态 import。相比 register.all 一次性 4.7MB，这里首屏几乎不增加体积，
+ * 同时仍然"任何受支持语言都有颜色"。
  *
- * 注意 monaco 0.58 的 exports 把 "./*" 映射到 "./esm/vs/*.js"，
- * 所以写 "monaco-editor/languages/definitions/register.all"（不带 esm/vs 前缀）。
+ * 每个 import 都写字面量，Vite 才能预编译成独立 chunk；
+ * monaco 0.58 的 exports 把 "./*" 映射到 "./esm/vs/*.js"，
+ * 所以路径不能带 esm/vs 前缀。
  */
+const CORE_LANGS = new Set([
+  'java', 'xml', 'html', 'json', 'yaml', 'sql', 'css', 'javascript', 'typescript',
+  'shell', 'ini', 'bat', 'powershell', 'cpp', 'csharp', 'python', 'go', 'rust',
+  'php', 'ruby', 'markdown',
+])
+const loadedLangs = new Set<string>()
+
+async function ensureLanguage(lang: string) {
+  if (!lang || lang === 'plaintext' || CORE_LANGS.has(lang) || loadedLangs.has(lang)) return
+  switch (lang) {
+    case 'abap': await import('@monaco-langs/abap/register.js'); break
+    case 'apex': await import('@monaco-langs/apex/register.js'); break
+    case 'azcli': await import('@monaco-langs/azcli/register.js'); break
+    case 'bicep': await import('@monaco-langs/bicep/register.js'); break
+    case 'cameligo': await import('@monaco-langs/cameligo/register.js'); break
+    case 'clojure': await import('@monaco-langs/clojure/register.js'); break
+    case 'coffee': await import('@monaco-langs/coffee/register.js'); break
+    case 'csp': await import('@monaco-langs/csp/register.js'); break
+    case 'cypher': await import('@monaco-langs/cypher/register.js'); break
+    case 'dart': await import('@monaco-langs/dart/register.js'); break
+    case 'dockerfile': await import('@monaco-langs/dockerfile/register.js'); break
+    case 'ecl': await import('@monaco-langs/ecl/register.js'); break
+    case 'elixir': await import('@monaco-langs/elixir/register.js'); break
+    case 'flow9': await import('@monaco-langs/flow9/register.js'); break
+    case 'freemarker2': await import('@monaco-langs/freemarker2/register.js'); break
+    case 'fsharp': await import('@monaco-langs/fsharp/register.js'); break
+    case 'graphql': await import('@monaco-langs/graphql/register.js'); break
+    case 'handlebars': await import('@monaco-langs/handlebars/register.js'); break
+    case 'hcl': await import('@monaco-langs/hcl/register.js'); break
+    case 'julia': await import('@monaco-langs/julia/register.js'); break
+    case 'kotlin': await import('@monaco-langs/kotlin/register.js'); break
+    case 'less': await import('@monaco-langs/less/register.js'); break
+    case 'lexon': await import('@monaco-langs/lexon/register.js'); break
+    case 'liquid': await import('@monaco-langs/liquid/register.js'); break
+    case 'lua': await import('@monaco-langs/lua/register.js'); break
+    case 'm3': await import('@monaco-langs/m3/register.js'); break
+    case 'mdx': await import('@monaco-langs/mdx/register.js'); break
+    case 'mips': await import('@monaco-langs/mips/register.js'); break
+    case 'msdax': await import('@monaco-langs/msdax/register.js'); break
+    case 'mysql': await import('@monaco-langs/mysql/register.js'); break
+    case 'objective-c': await import('@monaco-langs/objective-c/register.js'); break
+    case 'pascal': await import('@monaco-langs/pascal/register.js'); break
+    case 'pascaligo': await import('@monaco-langs/pascaligo/register.js'); break
+    case 'perl': await import('@monaco-langs/perl/register.js'); break
+    case 'pgsql': await import('@monaco-langs/pgsql/register.js'); break
+    case 'pla': await import('@monaco-langs/pla/register.js'); break
+    case 'postiats': await import('@monaco-langs/postiats/register.js'); break
+    case 'powerquery': await import('@monaco-langs/powerquery/register.js'); break
+    case 'protobuf': await import('@monaco-langs/protobuf/register.js'); break
+    case 'pug': await import('@monaco-langs/pug/register.js'); break
+    case 'qsharp': await import('@monaco-langs/qsharp/register.js'); break
+    case 'r': await import('@monaco-langs/r/register.js'); break
+    case 'razor': await import('@monaco-langs/razor/register.js'); break
+    case 'redis': await import('@monaco-langs/redis/register.js'); break
+    case 'redshift': await import('@monaco-langs/redshift/register.js'); break
+    case 'restructuredtext': await import('@monaco-langs/restructuredtext/register.js'); break
+    case 'scala': await import('@monaco-langs/scala/register.js'); break
+    case 'scheme': await import('@monaco-langs/scheme/register.js'); break
+    case 'scss': await import('@monaco-langs/scss/register.js'); break
+    case 'solidity': await import('@monaco-langs/solidity/register.js'); break
+    case 'sophia': await import('@monaco-langs/sophia/register.js'); break
+    case 'sparql': await import('@monaco-langs/sparql/register.js'); break
+    case 'st': await import('@monaco-langs/st/register.js'); break
+    case 'swift': await import('@monaco-langs/swift/register.js'); break
+    case 'systemverilog': await import('@monaco-langs/systemverilog/register.js'); break
+    case 'tcl': await import('@monaco-langs/tcl/register.js'); break
+    case 'twig': await import('@monaco-langs/twig/register.js'); break
+    case 'typespec': await import('@monaco-langs/typespec/register.js'); break
+    case 'vb': await import('@monaco-langs/vb/register.js'); break
+    case 'wgsl': await import('@monaco-langs/wgsl/register.js'); break
+    default: return // 未知 ID 保持 plaintext，不报错
+  }
+  loadedLangs.add(lang)
+}
 
 /**
  * v3.8.0 wxr：Monaco 的 worker 必须显式指定。
@@ -108,7 +211,8 @@ function monacoThemeOf(th: string): string {
 
 async function ensureMonaco() {
   if (monaco) return monaco
-  const monacoEditor = await import('monaco-editor')
+  // 走轻量入口，避免 monaco-editor 主入口把 84 种语言一次性塞进主包
+  const monacoEditor = await import('@monaco-core')
   monaco = monacoEditor.default ?? monacoEditor
 
   // wxr 2026-12-06：极光主题（深蓝底 + 青色关键字），与深色明显区分
@@ -148,8 +252,7 @@ async function ensureMonaco() {
     },
   }
 
-  // v3.9.0：全语言注册（独立 chunk，首次打开编辑器时加载）
-  await import('monaco-editor/languages/definitions/register.all')
+  // 语言按需注册：核心语言已静态导入，生僻语言在 ensureLanguage() 里加载
   return monaco
 }
 
@@ -207,7 +310,11 @@ function gotoLine(line: number) {
   editor.focus()
 }
 
-function syncToEditor() {
+/** 切标签竞态保护：语言是异步加载的，快速切换时只认最后一次 */
+let syncSeq = 0
+
+async function syncToEditor() {
+  const seq = ++syncSeq
   const t = store.activeTab
   if (!editor) return
   if (!t) {
@@ -222,10 +329,13 @@ function syncToEditor() {
     return
   }
   useFallback.value = false
+  const lang = langOf(t.rel)
+  await ensureLanguage(lang)
+  if (seq !== syncSeq || !editor) return // 期间用户切走了，别把旧内容写回去
   const model = editor.getModel()
   if (model) {
     suppressChange = true
-    monaco?.editor.setModelLanguage(model, langOf(t.rel))
+    monaco?.editor.setModelLanguage(model, lang)
     if (editor.getValue() !== t.text) editor.setValue(t.text)
     editor.updateOptions({ readOnly: isReadonly(t.rel) })
     suppressChange = false
