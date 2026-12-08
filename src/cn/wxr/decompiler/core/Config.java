@@ -18,6 +18,7 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
@@ -173,13 +174,8 @@ public final class Config {
         uiLanguage = (lang == null || lang.trim().isEmpty()) ? "zh" : lang.trim();
         // wxr 2026-12-04 v3.4.1 修复：旧白名单只有 4 语言，fr/de/es 等 8 语言重启会被
         // 重置回中文（"改完下次点开就没"）。改用 LANGS 全集校验（忽略大小写）并规范写法。
-        if (isSupportedLang(uiLanguage)) {
-            for (String s : LANGS) {
-                if (s.equalsIgnoreCase(uiLanguage)) { uiLanguage = s; break; }
-            }
-        } else {
-            uiLanguage = "zh";
-        }
+        String langNorm = normalizeLang(uiLanguage);
+        uiLanguage = langNorm == null ? "zh" : langNorm;
         String scan = p.getProperty("lastScanDir");
         lastScanDir = scan == null ? "" : scan.trim();
         String base = p.getProperty("aiBaseUrl");
@@ -258,11 +254,32 @@ public final class Config {
         return new File(s.trim());
     }
 
-    /** 语言代码是否在支持全集内（wxr 2026-12-04 v3.4.1：忽略大小写，zh-TW 也认 zh-tw） */
-    private static boolean isSupportedLang(String l) {
-        if (l == null) return false;
-        for (String s : LANGS) if (s.equalsIgnoreCase(l)) return true;
-        return false;
+    /**
+     * 语言规范化：命中白名单就返回标准写法（zh-tw → zh-TW），否则返回 null。
+     * wxr 2026-12-04 v3.4.1：忽略大小写；API 写入与本地读取共用，避免两处白名单漂移。
+     */
+    public static String normalizeLang(String l) {
+        if (l == null) return null;
+        String s = l.trim();
+        for (String x : LANGS) if (x.equalsIgnoreCase(s)) return x;
+        return null;
+    }
+
+    /** 语言代码是否在支持全集内（zh-TW 也认 zh-tw）。 */
+    public static boolean isSupportedLang(String l) {
+        return normalizeLang(l) != null;
+    }
+
+    /** 主题规范化：只认 light/dark/aurora，统一小写返回；非法值返回 null。 */
+    public static String normalizeTheme(String t) {
+        if (t == null) return null;
+        String s = t.trim().toLowerCase(Locale.ROOT);
+        return s.equals("light") || s.equals("dark") || s.equals("aurora") ? s : null;
+    }
+
+    /** 主题白名单：API 写入与本地配置读取共用，防脏值落到 config.properties */
+    public static boolean isSupportedTheme(String t) {
+        return normalizeTheme(t) != null;
     }
 
     /** 整数属性读取：缺省/非法回落默认值（历史备份设置用） */

@@ -392,6 +392,8 @@ public final class ApiRoutes {
                 if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
                 File f = new File(path.trim());
                 if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+                // 独立打开的文件也进「最近打开」，与普通工程保持一致
+                UserData.addRecent(f.getAbsolutePath());
                 Map<String, Object> r = LocalApiServer.map("ok", true);
                 r.put("size", f.length()); // 原始文件大小，前端右上角显示用
                 if (OfficeText.isOffice(f)) {
@@ -957,10 +959,11 @@ public final class ApiRoutes {
                 int ef = intOf(in.get("editorFontSize"), cfg.editorFontSize);
                 if (ef < 11 || ef > 30) ef = 15;
                 cfg.editorFontSize = ef;
-                String th = str(in.get("theme"));
-                if (th != null && !th.trim().isEmpty()) cfg.theme = th.trim();
-                String lang = str(in.get("lang"));
-                if (lang != null && !lang.trim().isEmpty()) cfg.uiLanguage = lang.trim();
+                String th = Config.normalizeTheme(str(in.get("theme")));
+                // 非法主题值会让前端落进暗色分支且持久化脏数据，直接在入口拦住
+                if (th != null) cfg.theme = th;
+                String lang = Config.normalizeLang(str(in.get("lang")));
+                if (lang != null) cfg.uiLanguage = lang;
                 cfg.save();
                 Map<String, Object> r = LocalApiServer.map("ok", true);
                 r.put("version", cfg.VERSION);

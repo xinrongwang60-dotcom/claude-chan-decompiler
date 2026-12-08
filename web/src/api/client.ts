@@ -37,9 +37,18 @@ export function getToken(): string {
  * v3.8.0 wxr：统一请求封装。
  * 自动带 token，自动解析 JSON，出错时抛出带后端错误信息的 Error。
  */
+/** 默认 30 秒；首次全量反编译 / AI 请求给 10 分钟，避免后端忙时前端永远转圈 */
+const SHORT_TIMEOUT_MS = 30000
+const LONG_TIMEOUT_MS = 600000
+const LONG_PATHS = [
+  '/api/project/open', '/api/project/export', '/api/search', '/api/search/references',
+  '/api/file/read', '/api/file/write', '/api/file/save-as',
+  '/api/document/read', '/api/document/write', '/api/ai/chat',
+]
+
 export async function request<T = any>(
   path: string,
-  options: { method?: string; body?: any; query?: Record<string, any> } = {},
+  options: { method?: string; body?: any; query?: Record<string, any>; timeoutMs?: number } = {},
 ): Promise<T> {
   const method = options.method || 'GET'
   let url = baseUrl() + path
@@ -54,16 +63,31 @@ export async function request<T = any>(
     body = JSON.stringify(options.body)
   }
 
-  const res = await fetch(url, { method, headers, body })
-  const text = await res.text()
+  const timeoutMs = options.timeoutMs ?? (LONG_PATHS.some((p) => path.startsWith(p)) ? LONG_TIMEOUT_MS : SHORT_TIMEOUT_MS)
+  const ctrl = new AbortController()
+  // 计时覆盖「等首包 + 读完整响应体」；旧版在 fetch 返回后就清 timer，
+  // 后端慢慢吐 body（AI / 大文件读取）时前端仍会永远转圈。
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  let text = ''
+  let status = 0
+  try {
+    const res = await fetch(url, { method, headers, body, signal: ctrl.signal })
+    status = res.status
+    text = await res.text()
+  } catch (e: any) {
+    if (ctrl.signal.aborted) throw new Error(`请求超时（${Math.round(timeoutMs / 1000)} 秒）：${path}。后端可能正在反编译大包。`)
+    throw new Error(`无法连接本地服务：${e?.message || e}（${path}）`)
+  } finally {
+    clearTimeout(timer)
+  }
   let json: any = null
   try {
     json = text ? JSON.parse(text) : null
   } catch {
     throw new Error(`响应不是 JSON: ${text.slice(0, 200)}`)
   }
-  if (!res.ok) {
-    throw new Error(json?.error || `请求失败 HTTP ${res.status}`)
+  if (status >= 400) {
+    throw new Error(json?.error || `请求失败 HTTP ${status}`)
   }
   if (json && json.ok === false) {
     throw new Error(json.error || '请求失败')

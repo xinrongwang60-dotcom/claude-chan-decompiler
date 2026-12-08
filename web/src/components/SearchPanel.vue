@@ -9,7 +9,7 @@
  * v3.8.0 重写：替代 Swing 侧 SearchPanel.java。
  * 支持正则 / 忽略大小写 / 模糊关键字 / 模糊文件名 / 按类型过滤。
  */
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { api, type SearchHit } from '@/api/client'
 import { ElMessage } from 'element-plus'
@@ -54,7 +54,13 @@ async function doSearch() {
 }
 
 async function openHit(h: SearchHit) {
-  await store.openFile(h.rel)
+  try {
+    await store.openFile(h.rel)
+    await nextTick()
+    window.dispatchEvent(new CustomEvent('cc-goto-line', { detail: { line: h.line } }))
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
+  }
 }
 </script>
 

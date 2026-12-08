@@ -13,7 +13,7 @@
  * 【三种范围】
  *   当前文件 / 全部文件 / 工程全文 —— 对应 Swing 侧五个页签的核心能力
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { api } from '@/api/client'
 import { ElMessage } from 'element-plus'
@@ -48,10 +48,17 @@ watch(() => props.mode, (m) => {
   if (sel && sel.length < 200) query.value = sel
 })
 
-/** 在当前标签文本里查找，返回命中位置列表。 */
-function findInCurrent(): { start: number; end: number; line: number }[] {
+/** 在当前标签文本里查找。行号用增量扫描，避免每个命中都 slice+split 造成 O(n²)。 */
+interface LocalHit {
+  start: number
+  end: number
+  line: number
+  lineStart: number
+  lineEnd: number
+}
+function findInCurrent(): LocalHit[] {
   const text = store.activeTab?.text || ''
-  const out: { start: number; end: number; line: number }[] = []
+  const out: LocalHit[] = []
   if (!query.value) return out
   let flags = ignoreCase.value ? 'gi' : 'g'
   let re: RegExp
@@ -62,10 +69,18 @@ function findInCurrent(): { start: number; end: number; line: number }[] {
     return out
   }
   let m: RegExpExecArray | null
+  let line = 1
+  let lineStart = 0
+  let scanned = 0 // 已经数过换行符的终点，保证整段文本只扫一遍
   while ((m = re.exec(text)) !== null) {
     if (m.index === re.lastIndex) re.lastIndex++
-    const line = text.slice(0, m.index).split('\n').length
-    out.push({ start: m.index, end: m.index + m[0].length, line })
+    for (let i = scanned; i < m.index; i++) {
+      if (text.charCodeAt(i) === 10) { line++; lineStart = i + 1 }
+    }
+    scanned = m.index
+    let lineEnd = text.indexOf('\n', m.index)
+    if (lineEnd < 0) lineEnd = text.length
+    out.push({ start: m.index, end: m.index + m[0].length, line, lineStart, lineEnd })
     if (out.length > 2000) break
   }
   return out
@@ -81,10 +96,11 @@ async function doFind() {
   try {
     if (scope.value === 'current') {
       const local = findInCurrent()
+      const src = store.activeTab?.text || ''
       hits.value = local.map((x) => ({
         rel: store.activeTab?.rel || '',
         line: x.line,
-        text: (store.activeTab?.text || '').split('\n')[x.line - 1] || '',
+        text: src.slice(x.lineStart, x.lineEnd),
       }))
       ElMessage.success(`当前文件命中 ${local.length} 处`)
     } else {
@@ -115,20 +131,27 @@ async function doReplace() {
     ElMessage.warning('未找到匹配')
     return
   }
-  let text = t.text
-  // 从后往前替换，避免偏移错乱
-  for (let i = local.length - 1; i >= 0; i--) {
-    const h = local[i]
-    text = text.slice(0, h.start) + replacement.value + text.slice(h.end)
+  // 一次拼接完成替换：旧写法每命中一次都复制整段文本，2000 处命中 = 数 GB 内存拷贝
+  const parts: string[] = []
+  let cursor = 0
+  for (const h of local) {
+    parts.push(t.text.slice(cursor, h.start), replacement.value)
+    cursor = h.end
   }
-  store.updateText(t.key, text)
+  parts.push(t.text.slice(cursor))
+  store.updateText(t.key, parts.join(''))
   ElMessage.success(`已替换 ${local.length} 处（记得 Ctrl+S 保存）`)
 }
 
 /** 点击命中列表跳转到对应行。 */
-function jumpTo(h: { rel: string; line: number }) {
-  if (h.rel !== store.activeTab?.rel) {
-    store.openFile(h.rel).then(() => {})
+async function jumpTo(h: { rel: string; line: number }) {
+  try {
+    if (h.rel !== store.activeTab?.rel) await store.openFile(h.rel)
+    await nextTick()
+    // CodeEditor 监听这个事件跳行；以前只打开文件不定位，点命中列表等于没跳
+    window.dispatchEvent(new CustomEvent('cc-goto-line', { detail: { line: h.line } }))
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
   }
 }
 </script>

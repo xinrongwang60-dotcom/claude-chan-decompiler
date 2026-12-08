@@ -85,7 +85,8 @@ export const useAppStore = defineStore('app', {
         this.lang = cfg.lang || 'zh'
         this.fontSize = cfg.fontSize || 13
         this.scale = cfg.scale || 100
-        this.theme = cfg.theme || 'dark'
+        // 与 state 默认值保持一致：新装用户是浅色主题，不是暗色
+        this.theme = cfg.theme || 'light'
         // v3.8.0 wxr：语言与后端配置对齐（Swing 侧切过的语言这里也生效）
         if (cfg.lang) {
           this.lang = cfg.lang
@@ -286,11 +287,20 @@ export const useAppStore = defineStore('app', {
       t.dirty = false
     },
 
-    /** 保存全部。 */
+    /** 保存全部：单个失败不影响其余文件，最后汇总错误。 */
     async saveAll() {
+      const failed: string[] = []
       for (const t of this.tabs) {
-        if (t.dirty) await api.writeFile(t.rel, t.text, t.encoding)
-        t.dirty = false
+        if (!t.dirty) continue
+        try {
+          await this.saveTab(t.key)
+        } catch (e: any) {
+          failed.push(t.title + '：' + (e?.message || String(e)))
+        }
+      }
+      if (failed.length) {
+        throw new Error(failed.length + ' 个文件保存失败：\n' + failed.slice(0, 5).join('\n')
+          + (failed.length > 5 ? '\n…' : ''))
       }
     },
 

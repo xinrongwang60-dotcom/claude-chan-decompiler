@@ -26,9 +26,18 @@
 - **右上角文件统计**：显示当前文件原始大小（MB/KB/B）+ 行数 + 字符数，悬停可看精确字节数、编码、未保存状态与工程 class/文件数。性能上原始大小由后端 `/api/file/read`、`/api/document/read` 直接返回（不重复读磁盘），行数/字符数只在切标签或停止输入 350ms 后计算一次，按标签页缓存并用 O(1) 戳判断命中，不在每次按键时全量扫文本。
 
 **测试与工程**
-- 新增 `tools/selfcheck.py`：静态门禁 → 编译打包 → 14 个测试类 → CLI 退出码矩阵 → 端到端集成，一条命令本地等价于 CI；新增中文路径热修补、缓存复用、Office 抽取、GBK 文本等回归用例。
-- `ChildHeap390Test` / `OfficeTextTest` / `SyntaxStateTest` 挂进 `release.yml` 门禁。
+- 新增 `tools/selfcheck.py`：静态门禁 → 编译打包 → 16 个测试类 → CLI 退出码矩阵 → 端到端集成，一条命令本地等价于 CI；新增中文路径热修补、缓存复用、Office 抽取、GBK 文本等回归用例。
+- `ChildHeap390Test` / `OfficeTextTest` / `SyntaxStateTest` / `ConfigWhitelistTest` 挂进 `release.yml` 门禁。
 - 版本 3.9.0 / BUILD_TAG 20261208.1。
+
+**接口与页面体验梳理（同日第四轮）**
+- 请求层统一超时：普通接口 30 秒，工程打开 / 搜索 / 文件读写 / Office / AI 等长任务 10 分钟；`AbortController` 覆盖到响应体读完，超时与连接失败都给出明确中文提示，不再让前端永远转圈。
+- 配置写入白名单统一到 `Config.normalizeTheme/normalizeLang`：`DARK → dark`、`zh-tw → zh-TW`，`blink` / `xx-pirate` 之类脏值直接拒绝，不再写进 `config.properties`；API 与本地读取共用同一份规则。
+- `/api/document/read` 把独立打开的本地文件也加入「最近打开」；响应直接带 `size`，右上角统计不用重复读磁盘。
+- 查找 / 替换：行号改增量扫描，替换改为一次 `parts.join('')`，2000 处命中不再反复复制整段文本（旧实现是 O(n²)）；点击命中列表真正跳到对应行。
+- 搜索 / 导航结果点开文件后 dispatch `cc-goto-line` 定位命中行；代码导航还先走 `/api/nav/line` 尽量落到声明行。Ctrl+G 直接按输入行号跳转，不再绕 `navLine` 取 `min` 反而跳回顶部。
+- 保存全部改为单文件失败不影响其余文件，最后汇总错误；前端主题缺省从错误的 `dark` 改成与后端一致的 `light`；右上角统计 tooltip 区分「独立打开的本地文件」与工程文件。
+- 回归：新增 `ConfigWhitelistTest`（10 项）与 HTTP 配置白名单端到端断言；`selfcheck` **37/37**，`vue-tsc` 与 `vite build` 全绿。
 
 ## 3.8.5 AI / MCP 接入更新（wxr 2026-12-06）
 

@@ -67,6 +67,7 @@ jobs:
           javac -encoding UTF-8 -source 1.8 -target 1.8 -nowarn -cp build -d build/_test \
             _test/HistoryStoreTest.java _test/FormatDetectTest.java _test/I18nTest.java \
             _test/cn/wxr/decompiler/ui/SyntaxSniffTest.java _test/cn/wxr/decompiler/core/EngineOptionsTest.java \
+            _test/cn/wxr/decompiler/core/ConfigWhitelistTest.java \
             _test/HexTextTest.java \
             _test/NavIndex370Test.java \
             _test/UpdateChecker370Test.java \
@@ -82,6 +83,7 @@ jobs:
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.I18nTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.SyntaxSniffTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.EngineOptionsTest
+          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.ConfigWhitelistTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test HexTextTest
           java -Dfile.encoding=UTF-8 -cp build:build/_test NavIndex370Test
           java -Dfile.encoding=UTF-8 -cp build:build/_test UpdateChecker370Test

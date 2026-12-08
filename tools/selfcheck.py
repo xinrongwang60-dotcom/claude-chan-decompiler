@@ -42,6 +42,7 @@ TESTS = [
     ("_test/I18nTest.java", "cn.wxr.decompiler.core.I18nTest", []),
     ("_test/cn/wxr/decompiler/ui/SyntaxSniffTest.java", "cn.wxr.decompiler.ui.SyntaxSniffTest", []),
     ("_test/cn/wxr/decompiler/core/EngineOptionsTest.java", "cn.wxr.decompiler.core.EngineOptionsTest", []),
+    ("_test/cn/wxr/decompiler/core/ConfigWhitelistTest.java", "cn.wxr.decompiler.core.ConfigWhitelistTest", []),
     ("_test/HexTextTest.java", "HexTextTest", []),
     ("_test/NavIndex370Test.java", "NavIndex370Test", []),
     ("_test/UpdateChecker370Test.java", "UpdateChecker370Test", []),

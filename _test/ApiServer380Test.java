@@ -23,6 +23,7 @@ import cn.wxr.decompiler.core.http.LocalApiServer;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -54,12 +55,27 @@ public class ApiServer380Test {
 
     /** 发请求，返回 [状态码, 响应体]。 */
     static Object[] req(String method, String path, String tk) throws Exception {
+        return req(method, path, tk, null);
+    }
+
+    /** 带 JSON body 的请求；用来验证 /api/config 的白名单与规范化。 */
+    static Object[] req(String method, String path, String tk, String body) throws Exception {
         URL u = new URL(base + path);
         HttpURLConnection c = (HttpURLConnection) u.openConnection();
         c.setRequestMethod(method);
         c.setConnectTimeout(5000);
         c.setReadTimeout(30000);
         if (tk != null) c.setRequestProperty("X-CC-Token", tk);
+        if (body != null) {
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setDoOutput(true);
+            OutputStream os = c.getOutputStream();
+            try {
+                os.write(body.getBytes("UTF-8"));
+            } finally {
+                os.close();
+            }
+        }
         int code = c.getResponseCode();
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
         StringBuilder sb = new StringBuilder();
@@ -150,11 +166,38 @@ public class ApiServer380Test {
             check("导航查类可用", ((Integer) r[0]) == 200 && body.contains("\"targets\""),
                     "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
 
-            // 11) 配置
+            // 11) 配置：读、写规范化、非法值拒绝
             r = req("GET", "/api/config", token);
             body = String.valueOf(r[1]);
             check("配置接口可用", ((Integer) r[0]) == 200 && body.contains("\"version\""),
                     "code=" + r[0] + " body=" + body);
+            String oldTheme = jsonStr(body, "theme");
+            String oldLang = jsonStr(body, "lang");
+
+            r = req("POST", "/api/config", token,
+                    "{\"theme\":\"  DARK  \",\"lang\":\" zh-tw \"}");
+            body = String.valueOf(r[1]);
+            check("配置写入规范化主题/语言",
+                    ((Integer) r[0]) == 200
+                            && body.contains("\"theme\":\"dark\"")
+                            && body.contains("\"lang\":\"zh-TW\""),
+                    "code=" + r[0] + " body=" + body);
+
+            r = req("POST", "/api/config", token,
+                    "{\"theme\":\"blink\",\"lang\":\"xx-pirate\"}");
+            body = String.valueOf(r[1]);
+            check("配置写入拒绝非法主题/语言",
+                    ((Integer) r[0]) == 200
+                            && body.contains("\"theme\":\"dark\"")
+                            && body.contains("\"lang\":\"zh-TW\""),
+                    "code=" + r[0] + " body=" + body);
+
+            if (oldTheme != null && oldLang != null) {
+                r = req("POST", "/api/config", token,
+                        "{\"theme\":\"" + oldTheme + "\",\"lang\":\"" + oldLang + "\"}");
+                check("配置测试后恢复原值", ((Integer) r[0]) == 200,
+                        "code=" + r[0] + " body=" + r[1]);
+            }
 
             // 12) v3.9.0：Notepad++ 式本地文件读取（普通文本 + Office 抽取）
             java.io.File tmp = java.io.File.createTempFile("cc-doc-test-", ".txt");
@@ -210,6 +253,16 @@ public class ApiServer380Test {
             i = json.indexOf("\"path\":\"", e);
         }
         return null;
+    }
+
+    /** 极简 JSON 字符串取值；测试响应里的 theme/lang 都是普通值，不需要完整解析器。 */
+    static String jsonStr(String json, String key) {
+        String needle = "\"" + key + "\":\"";
+        int i = json.indexOf(needle);
+        if (i < 0) return null;
+        int start = i + needle.length();
+        int end = json.indexOf('"', start);
+        return end < 0 ? null : json.substring(start, end);
     }
 
     static String urlEnc(String s) {

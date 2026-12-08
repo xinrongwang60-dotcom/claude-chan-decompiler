@@ -11,7 +11,7 @@
  * 方法调用者（/api/nav/callers）、继承层级（/api/nav/hierarchy）、
  * 符号引用（/api/search/references）。
  */
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { api, type NavTarget, type SearchHit } from '@/api/client'
 import { ElMessage } from 'element-plus'
@@ -55,6 +55,14 @@ async function lookup() {
 async function jump(t: NavTarget) {
   try {
     await store.openFile(t.javaRel)
+    await nextTick()
+    // 导航到类/方法时尽量落到声明行，而不只是打开文件
+    let line = 1
+    try {
+      const r = await api.navLine(t.javaRel, t.display)
+      line = r.line || 1
+    } catch { /* 行号定位失败就停在第 1 行，不影响打开 */ }
+    window.dispatchEvent(new CustomEvent('cc-goto-line', { detail: { line } }))
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }

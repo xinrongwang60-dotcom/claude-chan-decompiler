@@ -132,7 +132,9 @@ const statTitle = computed(() => {
     '行数：' + s.lines.toLocaleString(),
     '编码：' + (t.encoding || 'UTF-8'),
     t.dirty ? '状态：有未保存修改' : '状态：已保存',
-    '工程：' + store.classCount + ' 个 class / ' + store.tree.length + ' 个文件',
+    t.rel.startsWith('doc:')
+      ? '来源：独立打开的本地文件'
+      : '工程：' + store.classCount + ' 个 class / ' + store.tree.length + ' 个文件',
   ]
   return lines.join('\n')
 })
@@ -278,17 +280,14 @@ function promptGoto() {
     return
   }
   ElMessageBox.prompt('行号', '跳转到行', { inputValue: '1' })
-    .then(async ({ value }) => {
+    .then(({ value }) => {
       const n = parseInt(String(value).trim(), 10)
       if (!n || n < 1) {
         ElMessage.warning('行号无效')
         return
       }
-      const r = await api.navLine(t.rel, '')
-      const line = r.line || n
-      window.dispatchEvent(
-        new CustomEvent('cc-goto-line', { detail: { line: Math.min(line, n) } }),
-      )
+      // 用户明确输入了行号，直接跳；旧版多绕一次 navLine 且取 min，反而跳回顶部
+      window.dispatchEvent(new CustomEvent('cc-goto-line', { detail: { line: n } }))
       ElMessage.success(`已跳转到第 ${n} 行`)
     })
     .catch(() => {
