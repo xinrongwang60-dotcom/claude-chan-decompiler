@@ -36,6 +36,12 @@ const dragging = ref(false)
 const showSettings = ref(false)
 const settingsTab = ref('ui')
 const showHistory = ref(false)
+/** v3.12.0：历史面板聚焦的当前文件绝对路径（独立打开的 doc: 标签有 sourcePath）。 */
+const historyPath = computed(() => {
+  const t = store.activeTab
+  if (!t) return ''
+  return t.sourcePath || (t.rel.startsWith('doc:') ? t.rel.slice(4) : '')
+})
 const showEngine = ref(false)
 /** v3.11.0：统一打印中心 */
 const showPrint = ref(false)
@@ -319,6 +325,11 @@ function isStandaloneOpen(path: string): boolean {
   return store.tabs.some((x) => x.rel === 'doc:' + path)
 }
 
+/** v3.12.0：打开即备份原版（幂等），失败不影响打开本身。 */
+async function backupOriginOnOpen(path: string) {
+  try { await api.historyOpen(path) } catch { /* 历史备份失败不能挡住打开 */ }
+}
+
 /** 统一打开反馈：新开 / 复用区分开，提示更轻，不长时间占位。 */
 function notifyOpened(name: string, label = '', reused = false) {
   const suffix = label ? `${label} · ` : ''
@@ -344,6 +355,8 @@ async function handleOpen(path: string) {
   const base = baseName(path)
   const kind = kindOfPath(path)
   openingName.value = t('app.opening', { name: base })
+  // v3.12.0：打开即备份原版，异步进行，不阻塞 UI。
+  void backupOriginOnOpen(path)
   // v3.11.1：扩展名只是线索，魔数才是事实。PDF / 压缩包 / 字节码伪装成 .txt
   // 时也必须走正确链路，不能让后端 readDocument 把二进制吐成乱码。
   let preSniff: any = null
@@ -726,6 +739,13 @@ async function closeTabsWithFeedback(keys: string[], emptyHint = '') {
     return
   }
   if (!(await confirmClose(keys))) return
+  // v3.12.0：一次「打开→修改→关闭」落成一个编辑版本（含未保存内容）
+  for (const t of targets) {
+    if (!t.dirty) continue
+    const p = t.sourcePath || (t.rel.startsWith('doc:') ? t.rel.slice(4) : '')
+    if (!p) continue
+    try { await api.historySession(p, t.text, '关闭时自动留版') } catch { /* 留版失败不挡关闭 */ }
+  }
   store.closeTabs(keys)
   notifyClosed(targets.map((t) => t.title))
 }
@@ -1312,7 +1332,7 @@ async function beforeUnload(e: BeforeUnloadEvent) {
           <EnginePanel @close="showEngine = false" />
         </div>
         <div v-if="showHistory" class="cc-left-panel">
-          <HistoryPanel @close="showHistory = false" />
+          <HistoryPanel :path="historyPath" @close="showHistory = false" />
         </div>
       </aside>
 

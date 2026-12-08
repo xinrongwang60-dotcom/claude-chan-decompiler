@@ -40,13 +40,20 @@ public final class HistoryStore {
     public static final class Version {
         public final String type, ts, file, note;
         public final long size;
+        /** v3.12.0：原版不可变标记——origin 类型恒为 true，任何清理/覆盖都不能删它 */
+        public final boolean immutable;
 
         Version(String type, String ts, long size, String file, String note) {
+            this(type, ts, size, file, note, "origin".equals(type));
+        }
+
+        Version(String type, String ts, long size, String file, String note, boolean immutable) {
             this.type = type;
             this.ts = ts;
             this.size = size;
             this.file = file;
             this.note = note;
+            this.immutable = immutable;
         }
 
         public String display() {
@@ -57,6 +64,7 @@ public final class HistoryStore {
                 case "restore": label = "还原前"; break;
                 case "record": label = "记录"; break;
                 case "autosave": label = "自动保存"; break; // v3.2.0
+                case "session": label = "编辑版本"; break; // v3.12.0：打开→修改→关闭算一个版本
                 default: label = type;
             }
             String base = ts + "  " + label;
@@ -216,6 +224,150 @@ public final class HistoryStore {
         t.start();
     }
 
+    // ---------- v3.12.0 版本管理：打开即备份 / 关闭成版本 / 内容指纹识别 / 原版不可变 ----------
+
+    /** 不可变原版保险库：<workRoot>/history/.origins，任何滚动清理/清空都不碰它 */
+    public static File originVault() {
+        return new File(root(), ".origins");
+    }
+
+    /**
+     * 打开文件后立即同步备份「原版」（API 线程调用，不走后台线程，保证返回即可列出版本）。
+     * 若组里已有 origin 则不重复；同时把原版写入不可变保险库。
+     * @return 组目录；失败返回 null（不打断打开）
+     */
+    public static File ensureOrigin(File src) {
+        if (!enabled() || src == null || !src.isFile()) return null;
+        File group = groupFor(src, true);
+        if (group == null) return null;
+        synchronized (HistoryStore.class) {
+            boolean hasOrigin = false;
+            for (Version v : versions(group)) if ("origin".equals(v.type)) { hasOrigin = true; break; }
+            if (!hasOrigin) backupLocked(src, "origin", "打开时自动备份（原版）", group, false);
+        }
+        cleanupAsync();
+        return group;
+    }
+
+    /**
+     * v3.12.0：一次「打开→修改→关闭」算一个版本——把编辑器当前内容直接落成一个 session 版本。
+     * 未保存内容也能进历史，避免关闭丢改动。CRC 与最近一版相同则跳过。
+     * @param content 编辑器当前全文
+     * @return 版本 ts；未写入返回 null
+     */
+    public static String commitSession(File src, String content, String note) {
+        if (!enabled() || src == null || content == null || content.isEmpty()) return null;
+        File group = groupFor(src, true);
+        if (group == null) return null;
+        synchronized (HistoryStore.class) {
+            try {
+                String ts = now();
+                String ext = extOf(src.getName());
+                File out = new File(group, "session_" + ts + (ext.isEmpty() ? "" : "." + ext));
+                BufferedWriter w = new BufferedWriter(new OutputStreamWriter(
+                        new FileOutputStream(out), StandardCharsets.UTF_8));
+                try { w.write(content); } finally { w.close(); }
+                long crc = crcOf(out);
+                List<Version> vs = versions(group);
+                if (!vs.isEmpty()) {
+                    File last = new File(group, vs.get(vs.size() - 1).file);
+                    if (last.isFile() && crcOf(last) == crc) { out.delete(); return null; }
+                }
+                appendManifest(group, new Version("session", ts, out.length(), out.getName(),
+                        note == null ? "关闭时自动留版" : note));
+                rollingTrimLocked(group);
+                return ts;
+            } catch (Exception e) {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * v3.12.0：内容指纹识别。拖入/打开一个文件时，即使路径变了、是历史某个版本、
+     * 或在此基础上改过，也尽量认出它属于哪个版本组。
+     * 识别顺序：路径 hash → 内容 CRC 精确匹配 → 同文件名近似（大小最接近）。
+     * @return 匹配到的组；认不出返回 null
+     */
+    public static Group identify(File src) {
+        if (src == null || !src.isFile()) return null;
+        // 1) 路径命中
+        File byPath = groupFor(src, false);
+        if (byPath != null && !versions(byPath).isEmpty()) {
+            return new Group(byPath, readSource(byPath), versions(byPath));
+        }
+        long crc;
+        try { crc = crcOf(src); } catch (Exception e) { return null; }
+        // 2) 内容 CRC 命中（历史版本 / 仅改名的文件）
+        List<Group> all = groups();
+        for (Group g : all) {
+            for (Version v : g.versions) {
+                if ("-".equals(v.file)) continue;
+                File vf = new File(g.dir, v.file);
+                if (!vf.isFile()) continue;
+                try { if (crcOf(vf) == crc) return g; } catch (Exception ignored) {}
+            }
+        }
+        // 3) 同文件名 + 大小最接近（原文件被改过后拖进来）
+        String name = src.getName();
+        Group best = null;
+        long bestDiff = Long.MAX_VALUE;
+        for (Group g : all) {
+            String srcName = g.source == null ? g.dir.getName() : new File(g.source).getName();
+            if (!srcName.equals(name)) continue;
+            for (Version v : g.versions) {
+                if ("-".equals(v.file)) continue;
+                long diff = Math.abs(v.size - src.length());
+                if (diff < bestDiff) { bestDiff = diff; best = g; }
+            }
+        }
+        return best;
+    }
+
+    /** 读取组内某版本的可读文本（截断到 1MB），供版本内容预览。 */
+    public static String versionText(File groupDir, String file, int maxChars) {
+        if (groupDir == null || file == null || file.indexOf('/') >= 0 || file.indexOf('\\') >= 0
+                || file.contains("..")) return null;
+        File f = new File(groupDir, file);
+        if (!f.isFile()) return null;
+        int limit = maxChars <= 0 ? 1024 * 1024 : Math.min(maxChars, 1024 * 1024);
+        BufferedReader r = null;
+        try {
+            r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8));
+            char[] buf = new char[8192];
+            StringBuilder sb = new StringBuilder();
+            int n;
+            while (sb.length() < limit && (n = r.read(buf, 0, Math.min(buf.length, limit - sb.length()))) > 0)
+                sb.append(buf, 0, n);
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (r != null) try { r.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** 把某个组按名字定位（供 API 还原/预览），限定在历史根目录内。 */
+    public static File groupByName(String name) {
+        if (name == null || name.isEmpty() || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0
+                || name.contains("..")) return null;
+        File d = new File(root(), name);
+        if (!d.isDirectory() || !new File(d, "manifest.txt").isFile()) return null;
+        return d;
+    }
+
+    /** 写原版到不可变保险库（backupLocked 内部调用）。 */
+    private static void sealOrigin(File src, File groupCopy) {
+        try {
+            File vault = originVault();
+            if (!vault.isDirectory() && !vault.mkdirs()) return;
+            File dest = new File(vault, hash8(src.getAbsolutePath()) + "__" + groupCopy.getName());
+            if (dest.isFile()) return; // 保险库已有，绝不覆盖
+            IoUtil.copyFile(src, dest);
+            try { dest.setWritable(false); } catch (Exception ignored) {}
+        } catch (Exception ignored) {}
+    }
+
     // ---------- 查询 ----------
 
     /** 列出全部文件组（按最近活动时间倒序） */
@@ -274,6 +426,11 @@ public final class HistoryStore {
         if (source == null) throw new IOException("manifest 缺少源路径，无法还原");
         File target = new File(source);
         File verFile = new File(groupDir, v.file);
+        // v3.12.0：原版组内文件万一被清理，回退到不可变保险库
+        if (!verFile.isFile() && "origin".equals(v.type)) {
+            File sealed = new File(originVault(), hash8(source) + "__" + v.file);
+            if (sealed.isFile()) verFile = sealed;
+        }
         if (!verFile.isFile()) throw new IOException("版本文件不存在: " + v.file);
         synchronized (HistoryStore.class) {
             if (!verFile.isFile()) throw new IOException("版本文件不存在: " + v.file);
@@ -294,10 +451,16 @@ public final class HistoryStore {
         synchronized (HistoryStore.class) {
             freed = sizeOf(root());
             File[] ds = root().listFiles();
-            if (ds != null) for (File d : ds) deleteTree(d);
+            // v3.12.0：不可变原版保险库永不删除
+            if (ds != null) for (File d : ds) if (!isVault(d)) deleteTree(d);
         }
         lastBackupAt.clear();
         return freed;
+    }
+
+    /** 是否为不可变原版保险库目录（任何清理都跳过）。 */
+    private static boolean isVault(File d) {
+        return d != null && originVault().getAbsolutePath().equals(d.getAbsolutePath());
     }
 
     /** 清空某个文件组的全部版本；返回释放的字节数 */
@@ -351,6 +514,8 @@ public final class HistoryStore {
             String ext = extOf(src.getName());
             File out = new File(group, type + "_" + ts + (ext.isEmpty() ? "" : "." + ext));
             IoUtil.copyFile(src, out);
+            // v3.12.0：原版同时封存到不可变保险库，任何清理/清空/覆盖都动不了它
+            if ("origin".equals(type)) sealOrigin(src, out);
             appendManifest(group, new Version(type, ts, out.length(), out.getName(),
                     note == null ? "" : note));
             if (trim) rollingTrimLocked(group);
@@ -409,8 +574,9 @@ public final class HistoryStore {
         long exp = expireMs();
         List<File> alive = new ArrayList<File>();
         // 1) 时间过期：整组删除（含原版——过期的东西留原版意义不大且占预算）；0=永不过期跳过
+        //    v3.12.0：.origins 不可变保险库永远跳过
         for (File d : ds) {
-            if (!d.isDirectory()) continue;
+            if (!d.isDirectory() || isVault(d)) continue;
             if (!new File(d, "manifest.txt").isFile()) { deleteTree(d); continue; }
             if (exp > 0 && now - d.lastModified() > exp) deleteTree(d);
             else alive.add(d);

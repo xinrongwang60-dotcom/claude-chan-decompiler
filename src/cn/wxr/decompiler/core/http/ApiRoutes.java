@@ -29,6 +29,7 @@ import cn.wxr.decompiler.core.Config;
 import cn.wxr.decompiler.core.ContentSniff;
 import cn.wxr.decompiler.core.EngineOptions;
 import cn.wxr.decompiler.core.GradleExporter;
+import cn.wxr.decompiler.core.HistoryStore;
 import cn.wxr.decompiler.core.I18n;
 import cn.wxr.decompiler.core.Json;
 import cn.wxr.decompiler.core.MediaTypes;
@@ -360,6 +361,8 @@ public final class ApiRoutes {
                 }
                 if (target == null) throw new IllegalArgumentException("未知文件: " + rel);
                 requireInside(p, target, rel);
+                // v3.12.0：工程内文件写回前也留版本，失败不影响保存
+                try { HistoryStore.beforeWrite(target); } catch (Exception ignored) {}
                 java.io.OutputStream os = new java.io.FileOutputStream(target);
                 try {
                     os.write(text.getBytes(cs));
@@ -458,6 +461,8 @@ public final class ApiRoutes {
                 if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
                 // 独立打开的文件也进「最近打开」，与普通工程保持一致
                 UserData.addRecent(f.getAbsolutePath());
+                // v3.12.0：打开即备份原版（幂等，只留一次），后端兜底不依赖前端调用
+                try { HistoryStore.ensureOrigin(f); } catch (Exception ignored) {}
                 Map<String, Object> r = LocalApiServer.map("ok", true);
                 r.put("size", f.length()); // 原始文件大小，前端右上角显示用
                 if (OfficeText.isOffice(f)) {
@@ -649,6 +654,8 @@ public final class ApiRoutes {
                     throw new IllegalStateException("办公文档为只读预览，请用原软件修改后重新打开");
                 java.nio.charset.Charset cs = java.nio.charset.Charset.forName(
                         str(in.get("encoding")) == null ? "UTF-8" : str(in.get("encoding")));
+                // v3.12.0：写回前留「保存前」版本，失败不影响保存本身
+                try { HistoryStore.beforeWrite(f); } catch (Exception ignored) {}
                 java.nio.file.Files.write(f.toPath(), text.getBytes(cs));
                 Map<String, Object> r = LocalApiServer.map("ok", true);
                 r.put("path", f.getAbsolutePath());
@@ -1236,6 +1243,113 @@ public final class ApiRoutes {
             }
         });
 
+        // v3.12.0：真正的文件版本历史（HistoryStore）—— Electron 前端此前完全没接上
+        server.post("/api/history/open", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String path = str(c.json().get("path"));
+                if (path == null || path.trim().isEmpty()) path = c.q("path", null);
+                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+                File f = new File(path.trim());
+                if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+                HistoryStore.ensureOrigin(f); // 打开即备份原版（同步，保证返回即可列出）
+                return versionOf(f);
+            }
+        });
+
+        // 按路径/内容指纹识别某个文件的版本历史（拖进历史版本或改过的文件也能认出）
+        server.get("/api/history/versions", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String path = c.q("path", "");
+                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+                File f = new File(path.trim());
+                if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+                return versionOf(f);
+            }
+        });
+
+        // 全部版本组（左侧版本面板总览）
+        server.get("/api/history/groups", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                List<Object> out = new ArrayList<Object>();
+                for (HistoryStore.Group g : HistoryStore.groups()) out.add(groupJson(g));
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("groups", LocalApiServer.arr(out));
+                return r;
+            }
+        });
+
+        // 一次「打开→修改→关闭」落成一个编辑版本
+        server.post("/api/history/session", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                String path = str(in.get("path"));
+                if (path == null || path.trim().isEmpty()) path = c.q("path", null);
+                String text = str(in.get("text"));
+                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+                if (text == null) throw new IllegalArgumentException("缺少 text");
+                File f = new File(path.trim());
+                String note = str(in.get("note"));
+                String ts = HistoryStore.commitSession(f, text, note);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("committed", ts != null);
+                r.put("ts", ts == null ? "" : ts);
+                return r;
+            }
+        });
+
+        // 还原某个版本；原版组内文件缺失时自动回退到不可变保险库
+        server.post("/api/history/restore", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                String groupName = str(in.get("group"));
+                String ts = str(in.get("ts"));
+                if (groupName == null || ts == null) throw new IllegalArgumentException("缺少 group / ts");
+                File group = HistoryStore.groupByName(groupName);
+                if (group == null) throw new IllegalArgumentException("版本组不存在: " + groupName);
+                HistoryStore.Version found = null;
+                for (HistoryStore.Version v : HistoryStore.versions(group))
+                    if (ts.equals(v.ts)) { found = v; break; }
+                if (found == null) throw new IllegalArgumentException("版本不存在: " + ts);
+                String source = HistoryStore.restore(group, found);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("source", source);
+                return r;
+            }
+        });
+
+        // 版本内容预览（只读，限 1MB）
+        server.get("/api/history/content", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String groupName = c.q("group", "");
+                String file = c.q("file", "");
+                File group = HistoryStore.groupByName(groupName);
+                if (group == null) throw new IllegalArgumentException("版本组不存在: " + groupName);
+                String text = HistoryStore.versionText(group, file, 1024 * 1024);
+                if (text == null) throw new IllegalArgumentException("版本内容不存在: " + file);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("text", text);
+                r.put("truncated", text.length() >= 1024 * 1024);
+                return r;
+            }
+        });
+
+        // 清空历史（默认保留不可变原版保险库）
+        server.post("/api/history/wipe", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String groupName = str(c.json().get("group"));
+                long freed;
+                if (groupName == null || groupName.trim().isEmpty()) freed = HistoryStore.wipeAll();
+                else {
+                    File group = HistoryStore.groupByName(groupName);
+                    if (group == null) throw new IllegalArgumentException("版本组不存在: " + groupName);
+                    freed = HistoryStore.wipeGroup(group);
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("freed", freed);
+                return r;
+            }
+        });
+
         server.get("/api/bookmarks", new LocalApiServer.Handler() {
             public Object handle(LocalApiServer.Ctx c) throws Exception {
                 List<Object> out = new ArrayList<Object>();
@@ -1386,6 +1500,44 @@ public final class ApiRoutes {
         } catch (Exception ignored) {
             return 0L;
         }
+    }
+
+    // ---------- v3.12.0 版本历史 JSON ----------
+
+    /** 按文件识别版本组并回传完整版本列表（按内容指纹，拖入历史版本也能认出）。 */
+    private static Map<String, Object> versionOf(File f) throws Exception {
+        HistoryStore.Group g = HistoryStore.identify(f);
+        Map<String, Object> r = LocalApiServer.map("ok", true);
+        r.put("path", f.getAbsolutePath());
+        r.put("matched", g != null);
+        if (g == null) {
+            r.put("group", "");
+            r.put("source", f.getAbsolutePath());
+            r.put("versions", LocalApiServer.arr(new ArrayList<Object>()));
+        } else {
+            r.putAll(groupJson(g));
+        }
+        return r;
+    }
+
+    private static Map<String, Object> groupJson(HistoryStore.Group g) {
+        Map<String, Object> m = LocalApiServer.map("group", g.dir.getName());
+        m.put("source", g.source == null ? "" : g.source);
+        List<Object> vs = new ArrayList<Object>();
+        for (HistoryStore.Version v : g.versions) vs.add(versionJson(v));
+        m.put("versions", LocalApiServer.arr(vs));
+        return m;
+    }
+
+    private static Map<String, Object> versionJson(HistoryStore.Version v) {
+        Map<String, Object> m = LocalApiServer.map("ts", v.ts);
+        m.put("type", v.type);
+        m.put("label", v.display());
+        m.put("size", v.size);
+        m.put("file", v.file);
+        m.put("note", v.note == null ? "" : v.note);
+        m.put("immutable", v.immutable);
+        return m;
     }
 
     /** 压缩包接口入参校验：不存在 / 不支持的格式都给出可读错误。 */

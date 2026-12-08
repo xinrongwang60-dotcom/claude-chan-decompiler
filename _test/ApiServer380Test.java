@@ -442,6 +442,39 @@ public class ApiServer380Test {
                 xlsxEdit.delete();
             }
 
+            // 13b) v3.12.0 文件版本历史 HTTP 端到端
+            java.io.File verSrc = java.io.File.createTempFile("cc-version-test-", ".txt");
+            java.nio.file.Files.write(verSrc.toPath(), "version-api-content-1".getBytes("UTF-8"));
+            try {
+                r = req("POST", "/api/history/open?path=" + urlEnc(verSrc.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("history/open 打开即备份原版", ((Integer) r[0]) == 200
+                                && body.contains("\"matched\":true") && body.contains("\"origin\""),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(240, body.length())));
+                r = req("GET", "/api/history/versions?path=" + urlEnc(verSrc.getAbsolutePath()), token);
+                check("history/versions 列出版本", ((Integer) r[0]) == 200
+                                && String.valueOf(r[1]).contains("\"versions\""),
+                        "code=" + r[0]);
+                r = req("GET", "/api/history/groups", token);
+                check("history/groups 列出版本组", ((Integer) r[0]) == 200
+                                && String.valueOf(r[1]).contains("\"groups\""),
+                        "code=" + r[0]);
+                r = req("POST", "/api/history/session?path=" + urlEnc(verSrc.getAbsolutePath()), token,
+                        "{\"text\":\"version-api-content-2\"}");
+                check("history/session 关闭留编辑版本", ((Integer) r[0]) == 200
+                                && String.valueOf(r[1]).contains("\"ok\":true"),
+                        "code=" + r[0] + " body=" + r[1]);
+                r = req("GET", "/api/history/content?group=nope&file=origin_x", token);
+                // 不存在的组返回明确错误，不能静默 200 也不允许进程崩溃
+                check("history/content 接口可达", ((Integer) r[0]) >= 400
+                                && String.valueOf(r[1]).contains("版本组不存在"),
+                        "code=" + r[0] + " body=" + r[1]);
+                r = req("POST", "/api/history/wipe", token, "{\"group\":\"../evil\"}");
+                check("history/wipe 拒绝路径穿越", ((Integer) r[0]) != 200, "code=" + r[0]);
+            } finally {
+                verSrc.delete();
+            }
+
             // 14) 未知路由 404
             r = req("GET", "/api/no-such-api", token);
             check("未知路由 404", ((Integer) r[0]) == 404, "code=" + r[0]);

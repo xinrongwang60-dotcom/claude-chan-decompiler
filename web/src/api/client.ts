@@ -16,6 +16,31 @@ export interface ApiResult<T = any> {
   [key: string]: any
 }
 
+/** v3.12.0 版本历史条目。 */
+export interface HistoryVersion {
+  ts: string
+  type: string
+  label: string
+  size: number
+  file: string
+  note: string
+  immutable: boolean
+}
+
+/** v3.12.0 一个源文件的版本组。 */
+export interface HistoryGroup {
+  group: string
+  source: string
+  versions: HistoryVersion[]
+}
+
+/** v3.12.0 按路径/内容指纹识别到的版本视图。 */
+export interface HistoryView extends HistoryGroup {
+  ok: boolean
+  path: string
+  matched: boolean
+}
+
 /** 后端基址。Electron 启动时由 preload 注入到 window.__CC_API__。 */
 function baseUrl(): string {
   const w = window as any
@@ -488,6 +513,36 @@ export const api = {
   bookmarks: () => request<{ bookmarks: any[] }>('/api/bookmarks'),
 
   editedFiles: () => request<{ edited: { rel: string }[] }>('/api/history/list'),
+
+  // ===== v3.12.0 文件版本历史 =====
+  historyOpen: (path: string) =>
+    request<HistoryView>('/api/history/open', { method: 'POST', body: { path } }),
+
+  historyVersions: (path: string) =>
+    request<HistoryView>('/api/history/versions', { query: { path } }),
+
+  historyGroups: () =>
+    request<{ ok: boolean; groups: HistoryGroup[] }>('/api/history/groups'),
+
+  historySession: (path: string, text: string, note?: string) =>
+    request<{ ok: boolean; committed: boolean; ts: string }>('/api/history/session', {
+      method: 'POST', body: { path, text, note: note || '' },
+    }),
+
+  historyRestore: (group: string, ts: string) =>
+    request<{ ok: boolean; source: string }>('/api/history/restore', {
+      method: 'POST', body: { group, ts },
+    }),
+
+  historyContent: (group: string, file: string) =>
+    request<{ ok: boolean; text: string; truncated: boolean }>('/api/history/content', {
+      query: { group, file },
+    }),
+
+  historyWipe: (group?: string) =>
+    request<{ ok: boolean; freed: number }>('/api/history/wipe', {
+      method: 'POST', body: group ? { group } : {},
+    }),
 
   config: () =>
     request<{ version: string; lang: string; fontSize: number; scale: number; theme: string }>('/api/config'),

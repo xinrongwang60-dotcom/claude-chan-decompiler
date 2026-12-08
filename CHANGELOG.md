@@ -1,5 +1,19 @@
 # 更新日志
 
+## 3.12.0 文件版本管理：打开即备份、原版不可变、按内容识别历史（wxr 2026-12-08）
+
+- 用户反馈「之前有版本管理，继续优化：打开先备份一遍，修改到关闭算一个版本，左侧列版本历史，最初版本不可变，下次拖进来之前版本或改过的自动识别历史」。诊断发现后端 `HistoryStore` 早已成熟（原版/保存前/还原/滚动清理）但**只接在 Swing 老界面**，Electron 前端的历史面板只是列「编辑过的工程文件」，HTTP API 完全没暴露版本能力——本轮把整条链路接通并加固。
+- 后端 `HistoryStore` 增强：
+  1. `ensureOrigin()` 同步备份——打开即留「原版」，后端 `/api/document/read` 兜底调用，不依赖前端；
+  2. `originVault()/sealOrigin()` 不可变原版保险库 `<workRoot>/history/.origins`，原版封存后任何滚动清理、`cleanNow`、`wipeAll/wipeGroup` 都不删除，还原时组内原版缺失自动回退保险库；`Version.immutable` 标记；
+  3. `commitSession()` 把「打开→修改→关闭」落成 `session` 编辑版本（含未保存内容），CRC 去重；
+  4. `identify()` 内容指纹识别——路径命中 → 内容 CRC 精确命中 → 同文件名大小最接近，拖入改名或改过的文件也能认出历史；
+  5. `versionText()/groupByName()` 只读预览与安全的组定位，路径穿越一律拒绝。
+- HTTP 新增 `/api/history/open`、`/api/history/versions`、`/api/history/groups`、`/api/history/session`、`/api/history/restore`、`/api/history/content`、`/api/history/wipe`；`/api/file/write`、`/api/document/write` 写回前自动 `beforeWrite` 留保存前版本。
+- 前端 `HistoryPanel.vue` 重写为真实版本面板：当前文件/全部版本两视图，逐版预览、还原（还原前自动留版）、清空（原版保留）、不可变锁标；`App.vue` 打开后台备份原版、关闭脏标签提交编辑版本；中英文案同步。
+- 回归：新增 `VersionHistory312Test`（16 项，原版不可变/保险库/编辑版本/去重/改名与改过识别/路径穿越/预览）与 `ApiServer380Test` 7 条 HTTP 断言；`selfcheck` 新增「版本管理」静态门禁；`npm run typecheck` 通过。
+- 版本 3.12.0 / BUILD_TAG 20261208.13；README / STABLE / CHANGELOG / AI_TOOLS / MCP / package.json(+lock) / Config 同步。
+
 ## 3.11.1 二进制乱码硬兜底与一键全量反编译（wxr 2026-12-08）
 
 - 用户反馈截图：旧版 v3.10.2 把 PDF 当纯文本打开，满屏乱码。当前版虽已修 PDF 分支，本轮再加两层硬兜底，杜绝复发：

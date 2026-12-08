@@ -41,6 +41,7 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 需要编译并运行的测试类：(源码相对路径, 主类名, 额外参数)
 TESTS = [
     ("_test/HistoryStoreTest.java", "HistoryStoreTest", []),
+    ("_test/VersionHistory312Test.java", "VersionHistory312Test", []),
     ("_test/FormatDetectTest.java", "cn.wxr.decompiler.core.FormatDetectTest", []),
     ("_test/I18nTest.java", "cn.wxr.decompiler.core.I18nTest", []),
     ("_test/cn/wxr/decompiler/ui/SyntaxSniffTest.java", "cn.wxr.decompiler.ui.SyntaxSniffTest", []),
@@ -434,6 +435,45 @@ def check_auto_update(ctx):
                "" if not missing else "缺少 " + ", ".join(missing[:6]))
 
 
+def check_version_history(ctx):
+    """v3.12.0：文件版本管理链路必须完整——后端 HistoryStore + HTTP + 前端面板 + 文案。"""
+    files = {
+        "store": os.path.join(BASE, "src", "cn", "wxr", "decompiler", "core", "HistoryStore.java"),
+        "api": os.path.join(BASE, "src", "cn", "wxr", "decompiler", "core", "http", "ApiRoutes.java"),
+        "client": os.path.join(BASE, "web", "src", "api", "client.ts"),
+        "panel": os.path.join(BASE, "web", "src", "components", "HistoryPanel.vue"),
+        "app": os.path.join(BASE, "web", "src", "App.vue"),
+        "zh": os.path.join(BASE, "web", "src", "locales", "zh.ts"),
+        "en": os.path.join(BASE, "web", "src", "locales", "en.ts"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "版本管理", False, "读取 %s 失败: %s" % (key, e))
+            return
+    checks = {
+        "store": ["ensureOrigin", "commitSession", "identify", "originVault", "sealOrigin", '"session"'],
+        "api": ["/api/history/open", "/api/history/versions", "/api/history/session",
+                "/api/history/restore", "/api/history/content", "HistoryStore.ensureOrigin",
+                "HistoryStore.beforeWrite"],
+        "client": ["historyOpen", "historyVersions", "historySession", "historyRestore", "historyContent"],
+        "panel": ["HistoryVersion", "immutable", "restore", "preview", "historyGroups"],
+        "app": ["backupOriginOnOpen", "historySession", ":path=\"historyPath\""],
+        "zh": ["版本历史", "不可变原版", "还原", "预览"],
+        "en": ["Version History", "Immutable original", "Restore", "Preview"],
+    }
+    missing = []
+    for key, needles in checks.items():
+        for needle in needles:
+            if needle not in texts[key]:
+                missing.append("%s:%s" % (key, needle))
+    ctx.record("门禁", "版本管理", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:6]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -456,6 +496,7 @@ def step_gates(ctx):
     check_print_center(ctx)
     check_print_runtime(ctx)
     check_binary_guard_and_decompile(ctx)
+    check_version_history(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
     # 本地有 web/release 时必须核对它确实比 web/dist 与 dist/ClaudeChan.jar 新；
