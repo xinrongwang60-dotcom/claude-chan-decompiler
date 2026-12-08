@@ -237,6 +237,25 @@ async function handleOpen(path: string) {
     }
     return
   }
+  // v3.10.2 wxr：无扩展名 / 生僻扩展名文件先按内容嗅探，
+  // 文本（代码、XML、JSON 等）直接进编辑器并按识别到的语言高亮。
+  if (kind === 'other') {
+    try {
+      const sniff = await api.sniffFile(path)
+      if (!sniff.binary && sniff.kind === 'text') {
+        try {
+          await store.openTextDocument(path)
+          const hint = sniff.label && sniff.label !== '纯文本' ? `（识别为 ${sniff.label}）` : ''
+          ElMessage.success(`已打开：${base}${hint}`)
+        } catch (e: any) {
+          ElMessage.error(e?.message || String(e))
+        }
+        return
+      }
+    } catch {
+      // 嗅探失败时保持原有工程链路，不影响 jar/class 等文件
+    }
+  }
   try {
     const r: any = await store.openProject(path)
     ElMessage.success(`已打开：${path}`)

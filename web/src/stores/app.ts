@@ -129,6 +129,10 @@ export interface TabItem {
   mediaUrl?: string
   /** 压缩包浏览状态 */
   archive?: ArchiveViewData
+  /** v3.10.2：按内容嗅探到的 Monaco 语言 ID（无扩展名文件靠它高亮） */
+  detectedLang?: string
+  /** 按内容嗅探到的可读标签 */
+  detectedLabel?: string
 }
 
 export const useAppStore = defineStore('app', {
@@ -327,6 +331,8 @@ export const useAppStore = defineStore('app', {
         kind: 'text',
         mime: 'text/plain',
         sourcePath: path,
+        detectedLang: r.lang,
+        detectedLabel: r.label,
       }
       this.tabs.push(tab)
       this.activeTabKey = tab.key

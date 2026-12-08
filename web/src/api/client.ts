@@ -205,11 +205,33 @@ export const api = {
       { query: encoding ? { rel, encoding } : { rel } },
     ),
 
+  /** v3.10.2：按内容嗅探文件类型（只读头部 64KB），用于无扩展名文件分流。 */
+  sniffFile: (path: string) =>
+    request<{
+      ok: boolean
+      path: string
+      size: number
+      binary: boolean
+      kind: string
+      lang: string
+      label: string
+      encoding: string
+      confidence: number
+    }>('/api/file/sniff', { query: { path } }),
+
   /** v3.9.0：Notepad++ 式打开本地文件——Office 抽文本 / 普通文本按编码读 */
   readDocument: (path: string) =>
-    request<{ ok: boolean; text: string; binary: boolean; encoding: string; size?: number; note: string }>(
-      '/api/document/read', { method: 'POST', body: { path } },
-    ),
+    request<{
+      ok: boolean
+      text: string
+      binary: boolean
+      encoding: string
+      size?: number
+      lang?: string
+      label?: string
+      confidence?: number
+      note: string
+    }>('/api/document/read', { method: 'POST', body: { path } }),
 
   /** v3.9.0：办公文档结构化解析（Word 段落/表格、Excel 工作表、PPT 幻灯片）。 */
   analyzeDocument: (path: string) =>

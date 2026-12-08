@@ -54,6 +54,7 @@ TESTS = [
     ("_test/OfficeTextTest.java", "cn.wxr.decompiler.core.OfficeTextTest", []),
     ("_test/OfficeFormulaTest.java", "cn.wxr.decompiler.core.OfficeFormulaTest", []),
     ("_test/ArchiveBrowserTest.java", "cn.wxr.decompiler.core.ArchiveBrowserTest", []),
+    ("_test/ContentSniffTest.java", "cn.wxr.decompiler.core.ContentSniffTest", []),
     ("_test/OfficeStressTest.java", "cn.wxr.decompiler.core.OfficeStressTest", []),
     ("_test/cn/wxr/decompiler/ui/SyntaxStateTest.java", "cn.wxr.decompiler.ui.SyntaxStateTest", []),
     # 真实打开 lib/cfr-bcv.jar 的 HTTP 桥接端到端测试

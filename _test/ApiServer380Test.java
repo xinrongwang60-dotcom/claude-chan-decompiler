@@ -298,6 +298,28 @@ public class ApiServer380Test {
                 media.delete();
             }
 
+            // 13.3) v3.10.2：无扩展名文件按内容嗅探 + 读取接口返回语言
+            java.io.File sniff = java.io.File.createTempFile("cc-sniff-api-", "");
+            java.nio.file.Files.write(sniff.toPath(),
+                    "<?xml version=\"1.0\"?><root xmlns:x=\"urn:x\"><x:a>1</x:a></root>".getBytes("UTF-8"));
+            try {
+                r = req("GET", "/api/file/sniff?path=" + urlEnc(sniff.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("无扩展名嗅探接口", ((Integer) r[0]) == 200
+                                && body.contains("\"binary\":false")
+                                && body.contains("\"lang\":\"xml\"")
+                                && body.contains("\"kind\":\"text\""),
+                        "code=" + r[0] + " body=" + body);
+
+                r = req("POST", "/api/document/read?path=" + urlEnc(sniff.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("文本读取返回语言", ((Integer) r[0]) == 200
+                                && body.contains("\"lang\":\"xml\""),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+            } finally {
+                sniff.delete();
+            }
+
             // 13.4) v3.10.1：PDF 走媒体 Range 通道，pdf.js 按页取流
             java.io.File pdf = java.io.File.createTempFile("cc-pdf-test-", ".pdf");
             java.nio.file.Files.write(pdf.toPath(), "%PDF-1.7 PDF_RANGE_MARK".getBytes("US-ASCII"));

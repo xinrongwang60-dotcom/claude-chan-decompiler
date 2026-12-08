@@ -26,6 +26,7 @@ import cn.wxr.decompiler.core.AiChatStore;
 import cn.wxr.decompiler.core.AiService;
 import cn.wxr.decompiler.core.ArchiveBrowser;
 import cn.wxr.decompiler.core.Config;
+import cn.wxr.decompiler.core.ContentSniff;
 import cn.wxr.decompiler.core.EngineOptions;
 import cn.wxr.decompiler.core.GradleExporter;
 import cn.wxr.decompiler.core.I18n;
@@ -396,6 +397,28 @@ public final class ApiRoutes {
 
         // v3.9.0 wxr：Notepad++ 式直接打开本地文件——Office/ODF/EPUB 抽文本，普通文本按编码读。
         // 与 CLI --office / --text 共用 core 实现，前端和 Agent 看到的结果一致。
+        // v3.10.2 wxr：无扩展名 / 生僻扩展名文件先按内容嗅探，
+        // 前端据此决定走文本编辑器还是反编译工程链路。只读头部 64KB。
+        server.get("/api/file/sniff", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String path = c.q("path", null);
+                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+                File f = new File(path.trim());
+                if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+                ContentSniff.Result r = ContentSniff.sniff(f);
+                Map<String, Object> m = LocalApiServer.map("ok", true);
+                m.put("path", f.getAbsolutePath());
+                m.put("size", f.length());
+                m.put("binary", r.binary);
+                m.put("kind", r.kind);
+                m.put("lang", r.lang);
+                m.put("label", r.label);
+                m.put("encoding", r.encoding);
+                m.put("confidence", r.confidence);
+                return m;
+            }
+        });
+
         server.post("/api/document/read", new LocalApiServer.Handler() {
             public Object handle(LocalApiServer.Ctx c) throws Exception {
                 String path = str(c.json().get("path"));
@@ -414,11 +437,16 @@ public final class ApiRoutes {
                     r.put("kind", "office");
                     r.put("note", "Office 文档只读预览：文本由容器抽取，修改请回到原软件");
                 } else {
-                    r.put("text", TextFile.read(f));
+                    String text = TextFile.read(f);
+                    r.put("text", text);
                     r.put("binary", false);
                     r.put("encoding", "UTF-8");
                     r.put("kind", "text");
-                    r.put("note", "直接读取本地文本（UTF-8/BOM/GBK 自动识别）");
+                    ContentSniff.Result sn = ContentSniff.sniffText(text);
+                    r.put("lang", sn.lang);
+                    r.put("label", sn.label);
+                    r.put("confidence", sn.confidence);
+                    r.put("note", "直接读取本地文本（UTF-8/BOM/GBK 自动识别；按内容识别语言）");
                 }
                 return r;
             }

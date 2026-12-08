@@ -2,9 +2,9 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-> 🟢 **当前版本 v3.10.1（2026-12-08）** — Vue 3 + Electron 唯一正式界面；新增 PDF 分页预览（文字/表格/图表按页渲染），Word/PPT 内嵌图片、图表数据与附件均可识别展示。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
+> 🟢 **当前版本 v3.10.2（2026-12-08）** — Vue 3 + Electron 唯一正式界面；新增无扩展名文件按内容识别，代码 / XML / JSON / YAML / SQL 等自动高亮，PDF 分页预览与 Office 富内容继续可用。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
 
-![Version](https://img.shields.io/badge/version-3.10.1-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.10.2-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
 
@@ -25,6 +25,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 📊 **复杂表格与基础编辑**（v3.10.0）：Excel 公式（含 shared 公式）、缓存值、合并单元格、隐藏 sheet 全部识别；ODS 多工作表；公式栏可写回 XLSX 值或公式；视频黑色沉浸预览 + 全屏；Go/Python/Rust/TS 等开发文件精确高亮
 - 🗜️ **压缩包左侧树**（v3.10.0）：zip/jar/war/apk/tar/tar.gz 按原层级逐级展开，支持嵌套包、按类型预览文本/图片/音视频/办公文档；7z/rar 给出明确提示，不做假兼容
 - 📕 **PDF 与富内容预览**（v3.10.1）：PDF 用 pdf.js 按页渲染，支持翻页/缩放/适应窗口/文本提取，字体映射离线打包；Word/PPT 内嵌图片、图表缓存数据与 OLE 附件都能识别展示
+- 🔎 **无扩展名内容识别**（v3.10.2）：没有格式的文件先嗅探内容再决定打开方式；代码、XML、JSON、YAML、SQL、Shell、Dockerfile 等按内容匹配 Monaco 高亮，压缩包内无后缀条目同样生效
 - ⚡ **并行解包与即时反馈**（拖入文件立即弹出进度框，多线程解包 215MB fat jar 约 300ms，随时可取消）
 - 🚀 **多进程并行反编译**（Fernflower / CFR 切批后按 CPU 核数多进程并行、上限 8，超大 jar / 大包全量反编译接近核数倍提速；jadx 线程按核数自适应；取消一次终止全部工作进程）
 - 📦 **一键导出反编译工程**（Ctrl+Shift+E，完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开，215MB fat jar 33 秒）
@@ -67,7 +68,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 下载安装
 
-> 📌 **当前最新版本：v3.10.1**（2026-12-08）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）
+> 📌 **当前最新版本：v3.10.2**（2026-12-08）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）
 
 
 

@@ -1,9 +1,18 @@
 # 更新日志
 
+## 3.10.2 无扩展名文件按内容识别（wxr 2026-12-08）
+
+- 新增 `ContentSniff.java`：只读文件头 64KB，先排除二进制（NUL/控制字符/class/zip/pdf 等魔数），再按内容特征给出 Monaco 语言 ID；`/api/file/sniff` 供前端在无扩展名文件打开前分流，`/api/document/read` 同时返回识别到的语言。
+- 前端 `App.vue` 对无法按扩展名分类的文件先嗅探：文本（代码、XML、JSON、YAML、SQL、Shell 等）直接进编辑器，二进制仍走原反编译工程链路。
+- 新增 `web/src/utils/langSniff.ts` 镜像后端规则；`CodeEditor.vue` 优先使用后端识别结果，未知/生僻后缀用内容嗅探兜底，压缩包内无后缀条目同样高亮；语言分词器继续按需加载。
+- Electron 文件选择框已有「全部文件」过滤器，可直接选无扩展名文件。
+- 回归：`ContentSniffTest` 覆盖 XML/JSON/Python/Java/Go/Rust/SQL/YAML/HTML/CSS/Markdown/INI/Shell/Dockerfile/JS/TS 以及二进制/无扩展名 class/PDF/大文件；`ApiServer380Test` 新增嗅探接口与读取接口断言。
+- 版本 3.10.2 / BUILD_TAG 20261208.4；README / STABLE / MCP / package.json / Config 同步。
+
 ## 3.10.1 PDF 分页预览 + 办公富内容（wxr 2026-12-08）
 
 - 修复 PDF 走「解包工程」导致完全打不开的问题：新增 `pdf` 内容类型，复用 `/api/media/file` 的 Range 流式通道；前端 `PdfViewer.vue` 用 pdf.js 按页渲染，支持翻页、缩放、适应宽度/窗口、页码跳转与纯文本提取。
-- pdf.js worker 用 `?worker&inline` 打包，cmaps / standard_fonts 随应用离线提供，中文 PDF 不依赖 CDN；单页 canvas + 切页令牌，避免快速翻页竞态与整本加载。
+- pdf.js 最终采用 UMD 经典脚本 `pdf.min.js` / `pdf.worker.min.js` 动态注入（避开 Vite/esbuild 处理大源码时的 ENOMEM，并兼容 Electron `file://`），cmaps / standard_fonts 随应用离线提供，中文 PDF 不依赖 CDN；单页 canvas + 切页令牌，避免快速翻页竞态与整本加载。
 - Word/PPT 富内容：`OfficeText` 通过 rels 映射内嵌图片与图表部件，解析 chart XML 的标题/系列/分类/缓存数值；Word 生成 image/chart 块，PPT 每页带 images/charts；OLE 附件统一列为 attachments。
 - 新增 `/api/office/part` 流式输出内嵌部件，前端 OfficeViewer 渲染图片、图表表格与条形图、附件下载链接；压缩包内文档给出「解压后查看」提示，不假装能显示。
 - 回归：`OfficeFormulaTest` 36 项（新增图片/图表/附件/部件抽取断言）、`ApiServer380Test` 新增 PDF Range 与 Office 部件接口断言；pdf.js 实测可解析验收 PDF。

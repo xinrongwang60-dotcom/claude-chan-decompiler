@@ -15,6 +15,7 @@
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
+import { sniffLanguage } from '@/utils/langSniff'
 // v3.9.0：编辑器能力（查找/折叠/多光标/跳转等），但不含语言定义
 import '@/monaco-contribs'
 
@@ -61,7 +62,10 @@ let suppressChange = false
  * v3.9.0 wxr：按扩展名选 Monaco 语言（Notepad++ 常见格式全覆盖）。
  * doc: 前缀是独立打开的本地文件，扩展名照常从路径尾部取。
  */
-function langOf(rel: string): string {
+function langOf(rel: string, text = ''): string {
+  // v3.10.2：后端已按内容嗅探过就直接采用，避免无扩展名文件被当成 plaintext
+  const sniffedByBackend = store.activeTab?.detectedLang
+  if (sniffedByBackend) return sniffedByBackend
   const ext = (rel.split('.').pop() || '').toLowerCase()
   const map: Record<string, string> = {
     java: 'java', jsp: 'html', class: 'plaintext',
@@ -101,7 +105,9 @@ function langOf(rel: string): string {
   const base = rel.split(/[\\/]/).pop() || ''
   if (/^makefile$/i.test(base)) return 'plaintext'
   if (/^dockerfile$/i.test(base)) return 'dockerfile'
-  return 'plaintext'
+  // 无扩展名 / 生僻扩展名：按内容嗅探（压缩包内条目也走这里）
+  const sniffed = sniffLanguage(text, rel)
+  return sniffed.lang || 'plaintext'
 }
 
 /**
@@ -338,7 +344,7 @@ async function syncToEditor() {
     return
   }
   useFallback.value = false
-  const lang = langOf(t.rel)
+  const lang = langOf(t.rel, t.text)
   await ensureLanguage(lang)
   if (seq !== syncSeq || !editor) return // 期间用户切走了，别把旧内容写回去
   const model = editor.getModel()
