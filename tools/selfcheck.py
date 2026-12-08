@@ -28,10 +28,12 @@ tools/ci_paths_check.py、tools/run_cli_smoke.py、十来个 _test/*.java），
 """
 
 import argparse
+import hashlib
 import os
 import shutil
 import subprocess
 import sys
+import zipfile
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -147,6 +149,62 @@ def step_gates(ctx):
             tail = [l for l in out.strip().splitlines() if l.strip()][-3:]
             note = " | ".join(tail)[:160]
         ctx.record("门禁", name, code == 0, note)
+
+    # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
+    # 本地有 web/release 时必须核对它确实比 web/dist 与 dist/ClaudeChan.jar 新；
+    # CI 上通常不产桌面包，目录不存在就跳过，不影响 core 门禁。
+    check_desktop_freshness(ctx)
+
+
+def jar_fingerprint(path):
+    """只按 class 名+字节码算指纹。两个构建脚本的资源清单略有差异，不影响代码同步判定。"""
+    h = hashlib.sha256()
+    with zipfile.ZipFile(path) as zf:
+        for name in sorted(zf.namelist()):
+            if not name.endswith(".class"):
+                continue
+            h.update(name.encode("utf-8"))
+            h.update(zf.read(name))
+    return h.hexdigest()
+
+
+def check_desktop_freshness(ctx):
+    """桌面包陈旧门禁：防止只改了 web/dist / jar，却把旧 app.asar 交付给用户。"""
+    release = os.path.join(BASE, "web", "release")
+    if not os.path.isdir(release):
+        ctx.record("门禁", "桌面包陈旧检查", True, "未生成 web/release，跳过")
+        return
+
+    required = {
+        "app.asar": os.path.join(release, "win-unpacked", "resources", "app.asar"),
+        "app.jar": os.path.join(release, "win-unpacked", "resources", "app", "ClaudeChan.jar"),
+        "installer.exe": os.path.join(release, "ClaudeChan-latest.exe"),
+        "installer.msi": os.path.join(release, "ClaudeChan-latest.msi"),
+    }
+    missing = [name for name, path in required.items() if not os.path.isfile(path)]
+    if missing:
+        ctx.record("门禁", "桌面包陈旧检查", False, "缺少: " + ", ".join(missing))
+        return
+
+    web_index = os.path.join(BASE, "web", "dist", "index.html")
+    src_jar = os.path.join(BASE, "dist", "ClaudeChan.jar")
+    if not os.path.isfile(web_index) or not os.path.isfile(src_jar):
+        ctx.record("门禁", "桌面包陈旧检查", False, "缺少 web/dist/index.html 或 dist/ClaudeChan.jar")
+        return
+
+    asar_mt = os.path.getmtime(required["app.asar"])
+    problems = []
+    if asar_mt + 2 < os.path.getmtime(web_index):
+        problems.append("app.asar 比 web/dist 旧")
+    # 用内容哈希而不是 mtime：selfcheck 重建 jar 后 mtime 会变，
+    # 但只要内容一致就不该误报桌面包陈旧。
+    if jar_fingerprint(required["app.jar"]) != jar_fingerprint(src_jar):
+        problems.append("app.jar 与 dist/ClaudeChan.jar 内容不一致")
+    for name in ("installer.exe", "installer.msi"):
+        if os.path.getmtime(required[name]) + 2 < asar_mt:
+            problems.append(name + " 比 app.asar 旧")
+    ctx.record("门禁", "桌面包陈旧检查", not problems,
+               "" if not problems else "；".join(problems))
 
 
 def step_build(ctx):

@@ -54,6 +54,7 @@
 - **回归**：`OfficeTextTest` 扩展结构化断言；`ApiServer380Test` 覆盖 `/api/document/analyze`、媒体 MIME、Range 206/416；`selfcheck` **37/37**，`vue-tsc` 与 `vite build` 全绿。
 - **同日补丁**：用户仍反馈打不开，追到两个交付链路问题——① Electron 文件选择框默认过滤器没列办公/媒体扩展名，文档选择器里根本看不到 docx/png/mp4；② `web/release` 里的 `app.asar` 与后端 jar 还是 12-06 旧包，界面跑的是旧代码。已补齐分组过滤器、修正 `build_electron.py` 写死 Node 路径导致打包失败的问题，并重新生成 `ClaudeChan-latest.exe/.msi`。
 - **真实验收**：用生成的 docx/xlsx/pptx/png/mp4/mp3 样例在生产前端包中逐项打开：Word 段落/表格/页眉、Excel 双工作表、PPT 正文/备注、图片 1×1 实际加载、视频 640×360/5s 且跳到 3.5s 走 Range、音频 3s 正常加载。
+- **桌面包同步固化为流程**（用户明确要求）：`tools/build_electron.py` 现在一条命令先清空 `web/release` 旧包、全量重建后端 jar、再 vite build 与 Electron 打包，最后校验 app.asar/jar/exe/msi 都为当次产物；旧程序占用文件时给出明确关闭提示。`tools/selfcheck.py` 新增「桌面包陈旧检查」门禁：app.asar 不能比 web/dist 旧，桌面包 jar 的 class 指纹必须与 dist jar 一致，`selfcheck` 现 **38/38**。
 
 ## 3.8.5 AI / MCP 接入更新（wxr 2026-12-06）
 
