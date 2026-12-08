@@ -464,6 +464,22 @@ public final class ApiRoutes {
                 return new MediaStream(f, MediaTypes.mimeOf(f.getName()));
             }
         });
+        // v3.10.1 wxr：OOXML 内嵌部件（图片/图表/附件）流式输出，走与媒体相同的 Range 通道
+        server.get("/api/office/part", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String path = c.q("path", null);
+                String part = c.q("part", null);
+                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+                if (part == null || part.trim().isEmpty()) throw new IllegalArgumentException("缺少 part");
+                File doc = new File(path.trim());
+                if (!doc.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+                if (!OfficeText.isOffice(doc))
+                    throw new IllegalArgumentException("不是支持的办公文档: " + doc.getName());
+                File extracted = ArchiveBrowser.extractPart(doc, part.trim());
+                return new MediaStream(extracted, MediaTypes.mimeOf(part));
+            }
+        });
+
         // v3.10.0 wxr：压缩包树形浏览。chain = 已经进入的嵌套压缩包条目列表。
         server.post("/api/archive/tree", new LocalApiServer.Handler() {
             public Object handle(LocalApiServer.Ctx c) throws Exception {

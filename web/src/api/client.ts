@@ -219,6 +219,12 @@ export const api = {
       name?: string
     }>('/api/document/analyze', { method: 'POST', body: { path } }),
 
+  /** v3.10.1：OOXML 内嵌图片 / 图表 / 附件的流式 URL。 */
+  officePartUrl: (path: string, part: string) =>
+    apiUrl('/api/office/part?path=' + encodeURIComponent(path)
+      + '&part=' + encodeURIComponent(part)
+      + '&token=' + encodeURIComponent(getToken())),
+
   /** v3.10.0：压缩包树形浏览；chain 为逐级进入的嵌套包条目。 */
   archiveTree: (path: string, chain: string[] = []) =>
     request<{
@@ -256,7 +262,7 @@ export const api = {
 
   /** v3.9.0：媒体元信息；真正的字节流走 mediaFileUrl（支持 Range）。 */
   mediaInfo: (path: string) =>
-    request<{ ok: boolean; name: string; kind: 'image' | 'audio' | 'video'; mime: string; size: number }>(
+    request<{ ok: boolean; name: string; kind: 'image' | 'audio' | 'video' | 'pdf'; mime: string; size: number }>(
       '/api/media/info', { query: { path } },
     ),
 

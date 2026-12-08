@@ -9,8 +9,10 @@
  */
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { api } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 import type { OfficeCell, OfficeMergedRange, OfficeSheet } from '@/stores/app'
+import OfficeChartView from './OfficeChartView.vue'
 
 const store = useAppStore()
 
@@ -152,6 +154,12 @@ function colName(i: number): string {
   return s
 }
 
+/** 内嵌部件必须来自独立打开的本地文档；压缩包内文档没有独立路径，只能提示。 */
+function partUrl(part?: string): string {
+  if (!part || !tab.value?.sourcePath) return ''
+  return api.officePartUrl(tab.value.sourcePath, part)
+}
+
 function fmtSize(n?: number): string {
   if (!n || n < 0) return ''
   if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB'
@@ -173,6 +181,17 @@ function fmtSize(n?: number): string {
       <div v-for="(w, i) in doc.warnings" :key="i">⚠ {{ w }}</div>
     </div>
 
+    <div v-if="doc.attachments && doc.attachments.length" class="cc-office-attach">
+      <span class="cc-attach-title">内嵌附件（{{ doc.attachments.length }}）</span>
+      <a
+        v-for="(a, i) in doc.attachments"
+        :key="i"
+        :href="partUrl(a.path)"
+        :title="a.path"
+        download
+      >{{ a.name }} <small>{{ fmtSize(a.size) }}</small></a>
+    </div>
+
     <!-- Word -->
     <div v-if="doc.kind === 'word'" class="cc-office-body cc-word">
       <template v-for="(b, i) in doc.blocks || []" :key="i">
@@ -187,6 +206,15 @@ function fmtSize(n?: number): string {
               </tbody>
             </table>
           </div>
+        </div>
+        <div v-else-if="b.type === 'image'" class="cc-office-block">
+          <div class="cc-block-label">内嵌图片 · {{ b.name || '' }}</div>
+          <img v-if="partUrl(b.src)" :src="partUrl(b.src)" :alt="b.name || '内嵌图片'" class="cc-office-image" />
+          <div v-else class="cc-office-hint">该文档来自压缩包，图片需在解压后打开</div>
+        </div>
+        <div v-else-if="b.type === 'chart'" class="cc-office-block">
+          <div class="cc-block-label">内嵌图表</div>
+          <OfficeChartView :chart="b.chart || null" />
         </div>
         <div v-else class="cc-office-block">
           <span v-if="b.label" class="cc-block-label">{{ b.label }}</span>
@@ -294,6 +322,17 @@ function fmtSize(n?: number): string {
           <div class="cc-slide-head">幻灯片 {{ slide.index || slideIdx + 1 }}</div>
           <div v-if="slide.error" class="cc-sheet-error">{{ slide.error }}</div>
           <div v-for="(line, i) in slide.lines || []" :key="i" class="cc-slide-line">{{ line }}</div>
+          <div v-if="slide.images && slide.images.length" class="cc-slide-rich">
+            <div class="cc-block-label">本页图片</div>
+            <template v-for="(img, i) in slide.images" :key="'im' + i">
+              <img v-if="partUrl(img)" :src="partUrl(img)" alt="幻灯片图片" class="cc-office-image" />
+              <div v-else class="cc-office-hint">压缩包内文档的图片需在解压后打开</div>
+            </template>
+          </div>
+          <div v-if="slide.charts && slide.charts.length" class="cc-slide-rich">
+            <div class="cc-block-label">本页图表</div>
+            <OfficeChartView v-for="(c, i) in slide.charts" :key="'ch' + i" :chart="c.chart" />
+          </div>
           <div v-if="slide.notes && slide.notes.length" class="cc-slide-notes">
             <div class="cc-block-label">备注</div>
             <div v-for="(line, i) in slide.notes" :key="i" class="cc-slide-line">{{ line }}</div>
@@ -379,6 +418,32 @@ function fmtSize(n?: number): string {
   font-size: 12px;
   line-height: 1.6;
 }
+.cc-office-attach {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: none;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-lighter);
+  font-size: 12px;
+}
+.cc-attach-title { color: var(--el-text-color-secondary); font-weight: 600; }
+.cc-office-attach a { color: var(--el-color-primary); text-decoration: none; }
+.cc-office-attach small { color: var(--el-text-color-secondary); }
+.cc-office-image {
+  display: block;
+  max-width: min(100%, 720px);
+  max-height: 520px;
+  margin: 6px 0;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: #fff;
+  object-fit: contain;
+}
+.cc-office-hint { color: var(--el-text-color-secondary); font-size: 12px; }
+.cc-slide-rich { margin: 14px 0; }
 .cc-office-body {
   flex: 1;
   min-height: 0;

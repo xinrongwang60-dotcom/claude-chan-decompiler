@@ -16,6 +16,7 @@
  */
 package cn.wxr.decompiler.core;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -136,6 +137,7 @@ public final class OfficeText {
             } else {
                 throw new IOException("不支持的文档格式: ." + e);
             }
+            collectAttachments(zf, r);
             StringBuilder sb = new StringBuilder(structureText(r));
             r.put("text", finish(sb));
             return r;
@@ -177,7 +179,8 @@ public final class OfficeText {
     private static void analyzeWord(ZipFile zf, Map<String, Object> r) throws IOException {
         List<Map<String, Object>> blocks = new ArrayList<Map<String, Object>>();
         r.put("blocks", blocks);
-        parseWordStructure(zf, "word/document.xml", blocks, true, r);
+        Map<String, String> rels = relsOf(zf, "word/_rels/document.xml.rels");
+        parseWordStructure(zf, "word/document.xml", blocks, true, r, rels);
         String[] optional = {"word/footnotes.xml", "word/endnotes.xml"};
         String[] labels = {"脚注", "尾注"};
         for (int i = 0; i < optional.length; i++)
@@ -191,14 +194,15 @@ public final class OfficeText {
     @SuppressWarnings("unchecked")
     private static void parseWordStructure(ZipFile zf, String name,
                                            List<Map<String, Object>> blocks,
-                                           boolean required, Map<String, Object> r) throws IOException {
+                                           boolean required, Map<String, Object> r,
+                                           Map<String, String> rels) throws IOException {
         InputStream in = readPartStream(zf, name);
         if (in == null) {
             if (required) throw new IOException("docx 缺少正文部件: " + name);
             return;
         }
         try {
-            parse(in, wordStructureHandler(blocks));
+            parse(in, wordStructureHandler(blocks, zf, rels, "word/"));
         } catch (IOException e) {
             if (required) throw e;
             warnings(r).add("已跳过损坏的" + name + "：" + oneLine(e.getMessage()));
@@ -207,8 +211,12 @@ public final class OfficeText {
         }
     }
 
-    /** w:p -> 段落块；w:tbl -> 表格块。保留 tab/换行，忽略修订删除内容。 */
-    private static Handler wordStructureHandler(final List<Map<String, Object>> blocks) {
+    /** w:p -> 段落块；w:tbl -> 表格块；a:blip/c:chart -> 图片/图表块。 */
+    @SuppressWarnings("unchecked")
+    private static Handler wordStructureHandler(final List<Map<String, Object>> blocks,
+                                                final ZipFile zf,
+                                                final Map<String, String> rels,
+                                                final String baseDir) {
         final boolean[] inDel = {false}, inTbl = {false}, inTr = {false}, inTc = {false}, inT = {false};
         final StringBuilder para = new StringBuilder();
         final StringBuilder cell = new StringBuilder();
@@ -229,6 +237,17 @@ public final class OfficeText {
                 else if (name.equals("w:t")) inT[0] = true;
                 else if (name.equals("w:tab")) target().append('\t');
                 else if (name.equals("w:br") || name.equals("w:cr")) target().append('\n');
+                else if (local(name).equals("blip") || local(name).equals("imagedata")) {
+                    String part = resolveRel(rels, relAttr(attrs), baseDir);
+                    if (part != null && isImagePart(part)) addImageBlock(blocks, part);
+                } else if (local(name).equals("chart")) {
+                    String part = resolveRel(rels, relAttr(attrs), baseDir);
+                    if (part != null) {
+                        try {
+                            blocks.add(map("type", "chart", "chart", chartData(zf, part), "src", part));
+                        } catch (IOException ignored) { }
+                    }
+                }
             }
             private StringBuilder target() {
                 return inTc[0] ? cell : para;
@@ -502,6 +521,7 @@ public final class OfficeText {
                 close(in);
             }
             slide.put("lines", linesOf(collapseBlank(sb.toString())));
+            appendSlideRich(zf, parts.get(i), slide);
         }
         List<String> notes = sortedNames(zf, "^ppt/notesSlides/notesSlide\\d+\\.xml$");
         for (int i = 0; i < notes.size() && i < slides.size(); i++) {
@@ -543,6 +563,47 @@ public final class OfficeText {
         List<Map<String, Object>> chapters = new ArrayList<Map<String, Object>>();
         chapters.add(map("title", "正文", "lines", linesOf(collapseBlank(sb.toString()))));
         r.put("chapters", chapters);
+    }
+
+    /** PPT 单页的图片 / 图表：从 slide rels 映射真实部件。 */
+    @SuppressWarnings("unchecked")
+    private static void appendSlideRich(ZipFile zf, String part, Map<String, Object> slide) {
+        try {
+            String dir = part.contains("/") ? part.substring(0, part.lastIndexOf('/') + 1) : "";
+            String relPart = dir + "_rels/" + baseName(part) + ".rels";
+            Map<String, String> rels = relsOf(zf, relPart);
+            String xml = smallText(zf, part, 8L * 1024 * 1024);
+            if (xml == null) return;
+            List<String> images = new ArrayList<String>();
+            Matcher mb = Pattern.compile("<(?:[A-Za-z0-9]+:)?blip\\b([^>]*)>", Pattern.DOTALL).matcher(xml);
+            while (mb.find()) {
+                String p = resolveRel(rels, attrOf(mb.group(1), "embed", "link", "id"), dir);
+                if (p != null && isImagePart(p) && !images.contains(p) && images.size() < 64) images.add(p);
+            }
+            if (!images.isEmpty()) slide.put("images", images);
+            List<Map<String, Object>> charts = new ArrayList<Map<String, Object>>();
+            Matcher mc = Pattern.compile("<(?:[A-Za-z0-9]+:)?chart\\b([^>]*)>", Pattern.DOTALL).matcher(xml);
+            while (mc.find()) {
+                String p = resolveRel(rels, attrOf(mc.group(1), "id", "embed"), dir);
+                if (p == null) continue;
+                try {
+                    charts.add(map("src", p, "chart", chartData(zf, p)));
+                } catch (IOException ignored) { }
+                if (charts.size() >= 32) break;
+            }
+            if (!charts.isEmpty()) slide.put("charts", charts);
+        } catch (IOException ignored) {
+            // 单页富内容失败不影响正文
+        }
+    }
+
+    private static String attrOf(String tagAttrs, String... names) {
+        for (String n : names) {
+            Matcher m = Pattern.compile("(?:[A-Za-z0-9]+:)?\\Q" + n + "\\E\\s*=\\s*\"([^\"]*)\""
+                    + "|" + "(?:[A-Za-z0-9]+:)?\\Q" + n + "\\E\\s*=\\s*'([^']*)'").matcher(tagAttrs);
+            if (m.find()) return m.group(1) != null ? m.group(1) : m.group(2);
+        }
+        return null;
     }
 
     /** ODS 多工作表结构化解析（v3.10.0）：与 xlsx 共用 sheets/cells 渲染路径。 */
@@ -1076,6 +1137,181 @@ public final class OfficeText {
             public void text(String s) { out.append(s); }
             public void end(String name) { }
         };
+    }
+
+    // ---------------- 内嵌图片 / 图表 / 附件（v3.10.1） ----------------
+
+    /** 读取 *_rels/*.rels，返回 rId -> 部件相对路径。 */
+    @SuppressWarnings("unchecked")
+    private static Map<String, String> relsOf(ZipFile zf, String part) throws IOException {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        InputStream in = readPartStream(zf, part);
+        if (in == null) return out;
+        try {
+            parse(in, new Handler() {
+                public void start(String name, Map<String, String> attrs) {
+                    if (!local(name).equals("Relationship")) return;
+                    String id = attrs.get("Id");
+                    String target = attrs.get("Target");
+                    if (id != null && target != null) out.put(id, target.replace('\\', '/'));
+                }
+                public void text(String s) { }
+                public void end(String name) { }
+            });
+        } catch (IOException ignored) {
+            // 关系表坏了就当没有内嵌资源，正文仍可读
+        } finally {
+            close(in);
+        }
+        return out;
+    }
+
+    private static String relAttr(Map<String, String> attrs) {
+        String v = attrs.get("embed");
+        if (v == null) v = attrs.get("r:embed");
+        if (v == null) v = attrs.get("id");
+        if (v == null) v = attrs.get("r:id");
+        if (v == null) v = attrs.get("link");
+        if (v == null) v = attrs.get("r:link");
+        return v;
+    }
+
+    private static String resolveRel(Map<String, String> rels, String id, String baseDir) {
+        if (id == null || rels == null) return null;
+        String target = rels.get(id);
+        if (target == null) return null;
+        while (target.startsWith("/")) target = target.substring(1);
+        if (target.startsWith("../")) {
+            String b = baseDir;
+            while (target.startsWith("../") && b.endsWith("/")) {
+                b = b.substring(0, b.length() - 1);
+                int slash = b.lastIndexOf('/');
+                b = slash >= 0 ? b.substring(0, slash + 1) : "";
+                target = target.substring(3);
+            }
+            return b + target;
+        }
+        return baseDir + target;
+    }
+
+    private static boolean isImagePart(String part) {
+        String n = part.toLowerCase(Locale.ROOT);
+        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg")
+                || n.endsWith(".gif") || n.endsWith(".bmp") || n.endsWith(".webp")
+                || n.endsWith(".svg") || n.endsWith(".emf") || n.endsWith(".wmf")
+                || n.endsWith(".tiff");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void addImageBlock(List<Map<String, Object>> blocks, String part) {
+        for (Object o : blocks) {
+            if (o instanceof Map && part.equals(((Map<?, ?>) o).get("src"))) return;
+        }
+        blocks.add(map("type", "image", "src", part, "name", baseName(part)));
+    }
+
+    /** 从 chart XML 抽取标题与 series（名称 / 分类 / 数值），用有界读取防超大图表。 */
+    private static Map<String, Object> chartData(ZipFile zf, String part) throws IOException {
+        String xml = smallText(zf, part, 8L * 1024 * 1024);
+        if (xml == null) throw new IOException("图表部件缺失: " + part);
+        List<Map<String, Object>> series = new ArrayList<Map<String, Object>>();
+        Matcher ms = Pattern.compile(tagRegex("ser"), Pattern.DOTALL).matcher(xml);
+        while (ms.find()) {
+            String body = ms.group(2);
+            String name = firstTagValue(body, "v");
+            List<String> cat = allTagValues(firstTagBody(body, "cat"), "v");
+            List<String> val = allTagValues(firstTagBody(body, "val"), "v");
+            Map<String, Object> s = map("name", name == null ? "" : name,
+                    "categories", cat, "values", val);
+            series.add(s);
+            if (series.size() >= 64) break;
+        }
+        String title = join(allTagValues(firstTagBody(xml, "title"), "t"), " ");
+        return map("title", title, "series", series);
+    }
+
+    /** 收集 OLE / 附件部件，前端可下载后用原软件打开。 */
+    @SuppressWarnings("unchecked")
+    private static void collectAttachments(ZipFile zf, Map<String, Object> r) {
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
+        Enumeration<? extends ZipEntry> en = zf.entries();
+        while (en.hasMoreElements()) {
+            ZipEntry e = en.nextElement();
+            String p = e.getName();
+            String n = p.toLowerCase(Locale.ROOT);
+            if (n.contains("/embeddings/") || n.contains("/attachments/")) {
+                Map<String, Object> a = map("path", p, "name", baseName(p),
+                        "size", Math.max(0L, e.getSize()));
+                a.put("kind", isImagePart(p) ? "image"
+                        : (n.endsWith(".xlsx") || n.endsWith(".xls") ? "excel"
+                        : (n.endsWith(".docx") || n.endsWith(".doc") ? "word"
+                        : (n.endsWith(".pptx") || n.endsWith(".ppt") ? "ppt" : "binary"))));
+                out.add(a);
+                if (out.size() >= 256) break;
+            }
+        }
+        r.put("attachments", out);
+    }
+
+    private static String smallText(ZipFile zf, String part, long max) throws IOException {
+        ZipEntry e = zf.getEntry(part);
+        if (e == null) return null;
+        if (e.getSize() > max) throw new IOException("部件过大，已跳过: " + part);
+        InputStream in = zf.getInputStream(e);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try {
+            byte[] buf = new byte[8192];
+            int n;
+            long got = 0;
+            while ((n = in.read(buf)) > 0) {
+                got += n;
+                if (got > max) throw new IOException("部件过大，已跳过: " + part);
+                bos.write(buf, 0, n);
+            }
+        } finally {
+            close(in);
+        }
+        return new String(bos.toByteArray(), java.nio.charset.Charset.forName("UTF-8"));
+    }
+
+    private static String tagRegex(String tag) {
+        return "<(?:(?:[A-Za-z0-9]+):)?" + tag + "\\b([^>]*)>(.*?)</(?:(?:[A-Za-z0-9]+):)?" + tag + ">";
+    }
+
+    private static String firstTagBody(String xml, String tag) {
+        Matcher m = Pattern.compile(tagRegex(tag), Pattern.DOTALL).matcher(xml);
+        return m.find() ? m.group(2) : "";
+    }
+
+    private static String firstTagValue(String xml, String tag) {
+        List<String> v = allTagValues(xml, tag);
+        return v.isEmpty() ? null : v.get(0);
+    }
+
+    private static List<String> allTagValues(String xml, String tag) {
+        List<String> out = new ArrayList<String>();
+        Matcher m = Pattern.compile("<(?:(?:[A-Za-z0-9]+):)?" + tag + "\\b[^>]*>(.*?)</(?:(?:[A-Za-z0-9]+):)?" + tag + ">",
+                Pattern.DOTALL).matcher(xml);
+        while (m.find()) {
+            String v = xmlUnescape(m.group(1).trim());
+            if (!v.isEmpty()) out.add(v);
+        }
+        return out;
+    }
+
+    private static String join(List<String> list, String sep) {
+        StringBuilder sb = new StringBuilder();
+        for (String s : list) {
+            if (sb.length() > 0) sb.append(sep);
+            sb.append(s);
+        }
+        return sb.toString();
+    }
+
+    private static String baseName(String p) {
+        String n = String.valueOf(p == null ? "" : p).replace('\\', '/');
+        int i = n.lastIndexOf('/');
+        return i >= 0 ? n.substring(i + 1) : n;
     }
 
     // ---------------- 通用工具 ----------------

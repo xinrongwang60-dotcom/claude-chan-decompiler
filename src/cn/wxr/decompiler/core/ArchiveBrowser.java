@@ -165,6 +165,52 @@ public final class ArchiveBrowser {
         return out;
     }
 
+    /** v3.10.1：从 OOXML 容器取内嵌图片 / 图表部件，不校验压缩包扩展名。 */
+    public static File extractPart(File container, String entry) throws IOException {
+        if (container == null || !container.isFile()) throw new IOException("文件不存在: " + container);
+        String want = clean(entry);
+        if (want.isEmpty()) throw new IOException("缺少部件名");
+        ZipFile zf = new ZipFile(container);
+        ZipEntry e = null;
+        try {
+            e = zf.getEntry(want);
+            if (e == null) {
+                Enumeration<? extends ZipEntry> en = zf.entries();
+                while (en.hasMoreElements()) {
+                    ZipEntry cur = en.nextElement();
+                    if (clean(cur.getName()).equals(want)) { e = cur; break; }
+                }
+            }
+            if (e == null) throw new IOException("部件不存在: " + entry);
+            if (e.getSize() > MAX_ENTRY) throw new IOException("部件过大，拒绝读取");
+        } finally {
+            zf.close();
+        }
+        String key = fingerprint(container.getAbsolutePath() + "|" + container.lastModified()
+                + "|" + container.length() + "|part|" + want);
+        File dir = dir(key);
+        File out = new File(dir, baseName(want));
+        if (out.isFile() && out.length() == e.getSize()) return out;
+        ZipFile in = new ZipFile(container);
+        OutputStream os = new FileOutputStream(out);
+        InputStream is = in.getInputStream(e);
+        try {
+            byte[] buf = new byte[65536];
+            int n;
+            long got = 0;
+            while ((n = is.read(buf)) > 0) {
+                got += n;
+                if (got > MAX_ENTRY) throw new IOException("部件过大，已中止");
+                os.write(buf, 0, n);
+            }
+        } finally {
+            os.close();
+            is.close();
+            in.close();
+        }
+        return out;
+    }
+
     /** 依次打开 chain 中的嵌套压缩包，返回最内层的实际可 ZipFile 读取的文件。 */
     public static File resolve(File archive, List<String> chain) throws IOException {
         if (chain == null || chain.isEmpty()) return normalized(archive);

@@ -12,7 +12,7 @@ import { defineStore } from 'pinia'
 import { api, bootstrap, mediaFileUrl, type TreeFile, type NavTarget } from '@/api/client'
 import { i18n } from '@/locales'
 
-export type ContentKind = 'text' | 'office' | 'image' | 'audio' | 'video' | 'binary' | 'archive'
+export type ContentKind = 'text' | 'office' | 'image' | 'audio' | 'video' | 'pdf' | 'binary' | 'archive'
 
 export interface ArchiveEntry {
   path: string
@@ -70,12 +70,34 @@ export interface OfficeSheet {
 export interface OfficeViewData {
   kind: 'word' | 'excel' | 'ppt' | 'odf' | 'epub'
   text: string
-  blocks?: { type: string; text?: string; style?: string; label?: string; rows?: string[][] }[]
+  blocks?: {
+    type: string
+    text?: string
+    style?: string
+    label?: string
+    rows?: string[][]
+    src?: string
+    name?: string
+    chart?: OfficeChart
+  }[]
   sheets?: OfficeSheet[]
-  slides?: { index: number; lines: string[]; notes?: string[]; error?: string }[]
+  slides?: {
+    index: number
+    lines: string[]
+    notes?: string[]
+    error?: string
+    images?: string[]
+    charts?: { src: string; chart: OfficeChart }[]
+  }[]
   chapters?: { title: string; lines: string[] }[]
+  attachments?: { path: string; name: string; size: number; kind: string }[]
   warnings?: string[]
   formulaCount?: number
+}
+
+export interface OfficeChart {
+  title: string
+  series: { name: string; categories: string[]; values: string[] }[]
 }
 
 export interface TabItem {
@@ -552,8 +574,8 @@ export const useAppStore = defineStore('app', {
       const t = this.tabs.find((x) => x.key === key)
       if (!t) return
       if (t.kind === 'office') throw new Error('办公文档为只读预览，请用原软件修改')
-      if (t.kind === 'image' || t.kind === 'audio' || t.kind === 'video')
-        throw new Error('媒体文件为只读预览')
+      if (t.kind === 'image' || t.kind === 'audio' || t.kind === 'video' || t.kind === 'pdf')
+        throw new Error('媒体 / PDF 文件为只读预览')
       if (t.rel.startsWith('archive:'))
         throw new Error('压缩包内文件为只读预览；如需编辑请先解压到磁盘')
       await api.writeFile(t.rel, t.text, t.encoding)

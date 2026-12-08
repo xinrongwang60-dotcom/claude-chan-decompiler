@@ -12,6 +12,7 @@ import { useAppStore } from '@/stores/app'
 import CodeEditor from './CodeEditor.vue'
 import OfficeViewer from './OfficeViewer.vue'
 import MediaViewer from './MediaViewer.vue'
+import PdfViewer from './PdfViewer.vue'
 import ArchiveViewer from './ArchiveViewer.vue'
 
 const store = useAppStore()
@@ -20,6 +21,7 @@ const viewer = computed(() => {
   const kind = store.activeTab?.kind
   if (kind === 'office') return OfficeViewer
   if (kind === 'image' || kind === 'audio' || kind === 'video') return MediaViewer
+  if (kind === 'pdf') return PdfViewer
   if (kind === 'archive') return ArchiveViewer
   return CodeEditor
 })

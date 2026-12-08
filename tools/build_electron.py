@@ -67,6 +67,10 @@ def sh(args, cwd, desc, env_extra=None):
     # 给 Node 一个明确但不过分的堆预算，避免偶发打包失败。
     if not env.get("NODE_OPTIONS"):
         env["NODE_OPTIONS"] = "--max-old-space-size=4096"
+    # esbuild 的 Go 链接阶段在本机 24 核上会开过多并行 goroutine 偶发崩溃，
+    # 限制到 4 条后 vite 构建稳定，速度损失可接受。
+    if not env.get("GOMAXPROCS"):
+        env["GOMAXPROCS"] = "4"
     if env_extra:
         env.update(env_extra)
     r = subprocess.run(args, cwd=cwd, env=env, capture_output=True)

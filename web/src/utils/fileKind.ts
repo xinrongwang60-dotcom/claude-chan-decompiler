@@ -8,7 +8,7 @@
  *   其他    -> 反编译工程
  */
 
-export type ContentKind = 'office' | 'image' | 'audio' | 'video' | 'text' | 'archive' | 'other'
+export type ContentKind = 'office' | 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'archive' | 'other'
 
 /** v3.10.0：7z/rar 无内置解压库，明确排除，避免"打进去打不开"。 */
 export const ARCHIVE_EXT_RE = /\.(zip|jar|war|ear|apk|aar|vsix|jmod|tar|tgz|gz)$/i
@@ -29,6 +29,7 @@ export function baseName(path: string): string {
 export function kindOfPath(path: string): ContentKind {
   const name = baseName(path)
   if (OFFICE_EXT_RE.test(name)) return 'office'
+  if (/\.pdf$/i.test(name)) return 'pdf'
   if (ARCHIVE_EXT_RE.test(name)) return 'archive'
   if (MEDIA_EXT_RE.test(name)) {
     if (/\.(png|apng|jpe?g|gif|webp|bmp|ico|svg|avif)$/i.test(name)) return 'image'
@@ -53,6 +54,7 @@ export function mimeOfPath(path: string): string {
     mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg',
     mov: 'video/quicktime', mkv: 'video/x-matroska', avi: 'video/x-msvideo',
     wmv: 'video/x-ms-wmv', flv: 'video/x-flv',
+    pdf: 'application/pdf',
   }
   return map[ext] || 'application/octet-stream'
 }

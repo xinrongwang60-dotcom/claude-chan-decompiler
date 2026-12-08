@@ -280,7 +280,7 @@ ipcMain.handle('cc-pick-file', async () => {
         extensions: [
           'jar', 'class', 'war', 'ear', 'zip', 'apk', 'dex',
           'aar', 'vsix', 'jmod', 'tar', 'gz', 'tgz',
-          'java', 'xml', 'json', 'txt', 'md',
+          'java', 'xml', 'json', 'txt', 'md', 'pdf',
           'doc', 'docx', 'docm', 'dot', 'dotx', 'dotm',
           'xls', 'xlsx', 'xlsm', 'xltx', 'xltm', 'xlsb',
           'ppt', 'pptx', 'pptm', 'pps', 'ppsx', 'ppsm',
@@ -309,6 +309,7 @@ ipcMain.handle('cc-pick-file', async () => {
         name: '压缩包',
         extensions: ['zip', 'jar', 'war', 'ear', 'apk', 'aar', 'vsix', 'jmod', 'tar', 'gz', 'tgz'],
       },
+      { name: 'PDF 文档', extensions: ['pdf'] },
       { name: '全部文件', extensions: ['*'] },
     ],
   })

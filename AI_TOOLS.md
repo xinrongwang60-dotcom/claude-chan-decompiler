@@ -23,7 +23,7 @@
 
 ---
 
-## 2. MCP 工具清单（19 个，v3.10.0 含本地文件与办公文档读取）
+## 2. MCP 工具清单（19 个，v3.10.1 含本地文件与办公文档读取）
 
 调用入口：MCP `tools/call`；Server 零依赖（Python 3.8+ 纯标准库），底层 jar 自动定位
 （可用环境变量 `CLAUDECHAN_JAR` / `CLAUDECHAN_JAVA` 覆盖）。
@@ -72,7 +72,7 @@ java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --hardening <apk>   # 加固
 java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --bench <jar>       # 三引擎质量对拍
 ```
 
-GUI 内 AI 工具桥（v3.10.0）共 17 个工具：在 MCP 分析类工具之外，还支持 `read_file` / `list_files` /
+GUI 内 AI 工具桥（v3.10.1）共 17 个工具：在 MCP 分析类工具之外，还支持 `read_file` / `list_files` /
 `read_office_document` / `read_text_file` 四类本地文件读取，配合面板对话使用；写操作仅完全权限档可用。
 
 ---

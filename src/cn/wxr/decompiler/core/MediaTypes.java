@@ -17,17 +17,20 @@ public final class MediaTypes {
     public static final String IMAGE = "image";
     public static final String AUDIO = "audio";
     public static final String VIDEO = "video";
+    /** v3.10.1：PDF 走同一套 Range 流式通道，前端用 pdf.js 分页渲染。 */
+    public static final String PDF = "pdf";
 
     private MediaTypes() {
     }
 
-    /** 返回 image / audio / video；非媒体返回 null。 */
+    /** 返回 image / audio / video / pdf；非媒体返回 null。 */
     public static String kindOf(String name) {
         String e = ext(name);
         if (e.isEmpty()) return null;
         if (isOne(e, "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg", "avif", "apng")) return IMAGE;
         if (isOne(e, "mp3", "wav", "wave", "ogg", "oga", "m4a", "aac", "flac", "opus", "weba")) return AUDIO;
         if (isOne(e, "mp4", "m4v", "webm", "ogv", "mov", "mkv", "avi", "wmv", "flv")) return VIDEO;
+        if (e.equals("pdf")) return PDF;
         return null;
     }
 
@@ -57,6 +60,7 @@ public final class MediaTypes {
         if (e.equals("avi")) return "video/x-msvideo";
         if (e.equals("wmv")) return "video/x-ms-wmv";
         if (e.equals("flv")) return "video/x-flv";
+        if (e.equals("pdf")) return "application/pdf";
         return "application/octet-stream";
     }
 

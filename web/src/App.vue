@@ -225,7 +225,7 @@ async function handleOpen(path: string) {
   const base = baseName(path)
   const kind = kindOfPath(path)
   if (kind === 'office' || kind === 'image' || kind === 'audio' || kind === 'video'
-      || kind === 'text' || kind === 'archive') {
+      || kind === 'pdf' || kind === 'text' || kind === 'archive') {
     try {
       if (kind === 'office') await store.openOffice(path)
       else if (kind === 'archive') await store.openArchive(path)

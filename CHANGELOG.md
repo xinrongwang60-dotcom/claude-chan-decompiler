@@ -1,5 +1,14 @@
 # 更新日志
 
+## 3.10.1 PDF 分页预览 + 办公富内容（wxr 2026-12-08）
+
+- 修复 PDF 走「解包工程」导致完全打不开的问题：新增 `pdf` 内容类型，复用 `/api/media/file` 的 Range 流式通道；前端 `PdfViewer.vue` 用 pdf.js 按页渲染，支持翻页、缩放、适应宽度/窗口、页码跳转与纯文本提取。
+- pdf.js worker 用 `?worker&inline` 打包，cmaps / standard_fonts 随应用离线提供，中文 PDF 不依赖 CDN；单页 canvas + 切页令牌，避免快速翻页竞态与整本加载。
+- Word/PPT 富内容：`OfficeText` 通过 rels 映射内嵌图片与图表部件，解析 chart XML 的标题/系列/分类/缓存数值；Word 生成 image/chart 块，PPT 每页带 images/charts；OLE 附件统一列为 attachments。
+- 新增 `/api/office/part` 流式输出内嵌部件，前端 OfficeViewer 渲染图片、图表表格与条形图、附件下载链接；压缩包内文档给出「解压后查看」提示，不假装能显示。
+- 回归：`OfficeFormulaTest` 36 项（新增图片/图表/附件/部件抽取断言）、`ApiServer380Test` 新增 PDF Range 与 Office 部件接口断言；pdf.js 实测可解析验收 PDF。
+- 版本 3.10.1 / BUILD_TAG 20261208.3；README / STABLE / MCP / package.json / Config 同步。
+
 ## 3.10.0 办公表格 / 压缩包树 / 沉浸式预览（wxr 2026-12-08）
 
 **Excel / ODS 复杂报表识别**

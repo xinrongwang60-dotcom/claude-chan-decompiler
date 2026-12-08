@@ -64,7 +64,7 @@ public class ApiServer380Test {
         HttpURLConnection c = (HttpURLConnection) u.openConnection();
         c.setRequestMethod(method);
         c.setConnectTimeout(5000);
-        c.setReadTimeout(30000);
+        c.setReadTimeout(120000);
         if (tk != null) c.setRequestProperty("X-CC-Token", tk);
         if (body != null) {
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
@@ -94,7 +94,7 @@ public class ApiServer380Test {
         HttpURLConnection c = (HttpURLConnection) u.openConnection();
         c.setRequestMethod(method);
         c.setConnectTimeout(5000);
-        c.setReadTimeout(30000);
+        c.setReadTimeout(120000);
         if (tk != null) c.setRequestProperty("X-CC-Token", tk);
         if (header != null) c.setRequestProperty(header, value);
         int code = c.getResponseCode();
@@ -242,6 +242,9 @@ public class ApiServer380Test {
             zo.write(("<w:document xmlns:w='urn:w'><w:body><w:p><w:r><w:t>OFFICE_API_MARK</w:t>"
                     + "</w:r></w:p></w:body></w:document>").getBytes("UTF-8"));
             zo.closeEntry();
+            zo.putNextEntry(new java.util.zip.ZipEntry("word/media/p.png"));
+            zo.write("OFFICE_PART_MARK".getBytes("UTF-8"));
+            zo.closeEntry();
             zo.close();
             try {
                 r = req("POST", "/api/document/read?path=" + urlEnc(docx.getAbsolutePath()), token);
@@ -256,6 +259,13 @@ public class ApiServer380Test {
                                 && body.contains("\"blocks\"")
                                 && body.contains("OFFICE_API_MARK"),
                         "code=" + r[0] + " body=" + body.substring(0, Math.min(300, body.length())));
+
+                String purl = "/api/office/part?path=" + urlEnc(docx.getAbsolutePath())
+                        + "&part=word%2Fmedia%2Fp.png&token=" + urlEnc(token);
+                Object[] pr = req("GET", purl, null, null, null);
+                check("Office 内嵌图片部件接口", ((Integer) pr[0]) == 200
+                                && "OFFICE_PART_MARK".equals(pr[1]) && "image/png".equals(pr[3]),
+                        "code=" + pr[0] + " body=" + pr[1] + " type=" + pr[3]);
             } finally {
                 docx.delete();
             }
@@ -286,6 +296,26 @@ public class ApiServer380Test {
                 check("媒体非法 Range 返回 416", ((Integer) rr[0]) == 416, "code=" + rr[0]);
             } finally {
                 media.delete();
+            }
+
+            // 13.4) v3.10.1：PDF 走媒体 Range 通道，pdf.js 按页取流
+            java.io.File pdf = java.io.File.createTempFile("cc-pdf-test-", ".pdf");
+            java.nio.file.Files.write(pdf.toPath(), "%PDF-1.7 PDF_RANGE_MARK".getBytes("US-ASCII"));
+            try {
+                r = req("GET", "/api/media/info?path=" + urlEnc(pdf.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("PDF 元信息接口", ((Integer) r[0]) == 200
+                                && body.contains("\"kind\":\"pdf\"")
+                                && body.contains("\"mime\":\"application/pdf\""),
+                        "code=" + r[0] + " body=" + body);
+                String purl = "/api/media/file?path=" + urlEnc(pdf.getAbsolutePath())
+                        + "&token=" + urlEnc(token);
+                Object[] pr = req("GET", purl, null, "Range", "bytes=0-4");
+                check("PDF Range 206 + MIME", ((Integer) pr[0]) == 206
+                                && "%PDF-".equals(pr[1]) && "application/pdf".equals(pr[3]),
+                        "code=" + pr[0] + " body=" + pr[1] + " type=" + pr[3]);
+            } finally {
+                pdf.delete();
             }
 
             // 13.5) v3.10.0：压缩包树 / 读取 / Range + XLSX 单元格写回

@@ -84,6 +84,85 @@ public class OfficeFormulaTest {
             Map<?, ?> dc = (Map<?, ?>) ((List<?>) ((List<?>) ((Map<?, ?>) ((List<?>) d.get("sheets")).get(0)).get("cells")).get(0)).get(2);
             check("写回公式正文", "A1+B1+1".equals(dc.get("f")), true);
 
+            // Word / PPT 内嵌图片、图表、附件
+            File rich = new File(dir, "图文混排.docx");
+            zip(rich, map(
+                    "word/document.xml", "<w:document xmlns:w='urn:w' xmlns:a='urn:a' xmlns:c='urn:c' xmlns:r='urn:r'>"
+                            + "<w:body><w:p><w:r><w:t>图文正文</w:t></w:r></w:p>"
+                            + "<w:p><w:r><w:drawing><a:blip r:embed='rId1'/></w:drawing></w:r></w:p>"
+                            + "<w:p><w:r><c:chart r:id='rId2'/></w:r></w:p>"
+                            + "</w:body></w:document>",
+                    "word/_rels/document.xml.rels", "<Relationships>"
+                            + "<Relationship Id='rId1' Target='media/image1.png'/>"
+                            + "<Relationship Id='rId2' Target='charts/chart1.xml'/>"
+                            + "<Relationship Id='rId3' Target='embeddings/book.xlsx'/>"
+                            + "</Relationships>",
+                    "word/media/image1.png", "PNGDATA",
+                    "word/charts/chart1.xml", "<c:chartSpace xmlns:c='urn:c' xmlns:a='urn:a'>"
+                            + "<c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>季度销售</a:t></a:r></a:p></c:rich></c:tx></c:title>"
+                            + "<c:plotArea><c:barChart><c:ser>"
+                            + "<c:tx><c:strRef><c:strCache><c:pt idx='0'><c:v>华东</c:v></c:pt></c:strCache></c:strRef></c:tx>"
+                            + "<c:cat><c:strRef><c:strCache>"
+                            + "<c:pt idx='0'><c:v>Q1</c:v></c:pt><c:pt idx='1'><c:v>Q2</c:v></c:pt>"
+                            + "</c:strCache></c:strRef></c:cat>"
+                            + "<c:val><c:numRef><c:numCache>"
+                            + "<c:pt idx='0'><c:v>120</c:v></c:pt><c:pt idx='1'><c:v>180</c:v></c:pt>"
+                            + "</c:numCache></c:numRef></c:val>"
+                            + "</c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>",
+                    "word/embeddings/book.xlsx", "OLE-DATA"));
+            Map<String, Object> sr = OfficeText.analyze(rich);
+            List<?> srBlocks = (List<?>) sr.get("blocks");
+            boolean img = false, ch = false;
+            for (Object o : srBlocks) {
+                Map<?, ?> richBlock = (Map<?, ?>) o;
+                if ("image".equals(richBlock.get("type"))) {
+                    img = true;
+                    check("图片部件路径", "word/media/image1.png".equals(richBlock.get("src")), true);
+                }
+                if ("chart".equals(richBlock.get("type"))) {
+                    ch = true;
+                    Map<?, ?> cd = (Map<?, ?>) richBlock.get("chart");
+                    check("图表标题", "季度销售".equals(cd.get("title")), true);
+                    List<?> ss = (List<?>) cd.get("series");
+                    check("图表系列数", ss.size(), 1);
+                    Map<?, ?> richSeries = (Map<?, ?>) ss.get(0);
+                    check("系列名", "华东".equals(richSeries.get("name")), true);
+                    check("分类值", "Q1".equals(((List<?>) richSeries.get("categories")).get(0)), true);
+                    check("数值", "180".equals(((List<?>) richSeries.get("values")).get(1)), true);
+                }
+            }
+            check("Word 图片块", img, true);
+            check("Word 图表块", ch, true);
+            List<?> atts = (List<?>) sr.get("attachments");
+            check("内嵌附件数量", atts != null && atts.size() == 1, true);
+            check("内嵌附件名", "book.xlsx".equals(((Map<?, ?>) atts.get(0)).get("name")), true);
+
+            File richPpt = new File(dir, "图文演示.pptx");
+            zip(richPpt, map(
+                    "ppt/slides/slide1.xml", "<p:sld xmlns:p='urn:p' xmlns:a='urn:a' xmlns:r='urn:r' xmlns:c='urn:c'>"
+                            + "<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>幻灯片图文</a:t></a:r></a:p></p:txBody></p:sp>"
+                            + "<p:pic><a:blip r:embed='rId1'/></p:pic>"
+                            + "<c:chart r:id='rId2'/>"
+                            + "</p:spTree></p:cSld></p:sld>",
+                    "ppt/slides/_rels/slide1.xml.rels", "<Relationships>"
+                            + "<Relationship Id='rId1' Target='../media/image2.png'/>"
+                            + "<Relationship Id='rId2' Target='../charts/chart1.xml'/>"
+                            + "</Relationships>",
+                    "ppt/media/image2.png", "PPTIMG",
+                    "ppt/charts/chart1.xml", "<c:chartSpace xmlns:c='urn:c'><c:chart><c:plotArea><c:pieChart><c:ser>"
+                            + "<c:val><c:numRef><c:numCache><c:pt idx='0'><c:v>42</c:v></c:pt></c:numCache></c:numRef></c:val>"
+                            + "</c:ser></c:pieChart></c:plotArea></c:chart></c:chartSpace>"));
+            Map<String, Object> pr = OfficeText.analyze(richPpt);
+            Map<?, ?> ps = (Map<?, ?>) ((List<?>) pr.get("slides")).get(0);
+            List<?> pimgs = (List<?>) ps.get("images");
+            check("PPT 图片", pimgs != null && pimgs.size() == 1, true);
+            check("PPT 图片路径", "ppt/media/image2.png".equals(pimgs.get(0)), true);
+            List<?> pcharts = (List<?>) ps.get("charts");
+            check("PPT 图表", pcharts != null && pcharts.size() == 1, true);
+
+            File part = ArchiveBrowser.extractPart(rich, "word/media/image1.png");
+            check("内嵌部件抽取", "PNGDATA".equals(new String(java.nio.file.Files.readAllBytes(part.toPath()), "UTF-8")), true);
+
             // ODS 多工作表结构化
             File ods = new File(dir, "开源表格.ods");
             zip(ods, map("content.xml",
