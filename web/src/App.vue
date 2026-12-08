@@ -224,9 +224,11 @@ async function filePathOf(f: File | undefined | null): Promise<string> {
 async function handleOpen(path: string) {
   const base = baseName(path)
   const kind = kindOfPath(path)
-  if (kind === 'office' || kind === 'image' || kind === 'audio' || kind === 'video' || kind === 'text') {
+  if (kind === 'office' || kind === 'image' || kind === 'audio' || kind === 'video'
+      || kind === 'text' || kind === 'archive') {
     try {
       if (kind === 'office') await store.openOffice(path)
+      else if (kind === 'archive') await store.openArchive(path)
       else if (kind === 'image' || kind === 'audio' || kind === 'video') await store.openMedia(path)
       else await store.openTextDocument(path)
       ElMessage.success(`已打开：${base}`)

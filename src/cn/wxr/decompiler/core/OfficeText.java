@@ -56,9 +56,13 @@ public final class OfficeText {
 
     /** 是否是本类能抽取文本的容器文档 */
     public static boolean isOffice(File f) {
-        if (f == null || !f.isFile()) return false;
-        String n = f.getName().toLowerCase(Locale.ROOT);
-        String e = ext(n);
+        return f != null && f.isFile() && isOfficeExt(f.getName());
+    }
+
+    /** v3.10.0：只看扩展名，供压缩包内条目等"尚未落盘"的路径分类。 */
+    public static boolean isOfficeExt(String name) {
+        if (name == null) return false;
+        String e = ext(name.toLowerCase(Locale.ROOT));
         return e.equals("docx") || e.equals("docm") || e.equals("dotx") || e.equals("dotm")
                 || e.equals("xlsx") || e.equals("xlsm") || e.equals("xltx") || e.equals("xltm")
                 || e.equals("pptx") || e.equals("pptm") || e.equals("ppsx") || e.equals("ppsm")
@@ -124,7 +128,8 @@ public final class OfficeText {
                 analyzePpt(zf, r);
             } else if (e.equals("odt") || e.equals("ods") || e.equals("odp") || e.equals("odg")) {
                 r.put("kind", "odf");
-                analyzeOdf(zf, r);
+                if (e.equals("ods")) analyzeOds(zf, r);
+                else analyzeOdf(zf, r);
             } else if (e.equals("epub")) {
                 r.put("kind", "epub");
                 analyzeEpub(zf, r);
@@ -284,14 +289,22 @@ public final class OfficeText {
     private static void analyzeExcel(ZipFile zf, Map<String, Object> r) throws IOException {
         SharedStrings shared = readShared(zf);
         if (shared.cut) warnings(r).add("共享字符串表过大，已截断；部分文本单元格可能为空");
-        List<String> sheetNames = sheetNames(zf);
+        List<Map<String, String>> sheetAttrs = sheetAttrs(zf);
         List<String> parts = sortedNames(zf, "^xl/worksheets/sheet\\d+\\.xml$");
         if (parts.isEmpty()) throw new IOException("xlsx 内没有工作表（xl/worksheets/ 为空）");
         List<Map<String, Object>> sheets = new ArrayList<Map<String, Object>>();
         r.put("sheets", sheets);
+        int formulaTotal = 0;
         for (int i = 0; i < parts.size(); i++) {
-            String name = i < sheetNames.size() ? sheetNames.get(i) : parts.get(i);
-            Map<String, Object> sheet = map("name", name, "rows", new ArrayList<List<String>>());
+            Map<String, String> attr = i < sheetAttrs.size() ? sheetAttrs.get(i) : null;
+            String name = attr != null && attr.get("name") != null
+                    ? attr.get("name") : parts.get(i);
+            Map<String, Object> sheet = map(
+                    "name", name,
+                    "state", attr != null && attr.get("state") != null ? attr.get("state") : "visible",
+                    "rows", new ArrayList<List<String>>(),
+                    "cells", new ArrayList<List<Map<String, Object>>>(),
+                    "merged", new ArrayList<Map<String, Object>>());
             sheets.add(sheet);
             InputStream in = readPartStream(zf, parts.get(i));
             if (in == null) {
@@ -307,44 +320,122 @@ public final class OfficeText {
             } finally {
                 close(in);
             }
+            Object fc = sheet.get("formulaCount");
+            if (!(fc instanceof Integer)) {
+                int n = 0;
+                Object cs = sheet.get("cells");
+                if (cs instanceof List) {
+                    for (Object rowObj : (List<?>) cs) {
+                        if (!(rowObj instanceof List)) continue;
+                        for (Object cellObj : (List<?>) rowObj) {
+                            if (cellObj instanceof Map && ((Map<?, ?>) cellObj).get("f") != null) n++;
+                        }
+                    }
+                }
+                sheet.put("formulaCount", n);
+                fc = n;
+            }
+            if (fc instanceof Integer) formulaTotal += (Integer) fc;
         }
+        r.put("formulaCount", formulaTotal);
     }
 
+    /**
+     * Excel 结构化处理器（v3.10.0）：
+     *  - <f> 公式文本（含 shared / array 公式还原）、<v> 缓存值、t 单元格类型、s 样式序号；
+     *  - <mergeCells> 合并区域、<dimension> 使用范围；
+     *  - rows 继续保留纯字符串，老前端 / structureText / 测试语义不变；
+     *  - cells 是并行的富单元格矩阵，前端据此显示公式栏与 fx 标记。
+     */
     @SuppressWarnings("unchecked")
     private static Handler excelStructureHandler(final List<String> shared,
                                                  final Map<String, Object> sheet,
                                                  final List<String> warnings) {
         final List<List<String>> rows = (List<List<String>>) sheet.get("rows");
+        final List<List<Map<String, Object>>> cellRows =
+                (List<List<Map<String, Object>>>) sheet.get("cells");
+        final List<Map<String, Object>> merged = (List<Map<String, Object>>) sheet.get("merged");
         final List<String> cur = new ArrayList<String>();
+        final List<Map<String, Object>> curCells = new ArrayList<Map<String, Object>>();
+        final Map<String, String> sharedFormulas = new LinkedHashMap<String, String>();
         final boolean[] truncated = {false};
         final int[] cells = {0};
-        final String[] type = {""};
-        final String[] ref = {null};
+        final int[] formulas = {0};
+        final String[] type = {""}, ref = {null}, style = {null};
+        final String[] formula = {null}, fType = {null}, fSi = {null};
         final StringBuilder val = new StringBuilder();
-        final boolean[] inV = {false}, inInline = {false};
+        final StringBuilder fText = new StringBuilder();
+        final boolean[] inV = {false}, inInline = {false}, inF = {false};
         return new Handler() {
             public void start(String name, Map<String, String> attrs) {
-                if (name.equals("row")) cur.clear();
-                else if (name.equals("c")) {
+                if (name.equals("row")) {
+                    cur.clear();
+                    curCells.clear();
+                } else if (name.equals("c")) {
                     ref[0] = attrs.get("r");
                     type[0] = attrs.get("t") == null ? "" : attrs.get("t");
+                    style[0] = attrs.get("s");
                     val.setLength(0);
+                    fText.setLength(0);
+                    formula[0] = null;
+                    fType[0] = null;
+                    fSi[0] = null;
+                    inV[0] = false;
                     inInline[0] = false;
+                    inF[0] = false;
                 } else if (name.equals("v")) inV[0] = true;
                 else if (name.equals("is")) inInline[0] = true;
+                else if (name.equals("f")) {
+                    inF[0] = true;
+                    fText.setLength(0);
+                    fType[0] = attrs.get("t");
+                    fSi[0] = attrs.get("si");
+                } else if (name.equals("dimension") && sheet.get("dimension") == null) {
+                    sheet.put("dimension", attrs.get("ref"));
+                } else if (name.equals("mergeCell") && attrs.get("ref") != null) {
+                    Map<String, Object> range = cellRange(attrs.get("ref"));
+                    if (range != null && merged.size() < MAX_STRUCT_CELLS) merged.add(range);
+                }
             }
-            public void text(String s) { if (inV[0] || inInline[0]) val.append(s); }
+            public void text(String s) {
+                if (inF[0]) fText.append(s);
+                else if (inV[0] || inInline[0]) val.append(s);
+            }
             public void end(String name) {
-                if (name.equals("v") || name.equals("is")) inV[0] = false;
-                else if (name.equals("c")) {
+                if (name.equals("f")) {
+                    inF[0] = false;
+                    String raw = fText.toString();
+                    String si = fSi[0];
+                    // shared 公式只有主单元格写正文，跟随者只带 si；按 si 还原，避免公式丢失
+                    if (si != null && !si.isEmpty() && raw.isEmpty()) {
+                        raw = sharedFormulas.get(si);
+                    } else if (si != null && !si.isEmpty() && !sharedFormulas.containsKey(si)) {
+                        sharedFormulas.put(si, raw);
+                    }
+                    if (!raw.isEmpty()) formula[0] = raw;
+                } else if (name.equals("v") || name.equals("is")) {
+                    inV[0] = false;
+                    inInline[0] = false;
+                } else if (name.equals("c")) {
                     String v = val.toString();
-                    if ("s".equals(type[0])) {
+                    String t = type[0];
+                    if ("s".equals(t)) {
                         try { v = shared.get(Integer.parseInt(v.trim())); } catch (Exception ignored) { }
-                    } else if ("b".equals(type[0])) v = "1".equals(v) ? "TRUE" : "FALSE";
+                    } else if ("b".equals(t)) v = "1".equals(v) ? "TRUE" : "FALSE";
+                    String shown = v.replace('\t', ' ').replace('\n', ' ');
                     int col = colOf(ref[0], cur.size());
                     if (col >= MAX_COLS) { truncated[0] = true; return; }
                     while (cur.size() <= col) cur.add("");
-                    cur.set(col, v.replace('\t', ' ').replace('\n', ' '));
+                    while (curCells.size() <= col) curCells.add(null);
+                    cur.set(col, shown);
+                    Map<String, Object> cell = map("ref", ref[0] == null ? "" : ref[0],
+                            "v", shown, "t", t);
+                    if (formula[0] != null) {
+                        cell.put("f", formula[0]);
+                        formulas[0]++;
+                    }
+                    if (style[0] != null) cell.put("s", style[0]);
+                    curCells.set(col, cell);
                     if (++cells[0] > MAX_STRUCT_CELLS) truncated[0] = true;
                 } else if (name.equals("row")) {
                     if (truncated[0] || rows.size() >= MAX_STRUCT_ROWS) {
@@ -352,9 +443,39 @@ public final class OfficeText {
                         return;
                     }
                     rows.add(new ArrayList<String>(cur));
+                    cellRows.add(new ArrayList<Map<String, Object>>(curCells));
+                } else if (name.equals("worksheet")) {
+                    sheet.put("formulaCount", formulas[0]);
+                    sheet.put("truncated", truncated[0]);
+                    if (truncated[0]) warnings.add("工作表 " + str(sheet.get("name"))
+                            + " 超过预览上限，已截断");
                 }
             }
         };
+    }
+
+    /** 解析 "A1:B2" 为可序列化的合并区域描述。 */
+    private static Map<String, Object> cellRange(String ref) {
+        int colon = ref.indexOf(':');
+        String a = colon > 0 ? ref.substring(0, colon) : ref;
+        String b = colon > 0 ? ref.substring(colon + 1) : ref;
+        int r1 = rowOf(a), r2 = rowOf(b);
+        int c1 = colOf(a, -1), c2 = colOf(b, -1);
+        if (c1 < 0 || c2 < 0 || r1 < 1 || r2 < 1) return null;
+        return map("ref", ref, "r1", r1, "c1", c1, "r2", r2, "c2", c2);
+    }
+
+    private static int rowOf(String ref) {
+        int n = 0;
+        boolean any = false;
+        for (int i = 0; i < ref.length(); i++) {
+            char c = ref.charAt(i);
+            if (c >= '0' && c <= '9') {
+                any = true;
+                n = n * 10 + (c - '0');
+            } else if (any) break;
+        }
+        return any ? n : 0;
     }
 
     @SuppressWarnings("unchecked")
@@ -422,6 +543,112 @@ public final class OfficeText {
         List<Map<String, Object>> chapters = new ArrayList<Map<String, Object>>();
         chapters.add(map("title", "正文", "lines", linesOf(collapseBlank(sb.toString()))));
         r.put("chapters", chapters);
+    }
+
+    /** ODS 多工作表结构化解析（v3.10.0）：与 xlsx 共用 sheets/cells 渲染路径。 */
+    @SuppressWarnings("unchecked")
+    private static void analyzeOds(ZipFile zf, Map<String, Object> r) throws IOException {
+        InputStream in = readPartStream(zf, "content.xml");
+        if (in == null) throw new IOException("ODS 文档缺少 content.xml");
+        final List<Map<String, Object>> sheets = new ArrayList<Map<String, Object>>();
+        final int[] cells = {0};
+        try {
+            parse(in, new Handler() {
+                List<List<String>> rows = new ArrayList<List<String>>();
+                List<List<Map<String, Object>>> cellRows = new ArrayList<List<Map<String, Object>>>();
+                List<String> row = new ArrayList<String>();
+                List<Map<String, Object>> cellRow = new ArrayList<Map<String, Object>>();
+                StringBuilder cell = new StringBuilder();
+                String sheetName = "";
+                int colRepeat = 1, rowRepeat = 1;
+                boolean inTable = false;
+
+                public void start(String name, Map<String, String> attrs) {
+                    String n = local(name);
+                    if (n.equals("table")) {
+                        sheetName = attr(attrs, "name");
+                        if (sheetName == null || sheetName.isEmpty()) sheetName = "Sheet " + (sheets.size() + 1);
+                        rows = new ArrayList<List<String>>();
+                        cellRows = new ArrayList<List<Map<String, Object>>>();
+                        inTable = true;
+                    } else if (n.equals("table-row") && inTable) {
+                        row = new ArrayList<String>();
+                        cellRow = new ArrayList<Map<String, Object>>();
+                        rowRepeat = repeat(attr(attrs, "number-rows-repeated"));
+                    } else if ((n.equals("table-cell") || n.equals("covered-table-cell")) && inTable) {
+                        cell.setLength(0);
+                        colRepeat = repeat(attr(attrs, "number-columns-repeated"));
+                    }
+                }
+
+                public void text(String s) { cell.append(s); }
+
+                public void end(String name) {
+                    String n = local(name);
+                    if (n.equals("p")) cell.append('\n');
+                    else if ((n.equals("table-cell") || n.equals("covered-table-cell")) && inTable) {
+                        String v = collapseBlank(cell.toString()).trim();
+                        for (int i = 0; i < colRepeat && i < MAX_COLS; i++) {
+                            row.add(v);
+                            cellRow.add(map("ref", colName(cells[0]) + (rows.size() + 1), "v", v, "t", ""));
+                            cells[0]++;
+                        }
+                    } else if (n.equals("table-row") && inTable) {
+                        for (int i = 0; i < rowRepeat && rows.size() < MAX_STRUCT_ROWS; i++) {
+                            rows.add(new ArrayList<String>(row));
+                            cellRows.add(new ArrayList<Map<String, Object>>(cellRow));
+                        }
+                        if (cells[0] > MAX_STRUCT_CELLS) cells[0] = MAX_STRUCT_CELLS;
+                    } else if (n.equals("table") && inTable) {
+                        Map<String, Object> s = map("name", sheetName, "state", "visible",
+                                "rows", rows, "cells", cellRows,
+                                "merged", new ArrayList<Map<String, Object>>(), "formulaCount", 0);
+                        sheets.add(s);
+                        inTable = false;
+                    }
+                }
+            });
+        } finally {
+            close(in);
+        }
+        if (sheets.isEmpty()) throw new IOException("ODS 内没有工作表");
+        r.put("sheets", sheets);
+    }
+
+    private static String local(String name) {
+        if (name == null) return "";
+        int c = name.indexOf(':');
+        return c >= 0 ? name.substring(c + 1) : name;
+    }
+
+    private static String attr(Map<String, String> attrs, String name) {
+        String v = attrs.get(name);
+        if (v != null) return v;
+        for (Map.Entry<String, String> e : attrs.entrySet()) {
+            if (local(e.getKey()).equals(name)) return e.getValue();
+        }
+        return null;
+    }
+
+    private static int repeat(String s) {
+        if (s == null) return 1;
+        try {
+            int n = Integer.parseInt(s.trim());
+            return n < 1 ? 1 : Math.min(n, 4096);
+        } catch (Exception e) {
+            return 1;
+        }
+    }
+
+    private static String colName(int i) {
+        StringBuilder sb = new StringBuilder();
+        int n = i + 1;
+        while (n > 0) {
+            int m = (n - 1) % 26;
+            sb.insert(0, (char) ('A' + m));
+            n = (n - 1) / 26;
+        }
+        return sb.toString();
     }
 
     @SuppressWarnings("unchecked")
@@ -693,13 +920,28 @@ public final class OfficeText {
 
     private static List<String> sheetNames(ZipFile zf) throws IOException {
         List<String> out = new ArrayList<String>();
+        for (Map<String, String> a : sheetAttrs(zf)) {
+            if (a.get("name") != null) out.add(a.get("name"));
+        }
+        return out;
+    }
+
+    /** 工作表元信息：名称 / 可见状态 / sheetId，供结构化预览识别隐藏 sheet。 */
+    private static List<Map<String, String>> sheetAttrs(ZipFile zf) throws IOException {
+        final List<Map<String, String>> out = new ArrayList<Map<String, String>>();
         InputStream in = readPartStream(zf, "xl/workbook.xml");
         if (in == null) return out;
         try {
             parse(in, new Handler() {
                 public void start(String name, Map<String, String> attrs) {
-                    if (name.equals("sheet") && attrs.get("name") != null)
-                        out.add(xmlUnescape(attrs.get("name")));
+                    if (name.equals("sheet") && attrs.get("name") != null) {
+                        Map<String, String> a = new LinkedHashMap<String, String>();
+                        a.put("name", xmlUnescape(attrs.get("name")));
+                        String state = attrs.get("state");
+                        a.put("state", state == null ? "visible" : state);
+                        if (attrs.get("sheetId") != null) a.put("sheetId", attrs.get("sheetId"));
+                        out.add(a);
+                    }
                 }
                 public void text(String s) { }
                 public void end(String name) { }

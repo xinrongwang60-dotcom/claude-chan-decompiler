@@ -288,6 +288,69 @@ public class ApiServer380Test {
                 media.delete();
             }
 
+            // 13.5) v3.10.0：压缩包树 / 读取 / Range + XLSX 单元格写回
+            java.io.File zipf = java.io.File.createTempFile("cc-archive-api-", ".zip");
+            java.util.zip.ZipOutputStream zo2 = new java.util.zip.ZipOutputStream(
+                    new java.io.FileOutputStream(zipf));
+            zo2.putNextEntry(new java.util.zip.ZipEntry("a.txt"));
+            zo2.write("ARCHIVE_API_MARK".getBytes("UTF-8"));
+            zo2.closeEntry();
+            zo2.close();
+            try {
+                String ap = jsonEsc(zipf.getAbsolutePath());
+                r = req("POST", "/api/archive/tree", token,
+                        "{\"path\":\"" + ap + "\",\"chain\":[]}");
+                body = String.valueOf(r[1]);
+                check("压缩包树接口", ((Integer) r[0]) == 200 && body.contains("\"entries\"")
+                                && body.contains("a.txt"),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+
+                r = req("POST", "/api/archive/read", token,
+                        "{\"path\":\"" + ap + "\",\"chain\":[],\"entry\":\"a.txt\"}");
+                body = String.valueOf(r[1]);
+                check("压缩包内文本读取", ((Integer) r[0]) == 200 && body.contains("ARCHIVE_API_MARK"),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+
+                String aurl = "/api/archive/file?path=" + urlEnc(zipf.getAbsolutePath())
+                        + "&chain=%5B%5D&entry=a.txt&token=" + urlEnc(token);
+                Object[] ar = req("GET", aurl, null, "Range", "bytes=0-3");
+                check("压缩包内媒体 Range 206", ((Integer) ar[0]) == 206 && "ARCH".equals(ar[1]),
+                        "code=" + ar[0] + " body=" + ar[1]);
+            } finally {
+                zipf.delete();
+            }
+
+            java.io.File xlsxEdit = java.io.File.createTempFile("cc-edit-api-", ".xlsx");
+            java.util.zip.ZipOutputStream zo3 = new java.util.zip.ZipOutputStream(
+                    new java.io.FileOutputStream(xlsxEdit));
+            zo3.putNextEntry(new java.util.zip.ZipEntry("xl/workbook.xml"));
+            zo3.write("<workbook><sheets><sheet name='S1' r:id='rId1'/></sheets></workbook>".getBytes("UTF-8"));
+            zo3.closeEntry();
+            zo3.putNextEntry(new java.util.zip.ZipEntry("xl/_rels/workbook.xml.rels"));
+            zo3.write("<Relationships><Relationship Id='rId1' Target='worksheets/sheet1.xml'/>"
+                    .getBytes("UTF-8"));
+            zo3.closeEntry();
+            zo3.putNextEntry(new java.util.zip.ZipEntry("xl/worksheets/sheet1.xml"));
+            zo3.write("<worksheet><sheetData><row r='1'><c r='A1'><v>1</v></c></row>"
+                    .getBytes("UTF-8"));
+            zo3.write("</sheetData></worksheet>".getBytes("UTF-8"));
+            zo3.closeEntry();
+            zo3.close();
+            try {
+                String ep = jsonEsc(xlsxEdit.getAbsolutePath());
+                r = req("POST", "/api/document/edit-cell", token,
+                        "{\"path\":\"" + ep + "\",\"sheet\":\"S1\",\"ref\":\"A1\","
+                                + "\"value\":\"SUM(1,2)\",\"formula\":true}");
+                check("单元格写回接口", ((Integer) r[0]) == 200 && String.valueOf(r[1]).contains("\"ok\":true"),
+                        "code=" + r[0] + " body=" + r[1]);
+                r = req("POST", "/api/document/analyze?path=" + urlEnc(xlsxEdit.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("写回后公式可识别", ((Integer) r[0]) == 200 && body.contains("SUM(1,2)"),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(300, body.length())));
+            } finally {
+                xlsxEdit.delete();
+            }
+
             // 14) 未知路由 404
             r = req("GET", "/api/no-such-api", token);
             check("未知路由 404", ((Integer) r[0]) == 404, "code=" + r[0]);
@@ -321,6 +384,10 @@ public class ApiServer380Test {
         int start = i + needle.length();
         int end = json.indexOf('"', start);
         return end < 0 ? null : json.substring(start, end);
+    }
+
+    static String jsonEsc(String s) {
+        return String.valueOf(s).replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     static String urlEnc(String s) {

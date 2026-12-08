@@ -24,12 +24,15 @@ package cn.wxr.decompiler.core.http;
 
 import cn.wxr.decompiler.core.AiChatStore;
 import cn.wxr.decompiler.core.AiService;
+import cn.wxr.decompiler.core.ArchiveBrowser;
 import cn.wxr.decompiler.core.Config;
 import cn.wxr.decompiler.core.EngineOptions;
 import cn.wxr.decompiler.core.GradleExporter;
 import cn.wxr.decompiler.core.I18n;
+import cn.wxr.decompiler.core.Json;
 import cn.wxr.decompiler.core.MediaTypes;
 import cn.wxr.decompiler.core.NavIndex;
+import cn.wxr.decompiler.core.OfficeEdit;
 import cn.wxr.decompiler.core.OfficeText;
 import cn.wxr.decompiler.core.Project;
 import cn.wxr.decompiler.core.TextFile;
@@ -461,6 +464,71 @@ public final class ApiRoutes {
                 return new MediaStream(f, MediaTypes.mimeOf(f.getName()));
             }
         });
+        // v3.10.0 wxr：压缩包树形浏览。chain = 已经进入的嵌套压缩包条目列表。
+        server.post("/api/archive/tree", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                File f = archiveFile(str(in.get("path")));
+                List<String> chain = chainOf(in.get("chain"));
+                UserData.addRecent(f.getAbsolutePath());
+                return ArchiveBrowser.list(f, chain);
+            }
+        });
+        server.post("/api/archive/read", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                File f = archiveFile(str(in.get("path")));
+                List<String> chain = chainOf(in.get("chain"));
+                return ArchiveBrowser.readText(f, chain, str(in.get("entry")));
+            }
+        });
+        server.post("/api/archive/analyze", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                File f = archiveFile(str(in.get("path")));
+                List<String> chain = chainOf(in.get("chain"));
+                String entry = str(in.get("entry"));
+                File extracted = ArchiveBrowser.extract(f, chain, entry);
+                Map<String, Object> r = OfficeText.analyze(extracted);
+                r.put("ok", true);
+                r.put("size", extracted.length());
+                r.put("name", extracted.getName());
+                return r;
+            }
+        });
+        server.get("/api/archive/file", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                File f = archiveFile(c.q("path", null));
+                List<String> chain = chainOf(Json.parse(c.q("chain", "[]")));
+                String entry = c.q("entry", null);
+                File extracted = ArchiveBrowser.extract(f, chain, entry);
+                return new MediaStream(extracted, MediaTypes.mimeOf(entry));
+            }
+        });
+
+        // v3.10.0 wxr：基础 XLSX 单元格编辑（值 / 公式），只改目标 sheet 与重算标记
+        server.post("/api/document/edit-cell", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                String path = str(in.get("path"));
+                String sheet = str(in.get("sheet"));
+                String ref = str(in.get("ref"));
+                String value = str(in.get("value"));
+                boolean formula = in.get("formula") == Boolean.TRUE
+                        || "true".equalsIgnoreCase(str(in.get("formula")));
+                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+                File f = new File(path.trim());
+                if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+                OfficeEdit.editCell(f, sheet, ref, value, formula);
+                UserData.addRecent(f.getAbsolutePath());
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("path", f.getAbsolutePath());
+                r.put("sheet", sheet);
+                r.put("ref", ref);
+                return r;
+            }
+        });
+
         // 独立文件保存：办公文档只读；纯文本写回原路径（原编码由前端传入）
         server.post("/api/document/write", new LocalApiServer.Handler() {
             public Object handle(LocalApiServer.Ctx c) throws Exception {
@@ -1211,6 +1279,25 @@ public final class ApiRoutes {
         } catch (Exception ignored) {
             return 0L;
         }
+    }
+
+    /** 压缩包接口入参校验：不存在 / 不支持的格式都给出可读错误。 */
+    private static File archiveFile(String path) {
+        if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
+        File f = new File(path.trim());
+        if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+        if (!ArchiveBrowser.isArchive(f))
+            throw new IllegalArgumentException(ArchiveBrowser.unsupportedReason(f.getName()));
+        return f;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> chainOf(Object o) {
+        List<String> out = new ArrayList<String>();
+        if (o instanceof List) {
+            for (Object x : (List<Object>) o) if (x != null) out.add(String.valueOf(x));
+        }
+        return out;
     }
 
     /** 媒体接口只允许白名单扩展名，避免任意本地文件被当媒体读走。 */

@@ -93,6 +93,32 @@ public final class TextLoader {
         return "ISO-8859-1";
     }
 
+    /** v3.10.0：对内存中的字节（如压缩包条目）按指定编码解码。 */
+    public static String decode(byte[] b, String charsetName) {
+        if (b == null) return "";
+        Charset cs = charsetName == null ? null : safeCharset(charsetName);
+        if (cs == null) cs = StandardCharsets.UTF_8;
+        if (b.length >= 2 && (b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF)
+            return new String(b, 2, b.length - 2, StandardCharsets.UTF_16BE);
+        if (b.length >= 2 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE)
+            return new String(b, 2, b.length - 2, StandardCharsets.UTF_16LE);
+        String s = new String(b, cs);
+        if (!s.isEmpty() && s.charAt(0) == '\uFEFF') s = s.substring(1);
+        return s;
+    }
+
+    /** v3.10.0：对内存字节做编码探测，供压缩包内文本使用。 */
+    public static String detectEncoding(byte[] b) {
+        if (b == null || b.length == 0) return "UTF-8";
+        if (b.length >= 2 && (b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF) return "UTF-16BE";
+        if (b.length >= 2 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE) return "UTF-16LE";
+        int off = (b.length >= 3 && (b[0] & 0xFF) == 0xEF && (b[1] & 0xFF) == 0xBB && (b[2] & 0xFF) == 0xBF) ? 3 : 0;
+        byte[] probe = off == 0 ? b : java.util.Arrays.copyOfRange(b, off, b.length);
+        if (decodeOk(probe, StandardCharsets.UTF_8)) return "UTF-8";
+        if (GBK != null && decodeOk(probe, GBK)) return "GBK";
+        return "ISO-8859-1";
+    }
+
     /** 头 8KB 判断是否二进制：出现 0 字节，或控制字符占比超过 5% */
     private static boolean looksBinary(byte[] b) {        int n = Math.min(b.length, 8192);
         if (n <= 0) return false;

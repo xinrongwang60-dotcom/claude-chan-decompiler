@@ -1,5 +1,26 @@
 # 更新日志
 
+## 3.10.0 办公表格 / 压缩包树 / 沉浸式预览（wxr 2026-12-08）
+
+**Excel / ODS 复杂报表识别**
+- `OfficeText.analyze()` 新增 `<f>` 公式解析：支持 shared / array 公式还原，保留缓存值 `<v>`、单元格类型 `t`、样式序号 `s`；`sheets[].cells` 是与 `rows` 并行的富单元格矩阵，`formulaCount` 汇总公式数。
+- 新增合并单元格 `<mergeCells>` 解析（`merged[].ref/r1/c1/r2/c2`）、`dimension` 使用区域、工作表 `state`（hidden / veryHidden）；前端显示 fx 标记、公式栏、合并区域与隐藏表标签。
+- ODS 新增多工作表结构化解析（表格名、重复行列、单元格值），与 xlsx 共用表格渲染路径。
+- 新增 XLSX 基础单元格写回 `/api/document/edit-cell`：只改目标 sheet 与重算标记，文本用 inlineStr 不动 sharedStrings，写临时文件后原子替换；前端公式栏可直接写入值或公式。
+
+**压缩包树形浏览**
+- 新增 `ArchiveBrowser`：zip/jar/war/ear/apk/aar/vsix/jmod 直接读，tar/tar.gz/gz 归一化成缓存 zip；7z/rar 明确提示不支持而不是静默失败。
+- 新增 `/api/archive/tree|read|analyze|file`，支持嵌套包 chain（最多 5 层）与 Range 流式媒体；条目数 2 万、单条目 64MB、总量 512MB 三重上限 + 路径穿越清洗。
+- 前端 `ArchiveViewer` 左侧目录树逐级展开，右侧按类型预览文本/图片/音视频/办公文档/下一级压缩包，双击进入嵌套包。
+
+**预览体验**
+- 视频改为黑色沉浸舞台，新增适应窗口 / 铺满裁剪 / 原始尺寸、全屏、沉浸模式（隐藏工具栏），双击全屏；媒体错误提示明确说明容器解码限制。
+- 开发文件扩展名与 Monaco 语言映射补齐 Go/Python/TS/Rust/Kotlin/Elixir/FSharp/Julia/Solidity/HCL 等，rst 改用 reStructuredText 分词器；文件选择框新增「压缩包」过滤器。
+
+**回归**
+- 新增 `OfficeFormulaTest`（22 项）、`ArchiveBrowserTest`（21 项）、`ApiServer380Test` 压缩包与写回断言（31/31）。
+- 版本 3.10.0 / BUILD_TAG 20261208.2；桌面包 exe/msi/app.asar/app.jar 全量同步重建。
+
 ## 3.9.0 稳定性 + Notepad++ 式文件支持（wxr 2026-12-08）
 
 **引擎稳定性（实测复现后修复）**

@@ -279,6 +279,7 @@ ipcMain.handle('cc-pick-file', async () => {
         name: '所有支持的文件',
         extensions: [
           'jar', 'class', 'war', 'ear', 'zip', 'apk', 'dex',
+          'aar', 'vsix', 'jmod', 'tar', 'gz', 'tgz',
           'java', 'xml', 'json', 'txt', 'md',
           'doc', 'docx', 'docm', 'dot', 'dotx', 'dotm',
           'xls', 'xlsx', 'xlsm', 'xltx', 'xltm', 'xlsb',
@@ -303,6 +304,10 @@ ipcMain.handle('cc-pick-file', async () => {
         name: '音频 / 视频',
         extensions: ['mp3', 'wav', 'wave', 'ogg', 'oga', 'm4a', 'aac', 'flac', 'opus', 'weba',
           'mp4', 'm4v', 'webm', 'ogv', 'mov', 'mkv', 'avi', 'wmv', 'flv'],
+      },
+      {
+        name: '压缩包',
+        extensions: ['zip', 'jar', 'war', 'ear', 'apk', 'aar', 'vsix', 'jmod', 'tar', 'gz', 'tgz'],
       },
       { name: '全部文件', extensions: ['*'] },
     ],

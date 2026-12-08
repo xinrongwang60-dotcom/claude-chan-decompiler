@@ -2,9 +2,9 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-> 🟢 **当前版本 v3.9.0（2026-12-08）** — Vue 3 + Electron 唯一正式界面；本轮修复并行反编译 OOM/静默丢文件，反编译产物跨进程复用（重复搜索 31s→1s），并加入 Notepad++ 式直接打开：60+ 语言高亮、Office/ODF/EPUB 只读预览、UTF-8/GBK 文本编辑。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
+> 🟢 **当前版本 v3.10.0（2026-12-08）** — Vue 3 + Electron 唯一正式界面；在 v3.9.0 稳定性与 Notepad++ 式文件支持之上，补齐 Excel 公式/合并单元格/多工作表、ODS 表格、XLSX 单元格写回、压缩包左侧树逐级浏览、视频沉浸预览与开发文件高亮。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
 
-![Version](https://img.shields.io/badge/version-3.9.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.10.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
 
@@ -22,6 +22,8 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 - 🧩 **多格式识别**（扩展名 + 文件头魔数双重判断，class / jar / war / ear / zip / apk / dex / 文件夹乃至任意普通文件都能打开；gzip / tar / xapk / apks / aab / ipa / whl / nupkg 等归档自动归一，未知扩展名按 zip 魔数识别，7z / rar 友好提示）
 - 📄 **Notepad++ 式直接打开**（v3.9.0）：docx/xlsx/pptx/odt/ods/odp/epub 抽成可读文本（表格按 TSV、幻灯片按页），普通文本 UTF-8/BOM/GBK 自动识别并可编辑保存；60+ 语言精确高亮，Vue 端注册 Monaco 全 84 种语言；CLI `--office` / `--text`、MCP `read_office_document` / `read_text_file` 同步可用
+- 📊 **复杂表格与基础编辑**（v3.10.0）：Excel 公式（含 shared 公式）、缓存值、合并单元格、隐藏 sheet 全部识别；ODS 多工作表；公式栏可写回 XLSX 值或公式；视频黑色沉浸预览 + 全屏；Go/Python/Rust/TS 等开发文件精确高亮
+- 🗜️ **压缩包左侧树**（v3.10.0）：zip/jar/war/apk/tar/tar.gz 按原层级逐级展开，支持嵌套包、按类型预览文本/图片/音视频/办公文档；7z/rar 给出明确提示，不做假兼容
 - ⚡ **并行解包与即时反馈**（拖入文件立即弹出进度框，多线程解包 215MB fat jar 约 300ms，随时可取消）
 - 🚀 **多进程并行反编译**（Fernflower / CFR 切批后按 CPU 核数多进程并行、上限 8，超大 jar / 大包全量反编译接近核数倍提速；jadx 线程按核数自适应；取消一次终止全部工作进程）
 - 📦 **一键导出反编译工程**（Ctrl+Shift+E，完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开，215MB fat jar 33 秒）
@@ -64,7 +66,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 下载安装
 
-> 📌 **当前最新版本：v3.9.0**（2026-12-08）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）
+> 📌 **当前最新版本：v3.10.0**（2026-12-08）— 固定直链永远指向这一版，无需翻 Release 页（每次发版自动更新）
 
 
 

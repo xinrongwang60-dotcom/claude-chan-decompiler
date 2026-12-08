@@ -213,17 +213,46 @@ export const api = {
 
   /** v3.9.0：办公文档结构化解析（Word 段落/表格、Excel 工作表、PPT 幻灯片）。 */
   analyzeDocument: (path: string) =>
+    request<import('@/stores/app').OfficeViewData & {
+      ok: boolean
+      size?: number
+      name?: string
+    }>('/api/document/analyze', { method: 'POST', body: { path } }),
+
+  /** v3.10.0：压缩包树形浏览；chain 为逐级进入的嵌套包条目。 */
+  archiveTree: (path: string, chain: string[] = []) =>
     request<{
       ok: boolean
-      kind: 'word' | 'excel' | 'ppt' | 'odf' | 'epub'
-      text: string
-      blocks?: { type: string; text?: string; style?: string; label?: string; rows?: string[][] }[]
-      sheets?: { name: string; rows: string[][]; error?: string }[]
-      slides?: { index: number; lines: string[]; notes?: string[]; error?: string }[]
-      chapters?: { title: string; lines: string[] }[]
-      warnings?: string[]
-      size?: number
-    }>('/api/document/analyze', { method: 'POST', body: { path } }),
+      name: string
+      current: string
+      chain: string[]
+      entries: { path: string; name: string; dir: boolean; size: number; kind: string }[]
+      total: number
+      truncated: boolean
+    }>('/api/archive/tree', { method: 'POST', body: { path, chain } }),
+
+  archiveRead: (path: string, chain: string[], entry: string) =>
+    request<{ ok: boolean; text: string; encoding: string; size: number; name: string }>(
+      '/api/archive/read', { method: 'POST', body: { path, chain, entry } },
+    ),
+
+  archiveAnalyze: (path: string, chain: string[], entry: string) =>
+    request<import('@/stores/app').OfficeViewData & { ok: boolean; size?: number; name?: string }>(
+      '/api/archive/analyze', { method: 'POST', body: { path, chain, entry } },
+    ),
+
+  /** v3.10.0：压缩包内媒体的 Range 流式 URL（与 mediaFileUrl 同机制）。 */
+  archiveFileUrl: (path: string, chain: string[], entry: string) =>
+    apiUrl('/api/archive/file?path=' + encodeURIComponent(path)
+      + '&chain=' + encodeURIComponent(JSON.stringify(chain))
+      + '&entry=' + encodeURIComponent(entry)
+      + '&token=' + encodeURIComponent(getToken())),
+
+  /** v3.10.0：基础 XLSX 单元格写回（值 / 公式），其余 OOXML 部件原样保留。 */
+  editDocumentCell: (path: string, sheet: string, ref: string, value: string, formula: boolean) =>
+    request<{ ok: boolean; path: string; sheet: string; ref: string }>('/api/document/edit-cell', {
+      method: 'POST', body: { path, sheet, ref, value, formula },
+    }),
 
   /** v3.9.0：媒体元信息；真正的字节流走 mediaFileUrl（支持 Range）。 */
   mediaInfo: (path: string) =>

@@ -19,10 +19,22 @@ const scale = ref(1)
 const rotate = ref(0)
 const error = ref('')
 
+/** v3.10.0：视频观看模式。fit=适应窗口，cover=铺满裁剪，original=原始尺寸 */
+const videoFit = ref<'fit' | 'cover' | 'original'>('fit')
+const videoTheater = ref(false)
+const videoRef = ref<HTMLVideoElement | null>(null)
+const videoClass = computed(() => [
+  'cc-media-video',
+  videoFit.value === 'cover' ? 'cc-video-cover' : '',
+  videoFit.value === 'original' ? 'cc-video-original' : '',
+])
+
 watch(() => store.activeTabKey, () => {
   scale.value = 1
   rotate.value = 0
   error.value = ''
+  videoFit.value = 'fit'
+  videoTheater.value = false
 })
 
 const imgStyle = computed(() => ({
@@ -40,7 +52,13 @@ function onWheel(e: WheelEvent) {
   zoom(e.deltaY < 0 ? 0.1 : -0.1)
 }
 function onError() {
-  error.value = '媒体加载失败：文件可能损坏，或当前浏览器不支持该编码格式'
+  error.value = '媒体加载失败：文件可能损坏，或当前浏览器不支持该编码格式；mkv/avi 等容器取决于浏览器解码能力'
+}
+function fullscreen() {
+  const v: any = videoRef.value
+  if (!v) return
+  if (v.requestFullscreen) v.requestFullscreen()
+  else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen()
 }
 function fmtSize(n?: number): string {
   if (!n || n < 0) return ''
@@ -58,12 +76,12 @@ const kindLabel = computed(() => {
 
 <template>
   <div v-if="tab && url" class="cc-media">
-    <div class="cc-media-bar">
+    <div v-if="!(videoTheater && kind === 'video')" class="cc-media-bar">
       <span class="cc-media-tag">{{ kindLabel }}</span>
       <span class="cc-media-name" :title="tab.title">{{ tab.title }}</span>
       <span v-if="tab.sizeBytes" class="cc-media-meta">{{ fmtSize(tab.sizeBytes) }}</span>
       <span v-if="mime" class="cc-media-meta">{{ mime }}</span>
-      <span class="cc-media-note">流式预览 · 支持拖动进度条</span>
+      <span class="cc-media-note">流式预览 · 拖动进度条不占内存</span>
       <a class="cc-media-link" :href="url" target="_blank" rel="noreferrer">新窗口打开</a>
     </div>
 
@@ -89,18 +107,31 @@ const kindLabel = computed(() => {
       </div>
     </template>
 
-    <div v-else-if="kind === 'video'" class="cc-media-stage cc-media-center">
-      <video
-        :key="url"
-        :src="url"
-        :type="mime"
-        controls
-        preload="metadata"
-        playsinline
-        class="cc-media-video"
-        @error="onError"
-      >当前浏览器不支持视频播放</video>
-    </div>
+    <template v-else-if="kind === 'video'">
+      <div v-if="!videoTheater" class="cc-media-tools cc-video-tools">
+        <button :class="{ on: videoFit === 'fit' }" @click="videoFit = 'fit'">适应窗口</button>
+        <button :class="{ on: videoFit === 'cover' }" @click="videoFit = 'cover'">铺满裁剪</button>
+        <button :class="{ on: videoFit === 'original' }" @click="videoFit = 'original'">原始尺寸</button>
+        <button @click="fullscreen">全屏播放</button>
+        <button @click="videoTheater = !videoTheater">{{ videoTheater ? '退出沉浸' : '沉浸模式' }}</button>
+        <span class="cc-media-hint">{{ videoFit === 'cover' ? '画面铺满，可能裁掉边缘' : '支持拖动进度条与倍速' }}</span>
+      </div>
+      <div class="cc-media-stage cc-video-stage">
+        <video
+          :key="url"
+          ref="videoRef"
+          :src="url"
+          :type="mime"
+          :class="videoClass"
+          controls
+          preload="metadata"
+          playsinline
+          @error="onError"
+          @dblclick="fullscreen"
+        >当前浏览器不支持视频播放</video>
+        <button v-if="videoTheater" class="cc-video-exit" title="退出沉浸模式" @click="videoTheater = false">×</button>
+      </div>
+    </template>
 
     <div v-else-if="kind === 'audio'" class="cc-media-stage cc-media-center">
       <div class="cc-audio-card">
@@ -218,11 +249,53 @@ const kindLabel = computed(() => {
   transition: transform 0.12s ease-out;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
 }
-.cc-media-video {
-  max-width: 100%;
-  max-height: 100%;
+.cc-video-tools { background: var(--el-bg-color-overlay); }
+.cc-video-tools button.on {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+/* v3.10.0：视频用纯黑沉浸舞台，去掉棋盘格；镜头尽量占满可视区 */
+.cc-video-stage {
+  position: relative;
+  padding: 0;
+  align-items: stretch;
+  justify-content: stretch;
+  overflow: hidden;
   background: #000;
 }
+.cc-media-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  background: #000;
+}
+.cc-media-video.cc-video-cover { object-fit: cover; }
+.cc-media-video.cc-video-original {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+}
+.cc-video-exit {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cc-video-exit:hover { background: rgba(0, 0, 0, 0.72); }
 .cc-audio-card {
   width: min(560px, 100%);
   padding: 24px;

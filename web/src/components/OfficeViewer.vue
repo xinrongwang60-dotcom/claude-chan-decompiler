@@ -1,15 +1,16 @@
 <script setup lang="ts">
 /**
- * OfficeViewer.vue —— 办公文档结构化只读预览（v3.9.0）
+ * OfficeViewer.vue —— 办公文档结构化预览（v3.9.0 / v3.10.0 增强）
  *
- * 不再把 docx/xlsx/pptx 抽成纯文本塞 Monaco：
  * - Word：按段落/标题/表格/页眉脚注分块
- * - Excel：工作表切换 + 表格预览（分片加载，默认 200 行）
+ * - Excel：工作表切换 + 公式栏 + fx 标记 + 合并单元格 + 分片加载；XLSX 可写回基础单元格
  * - PPT：幻灯片列表 + 当前页正文 + 备注
  * - ODF/EPUB：章节列表 + 正文
  */
 import { computed, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '@/stores/app'
+import type { OfficeCell, OfficeMergedRange, OfficeSheet } from '@/stores/app'
 
 const store = useAppStore()
 
@@ -20,12 +21,25 @@ const sheetIdx = ref(0)
 const slideIdx = ref(0)
 const chapterIdx = ref(0)
 const excelLimit = ref(200)
+const selected = ref<{ r: number; c: number; ref: string } | null>(null)
+const cellInput = ref('')
+const asFormula = ref(false)
+const saving = ref(false)
 
 watch(() => store.activeTabKey, () => {
   sheetIdx.value = 0
   slideIdx.value = 0
   chapterIdx.value = 0
   excelLimit.value = 200
+  selected.value = null
+  cellInput.value = ''
+  asFormula.value = false
+})
+
+watch([sheetIdx, () => store.activeTabKey], () => {
+  selected.value = null
+  cellInput.value = ''
+  asFormula.value = false
 })
 
 const kindLabel = computed(() => {
@@ -33,7 +47,7 @@ const kindLabel = computed(() => {
   if (k === 'word') return 'Word 文档'
   if (k === 'excel') return 'Excel 工作簿'
   if (k === 'ppt') return 'PowerPoint 演示'
-  if (k === 'odf') return 'ODF 文档'
+  if (k === 'odf') return (doc.value?.sheets || []).length ? 'ODF 表格' : 'ODF 文档'
   if (k === 'epub') return 'EPUB 电子书'
   return '办公文档'
 })
@@ -55,6 +69,74 @@ const hasMoreRows = computed(() => {
   const rows = sheet.value?.rows
   return Array.isArray(rows) && rows.length > excelLimit.value
 })
+
+const mergedMap = computed(() => {
+  const m = new Map<string, { rowspan: number; colspan: number; owner: boolean }>()
+  const ranges: OfficeMergedRange[] = sheet.value?.merged || []
+  for (const g of ranges) {
+    const rowspan = Math.max(1, (g.r2 ?? g.r1) - (g.r1 ?? 0) + 1)
+    const colspan = Math.max(1, (g.c2 ?? g.c1) - (g.c1 ?? 0) + 1)
+    for (let r = g.r1; r <= (g.r2 ?? g.r1); r++) {
+      for (let c = g.c1; c <= (g.c2 ?? g.c1); c++) {
+        m.set(`${r}:${c}`, { rowspan, colspan, owner: r === g.r1 && c === g.c1 })
+      }
+    }
+  }
+  return m
+})
+
+interface GridCell { text: string; cell: OfficeCell | null; rowspan: number; colspan: number }
+const gridRows = computed<GridCell[][]>(() =>
+  visibleRows.value.map((row, ri) =>
+    columns.value.map((_, ci) => {
+      const cell: OfficeCell | null = sheet.value?.cells?.[ri]?.[ci] || null
+      const span = mergedMap.value.get(`${ri}:${ci}`)
+      return {
+        text: row[ci] ?? '',
+        cell,
+        // 被合并覆盖的单元格不渲染 td，交给左上角的 owner 用 rowspan/colspan 占位
+        rowspan: span ? (span.owner ? span.rowspan : 0) : 1,
+        colspan: span ? (span.owner ? span.colspan : 0) : 1,
+      }
+    }),
+  ),
+)
+
+const selectedCell = computed<OfficeCell | null>(() => {
+  const s = selected.value
+  if (!s) return null
+  return sheet.value?.cells?.[s.r]?.[s.c] || null
+})
+
+const editable = computed(() => {
+  const p = (tab.value?.sourcePath || '').toLowerCase()
+  return /\.(xlsx|xlsm|xltx|xltm)$/.test(p)
+})
+
+function selectCell(r: number, c: number, cell: OfficeCell | null) {
+  selected.value = { r, c, ref: (cell && cell.ref) || (colName(c) + (r + 1)) }
+  cellInput.value = cell?.f || cell?.v || ''
+  asFormula.value = !!cell?.f
+}
+
+async function saveCell() {
+  if (!selected.value || !tab.value || saving.value) return
+  saving.value = true
+  try {
+    await store.editOfficeCell(
+      tab.value.key,
+      sheet.value?.name || '',
+      selected.value.ref,
+      cellInput.value,
+      asFormula.value,
+    )
+    ElMessage.success(`已写入 ${selected.value.ref}`)
+  } catch (e: any) {
+    ElMessage.error(e?.message || String(e))
+  } finally {
+    saving.value = false
+  }
+}
 
 const slide = computed<any>(() => doc.value?.slides?.[slideIdx.value] || null)
 const chapter = computed<any>(() => doc.value?.chapters?.[chapterIdx.value] || null)
@@ -114,8 +196,8 @@ function fmtSize(n?: number): string {
       <div v-if="!doc.blocks || !doc.blocks.length" class="cc-office-empty">未抽取到正文内容</div>
     </div>
 
-    <!-- Excel -->
-    <div v-else-if="doc.kind === 'excel'" class="cc-office-body cc-excel">
+    <!-- Excel / ODS 多工作表 -->
+    <div v-else-if="doc.kind === 'excel' || (doc.kind === 'odf' && doc.sheets?.length)" class="cc-office-body cc-excel">
       <div class="cc-excel-side">
         <div class="cc-side-title">工作表（{{ (doc.sheets || []).length }}）</div>
         <button
@@ -124,11 +206,37 @@ function fmtSize(n?: number): string {
           class="cc-side-item"
           :class="{ active: i === sheetIdx }"
           @click="sheetIdx = i"
-        >{{ s.name || ('Sheet ' + (i + 1)) }}</button>
+        >
+          <span>{{ s.name || ('Sheet ' + (i + 1)) }}</span>
+          <span v-if="s.state && s.state !== 'visible'" class="cc-sheet-hidden">{{ s.state }}</span>
+        </button>
       </div>
       <div class="cc-excel-main">
         <template v-if="sheet">
           <div v-if="sheet.error" class="cc-sheet-error">{{ sheet.error }}</div>
+          <div v-if="doc.kind === 'excel'" class="cc-formula-bar">
+            <span class="cc-name-box">{{ selected?.ref || '—' }}</span>
+            <span class="cc-fx">fx</span>
+            <input
+              v-model="cellInput"
+              class="cc-formula-input"
+              :placeholder="selected ? '单元格内容 / 公式' : '点击表格单元格查看公式与缓存值'"
+              @keyup.enter="saveCell"
+            />
+            <label v-if="editable" class="cc-formula-mode" title="勾选后按公式写入并触发重算">
+              <input v-model="asFormula" type="checkbox" /> 公式
+            </label>
+            <button v-if="editable && selected" class="cc-formula-save" :disabled="saving" @click="saveCell">
+              {{ saving ? '写入中…' : '写入' }}
+            </button>
+            <span v-else-if="!editable" class="cc-formula-readonly">只读</span>
+          </div>
+          <div class="cc-formula-meta">
+            <span v-if="sheet.dimension">区域 {{ sheet.dimension }}</span>
+            <span v-if="sheet.formulaCount">公式 {{ sheet.formulaCount }}</span>
+            <span v-if="(sheet.merged || []).length">合并 {{ sheet.merged.length }}</span>
+            <span v-if="sheet.truncated">已截断（超出预览上限）</span>
+          </div>
           <div class="cc-table-scroll">
             <table class="cc-grid cc-grid-excel">
               <thead>
@@ -138,9 +246,24 @@ function fmtSize(n?: number): string {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(row, ri) in visibleRows" :key="ri">
+                <tr v-for="(row, ri) in gridRows" :key="ri">
                   <td class="cc-row-no">{{ ri + 1 }}</td>
-                  <td v-for="c in columns" :key="c">{{ row[columns.indexOf(c)] ?? '' }}</td>
+                  <template v-for="(gc, ci) in row" :key="ci">
+                    <td
+                      v-if="gc.rowspan > 0"
+                      :class="{
+                        'cc-cell-formula': !!gc.cell?.f,
+                        'cc-cell-selected': selected?.r === ri && selected?.c === ci,
+                        'cc-cell-merged': gc.rowspan > 1 || gc.colspan > 1,
+                      }"
+                      :rowspan="gc.rowspan"
+                      :colspan="gc.colspan"
+                      :title="gc.cell?.f ? ('=' + gc.cell.f) : (gc.cell?.ref || '')"
+                      @click="selectCell(ri, ci, gc.cell)"
+                    >
+                      <span v-if="gc.cell?.f" class="cc-fx-mark">fx</span>{{ gc.text }}
+                    </td>
+                  </template>
                 </tr>
               </tbody>
             </table>
@@ -329,6 +452,101 @@ function fmtSize(n?: number): string {
   color: var(--el-color-primary);
   font-weight: 600;
 }
+.cc-side-item span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.cc-sheet-hidden {
+  float: right;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
+  font-size: 10px;
+}
+.cc-formula-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-bottom: 6px;
+  padding: 5px 7px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+.cc-name-box {
+  min-width: 64px;
+  padding: 3px 7px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
+  background: var(--el-bg-color);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.cc-fx {
+  color: var(--el-color-primary);
+  font-family: Georgia, serif;
+  font-size: 14px;
+  font-style: italic;
+}
+.cc-formula-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-primary);
+  font-family: var(--el-font-family-monospace, monospace);
+  font-size: 12px;
+  outline: none;
+}
+.cc-formula-input:focus { border-color: var(--el-color-primary); }
+.cc-formula-mode {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  white-space: nowrap;
+}
+.cc-formula-save, .cc-formula-readonly {
+  padding: 3px 10px;
+  border: 1px solid var(--el-color-primary);
+  border-radius: 5px;
+  background: var(--el-color-primary);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cc-formula-save:disabled { opacity: 0.55; cursor: not-allowed; }
+.cc-formula-readonly {
+  border-color: var(--el-border-color-light);
+  background: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
+  cursor: default;
+}
+.cc-formula-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+.cc-fx-mark {
+  margin-right: 4px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-family: Georgia, serif;
+  font-style: italic;
+}
+.cc-cell-formula { background: var(--el-color-primary-light-9); }
+.cc-cell-selected { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+.cc-cell-merged { font-weight: 600; }
 .cc-excel-main, .cc-ppt-main {
   flex: 1;
   min-width: 0;

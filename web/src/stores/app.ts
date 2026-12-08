@@ -12,16 +12,70 @@ import { defineStore } from 'pinia'
 import { api, bootstrap, mediaFileUrl, type TreeFile, type NavTarget } from '@/api/client'
 import { i18n } from '@/locales'
 
-export type ContentKind = 'text' | 'office' | 'image' | 'audio' | 'video' | 'binary'
+export type ContentKind = 'text' | 'office' | 'image' | 'audio' | 'video' | 'binary' | 'archive'
+
+export interface ArchiveEntry {
+  path: string
+  name: string
+  dir: boolean
+  size: number
+  kind: string
+}
+
+export interface ArchiveViewData {
+  path: string
+  name: string
+  chain: string[]
+  current: string
+  entries: ArchiveEntry[]
+  total: number
+  truncated: boolean
+  /** 当前选中的条目路径 */
+  selected?: string
+}
+
+export interface OfficeCell {
+  ref: string
+  v: string
+  t: string
+  /** 公式正文（已还原 shared / array 公式）；不存在则为普通值单元格 */
+  f?: string
+  /** 原始样式序号 */
+  s?: string
+}
+
+export interface OfficeMergedRange {
+  ref: string
+  r1: number
+  c1: number
+  r2: number
+  c2: number
+}
+
+export interface OfficeSheet {
+  name: string
+  /** visible / hidden / veryHidden */
+  state?: string
+  /** 使用区域，如 A1:D120 */
+  dimension?: string
+  rows: string[][]
+  /** 与 rows 并行的富单元格矩阵，含公式与类型 */
+  cells?: (OfficeCell | null)[][]
+  merged?: OfficeMergedRange[]
+  formulaCount?: number
+  truncated?: boolean
+  error?: string
+}
 
 export interface OfficeViewData {
   kind: 'word' | 'excel' | 'ppt' | 'odf' | 'epub'
   text: string
   blocks?: { type: string; text?: string; style?: string; label?: string; rows?: string[][] }[]
-  sheets?: { name: string; rows: string[][]; error?: string }[]
+  sheets?: OfficeSheet[]
   slides?: { index: number; lines: string[]; notes?: string[]; error?: string }[]
   chapters?: { title: string; lines: string[] }[]
   warnings?: string[]
+  formulaCount?: number
 }
 
 export interface TabItem {
@@ -51,6 +105,8 @@ export interface TabItem {
   office?: OfficeViewData
   /** 媒体流式 URL（带 query token，后端支持 Range） */
   mediaUrl?: string
+  /** 压缩包浏览状态 */
+  archive?: ArchiveViewData
 }
 
 export const useAppStore = defineStore('app', {
@@ -283,6 +339,128 @@ export const useAppStore = defineStore('app', {
       return tab
     },
 
+    /** v3.10.0：打开压缩包为左侧树浏览标签。 */
+    async openArchive(path: string) {
+      const base = this.standaloneTabBase(path)
+      const exist = this.tabs.find((t) => t.rel === base.rel)
+      if (exist) {
+        this.activeTabKey = exist.key
+        return exist
+      }
+      const r = await api.archiveTree(path, [])
+      const tab: TabItem = {
+        key: `${base.rel}#${Date.now()}`,
+        rel: base.rel,
+        title: base.title,
+        text: '',
+        dirty: false,
+        binary: true,
+        encoding: '-',
+        kind: 'archive',
+        sourcePath: path,
+        archive: {
+          path,
+          name: r.name || base.title,
+          chain: [],
+          current: r.current,
+          entries: r.entries || [],
+          total: r.total || 0,
+          truncated: !!r.truncated,
+        },
+      }
+      this.tabs.push(tab)
+      this.activeTabKey = tab.key
+      return tab
+    },
+
+    /** 压缩包内"进入下一级压缩包"：把当前条目压入 chain 并重新列目录。 */
+    async enterArchive(key: string, entry: string) {
+      const t = this.tabs.find((x) => x.key === key)
+      if (!t?.archive) return
+      const chain = t.archive.chain.concat([entry])
+      const r = await api.archiveTree(t.archive.path, chain)
+      t.archive.chain = chain
+      t.archive.current = r.current
+      t.archive.entries = r.entries || []
+      t.archive.total = r.total || 0
+      t.archive.truncated = !!r.truncated
+      t.archive.selected = undefined
+    },
+
+    /** 返回上一级压缩包。 */
+    async leaveArchive(key: string) {
+      const t = this.tabs.find((x) => x.key === key)
+      if (!t?.archive || !t.archive.chain.length) return
+      const chain = t.archive.chain.slice(0, -1)
+      const r = await api.archiveTree(t.archive.path, chain)
+      t.archive.chain = chain
+      t.archive.current = r.current
+      t.archive.entries = r.entries || []
+      t.archive.total = r.total || 0
+      t.archive.truncated = !!r.truncated
+      t.archive.selected = undefined
+    },
+
+    /** 压缩包内文本文件：读成独立标签（缓存副本，写回不会影响原压缩包）。 */
+    async openArchiveText(key: string, entry: string) {
+      const t = this.tabs.find((x) => x.key === key)
+      if (!t?.archive) return
+      const r = await api.archiveRead(t.archive.path, t.archive.chain, entry)
+      const rel = `archive:${t.archive.path}!${t.archive.chain.join('!')}!${entry}`
+      const tab: TabItem = {
+        key: `${rel}#${Date.now()}`,
+        rel,
+        title: entry.split(/[\\/]/).pop() || entry,
+        text: r.text || '',
+        dirty: false,
+        binary: false,
+        encoding: r.encoding || 'UTF-8',
+        sizeBytes: r.size,
+        kind: 'text',
+        mime: 'text/plain',
+      }
+      this.tabs.push(tab)
+      this.activeTabKey = tab.key
+      return tab
+    },
+
+    /** 压缩包内办公文档：结构化预览（只读，sourcePath 为空）。 */
+    async openArchiveOffice(key: string, entry: string) {
+      const t = this.tabs.find((x) => x.key === key)
+      if (!t?.archive) return
+      const r = await api.archiveAnalyze(t.archive.path, t.archive.chain, entry)
+      const rel = `archive:${t.archive.path}!${t.archive.chain.join('!')}!${entry}`
+      const tab: TabItem = {
+        key: `${rel}#${Date.now()}`,
+        rel,
+        title: entry.split(/[\\/]/).pop() || entry,
+        text: r.text || '',
+        dirty: false,
+        binary: true,
+        encoding: '-',
+        sizeBytes: r.size,
+        kind: 'office',
+        office: r as unknown as OfficeViewData,
+      }
+      this.tabs.push(tab)
+      this.activeTabKey = tab.key
+      return tab
+    },
+
+    /** v3.10.0：XLSX 单元格写回后，用分析结果刷新当前标签，不重复打开新标签。 */
+    async editOfficeCell(key: string, sheet: string, ref: string, value: string, formula: boolean) {
+      const t = this.tabs.find((x) => x.key === key)
+      if (!t || t.kind !== 'office' || !t.sourcePath)
+        throw new Error('当前不是可编辑的办公文档')
+      const r = await api.editDocumentCell(t.sourcePath, sheet, ref, value, formula)
+      const fresh = await api.analyzeDocument(t.sourcePath)
+      t.office = fresh as unknown as OfficeViewData
+      t.text = fresh.text || ''
+      t.sizeBytes = fresh.size ?? t.sizeBytes
+      t.dirty = false
+      return r
+    },
+
     /** 图片/音频/视频：只存流式 URL，文件字节不进前端内存。 */
     async openMedia(path: string) {
       const base = this.standaloneTabBase(path)
@@ -376,6 +554,8 @@ export const useAppStore = defineStore('app', {
       if (t.kind === 'office') throw new Error('办公文档为只读预览，请用原软件修改')
       if (t.kind === 'image' || t.kind === 'audio' || t.kind === 'video')
         throw new Error('媒体文件为只读预览')
+      if (t.rel.startsWith('archive:'))
+        throw new Error('压缩包内文件为只读预览；如需编辑请先解压到磁盘')
       await api.writeFile(t.rel, t.text, t.encoding)
       t.dirty = false
     },

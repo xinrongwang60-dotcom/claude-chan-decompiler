@@ -63,6 +63,10 @@ def sh(args, cwd, desc, env_extra=None):
     env["PATH"] = os.path.dirname(NODE) + os.pathsep + env.get("PATH", "")
     # 沙箱批量删除保护会让 vite 依赖优化失败
     env["CODEBUDDY_SAFE_DELETE_ENABLED"] = "0"
+    # v3.10.0：2943 个模块同时转译时 esbuild 曾因默认堆上限报 write ENOMEM，
+    # 给 Node 一个明确但不过分的堆预算，避免偶发打包失败。
+    if not env.get("NODE_OPTIONS"):
+        env["NODE_OPTIONS"] = "--max-old-space-size=4096"
     if env_extra:
         env.update(env_extra)
     r = subprocess.run(args, cwd=cwd, env=env, capture_output=True)

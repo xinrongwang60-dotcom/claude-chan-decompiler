@@ -8,13 +8,16 @@
  *   其他    -> 反编译工程
  */
 
-export type ContentKind = 'office' | 'image' | 'audio' | 'video' | 'text' | 'other'
+export type ContentKind = 'office' | 'image' | 'audio' | 'video' | 'text' | 'archive' | 'other'
+
+/** v3.10.0：7z/rar 无内置解压库，明确排除，避免"打进去打不开"。 */
+export const ARCHIVE_EXT_RE = /\.(zip|jar|war|ear|apk|aar|vsix|jmod|tar|tgz|gz)$/i
 
 export const OFFICE_EXT_RE = /\.(doc|docx|docm|dot|dotx|dotm|xls|xlsx|xlsm|xltx|xltm|xlsb|ppt|pptx|pptm|pps|ppsx|ppsm|odt|ods|odp|odg|epub)$/i
 
 export const MEDIA_EXT_RE = /\.(png|apng|jpe?g|gif|webp|bmp|ico|svg|avif|mp3|wav|wave|ogg|oga|m4a|aac|flac|opus|weba|mp4|m4v|webm|ogv|mov|mkv|avi|wmv|flv)$/i
 
-export const TEXT_EXT_RE = /\.(txt|text|log|ini|conf|cfg|properties|ya?ml|json|jsonc|xml|html?|xhtml|css|less|scss|sass|js|jsx|mjs|cjs|ts|tsx|vue|java|kt|kts|scala|groovy|py|pyw|rb|php|pl|pm|lua|go|rs|swift|c|h|cpp|hpp|cc|cxx|cs|vb|sql|sh|bash|zsh|bat|cmd|ps1|psm1|gradle|mf|mk|make|gitignore|gitattributes|editorconfig|md|markdown|rst|tex|csv|tsv|asm|v|vhdl|proto|tcl|lisp|clj|d|idl|toml|env|diff|patch|srt)$/i
+export const TEXT_EXT_RE = /\.(txt|text|log|ini|conf|cfg|properties|ya?ml|json|jsonc|json5|xml|xsl|xsd|dtd|wsdl|html?|xhtml|css|less|scss|sass|js|jsx|mjs|cjs|mts|cts|ts|tsx|vue|svelte|java|kt|kts|scala|groovy|gradle|py|pyw|pyi|ipynb|rb|rake|php|phtml|pl|pm|lua|r|rmd|go|rs|swift|c|h|cpp|hpp|cc|cxx|cs|vb|vbs|sql|mysql|pgsql|sh|bash|zsh|fish|bat|cmd|ps1|psm1|mf|mk|make|dockerfile|gitignore|gitattributes|dockerignore|editorconfig|md|markdown|mdx|rst|tex|csv|tsv|asm|s|v|sv|vhdl|proto|thrift|tcl|lisp|clj|cljs|cljc|edn|d|idl|toml|env|diff|patch|srt|tf|tfvars|hcl|graphql|gql|ex|exs|erl|hrl|hs|lhs|fs|fsx|fsproj|jl|sol|coffee|ftl|vm|liquid|pug|twig|nix|m|mm|awk|sed|zig|nim)$/i
 
 /** 无扩展名但应按文本打开的文件名。 */
 const TEXT_NAMES_RE = /^(makefile|dockerfile|hosts|htaccess)$/i
@@ -26,6 +29,7 @@ export function baseName(path: string): string {
 export function kindOfPath(path: string): ContentKind {
   const name = baseName(path)
   if (OFFICE_EXT_RE.test(name)) return 'office'
+  if (ARCHIVE_EXT_RE.test(name)) return 'archive'
   if (MEDIA_EXT_RE.test(name)) {
     if (/\.(png|apng|jpe?g|gif|webp|bmp|ico|svg|avif)$/i.test(name)) return 'image'
     if (/\.(mp3|wav|wave|ogg|oga|m4a|aac|flac|opus|weba)$/i.test(name)) return 'audio'
