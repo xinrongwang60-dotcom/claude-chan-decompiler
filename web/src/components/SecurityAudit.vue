@@ -16,8 +16,11 @@
  * - 严重度配色全部走 Element Plus 语义变量，亮暗主题自动跟随。
  */
 import { computed, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { api, type AuditReport } from '@/api/client'
+
+const { t } = useI18n()
 
 /** 显隐（父组件 v-model） */
 const visible = defineModel<boolean>({ default: false })
@@ -32,13 +35,13 @@ const sev = ref('all')
 /** 已展开的规则 id */
 const expanded = ref<string[]>([])
 
-const SEVERITIES = [
-  { key: 'critical', label: '严重', color: 'var(--el-color-danger)' },
-  { key: 'high', label: '高危', color: 'var(--el-color-danger-light-3)' },
-  { key: 'medium', label: '中危', color: 'var(--el-color-warning)' },
-  { key: 'low', label: '低危', color: 'var(--el-color-info)' },
-  { key: 'info', label: '提示', color: 'var(--el-text-color-secondary)' },
-]
+const SEVERITIES = computed(() => [
+  { key: 'critical', label: t('audit.sevCritical'), color: 'var(--el-color-danger)' },
+  { key: 'high', label: t('audit.sevHigh'), color: 'var(--el-color-danger-light-3)' },
+  { key: 'medium', label: t('audit.sevMedium'), color: 'var(--el-color-warning)' },
+  { key: 'low', label: t('audit.sevLow'), color: 'var(--el-color-info)' },
+  { key: 'info', label: t('audit.sevInfo'), color: 'var(--el-text-color-secondary)' },
+])
 
 /** 评分环半径与周长（viewBox 120×120）。 */
 const R = 52
@@ -59,7 +62,7 @@ const scoreColor = computed(() => {
 
 const total = computed(() => {
   const s = report.value?.summary || {}
-  return SEVERITIES.reduce((n, x) => n + (s[x.key] || 0), 0)
+  return SEVERITIES.value.reduce((n: number, x) => n + (s[x.key] || 0), 0)
 })
 
 const filtered = computed(() => {
@@ -113,7 +116,7 @@ async function copyMarkdown() {
   const md = report.value?.markdown || ''
   if (!md) return
   const ok = await copyText(md)
-  ElMessage[ok ? 'success' : 'error'](ok ? '报告已复制到剪贴板' : '复制失败')
+  ElMessage[ok ? 'success' : 'error'](ok ? t('audit.mdCopied') : t('audit.copyFail'))
 }
 
 /** 复制一段给 AI 的提示词 + 报告，方便粘到任意 Agent 里继续深挖。 */
@@ -126,7 +129,7 @@ async function copyAiPrompt() {
     + '2) 按"可利用性 × 影响面"给出优先修复顺序；\n'
     + '3) 对高危项给出具体修复代码或配置示例。\n\n'
   const ok = await copyText(head + (r.markdown || ''))
-  ElMessage[ok ? 'success' : 'error'](ok ? 'AI 提示词已复制' : '复制失败')
+  ElMessage[ok ? 'success' : 'error'](ok ? t('audit.promptCopied') : t('audit.copyFail'))
 }
 
 async function exportReport() {
@@ -140,9 +143,9 @@ async function exportReport() {
     if (!dest) return
     try {
       await api.auditSave(dest, md)
-      ElMessage.success('报告已导出：' + dest)
+      ElMessage.success(t('audit.exported', { path: dest }))
     } catch (e: any) {
-      ElMessage.error('导出失败：' + (e?.message || e))
+      ElMessage.error(t('audit.exportFail', { msg: e?.message || String(e) }))
     }
     return
   }
@@ -171,26 +174,26 @@ watch(() => props.target, () => { if (visible.value) void run() })
   >
     <template #header>
       <div class="cc-audit-head">
-        <span class="cc-audit-title">安全审计</span>
+        <span class="cc-audit-title">{{ t('audit.title') }}</span>
         <span v-if="report" class="cc-audit-target" :title="report.path || report.target">{{ report.target }}</span>
         <el-tag v-if="report" size="small" effect="plain" type="info">
-          {{ report.stats.classes }} 类 · {{ report.stats.strings }} 常量 · {{ report.elapsedMs ?? report.durationMs }}ms
+          {{ t('audit.stats', { classes: report.stats.classes, strings: report.stats.strings, ms: report.elapsedMs ?? report.durationMs }) }}
         </el-tag>
       </div>
     </template>
 
     <div v-if="loading" class="cc-audit-loading">
       <el-icon class="cc-spin"><refresh /></el-icon>
-      <span>正在扫描字节码与字符串常量…</span>
+      <span>{{ t('audit.scanning') }}</span>
     </div>
 
-    <el-alert v-else-if="error" type="error" :closable="false" show-icon :title="'审计失败：' + error" />
+    <el-alert v-else-if="error" type="error" :closable="false" show-icon :title="t('audit.failed', { msg: error })" />
 
     <div v-else-if="report" class="cc-audit-body">
       <!-- 评分与分布 -->
       <section class="cc-audit-summary">
         <div class="cc-gauge-wrap">
-          <svg class="cc-gauge" viewBox="0 0 120 120" role="img" aria-label="风险评分">
+          <svg class="cc-gauge" viewBox="0 0 120 120" role="img" :aria-label="t('audit.scoreLabel')">
             <circle class="cc-gauge-track" cx="60" cy="60" :r="R" />
             <circle
               class="cc-gauge-bar"
@@ -201,7 +204,7 @@ watch(() => props.target, () => { if (visible.value) void run() })
           </svg>
           <div class="cc-gauge-text">
             <b :style="{ color: scoreColor }">{{ report.score }}</b>
-            <span>等级 {{ report.grade }}</span>
+            <span>{{ t('audit.grade', { g: report.grade }) }}</span>
           </div>
         </div>
         <div class="cc-sev-grid">
@@ -221,9 +224,9 @@ watch(() => props.target, () => { if (visible.value) void run() })
 
       <div class="cc-audit-bar">
         <span class="cc-audit-hint">
-          {{ total === 0 ? '未发现需要关注的问题' : `共 ${total} 处命中，按严重度排序` }}
+          {{ total === 0 ? t('audit.none') : t('audit.hits', { n: total }) }}
         </span>
-        <el-button v-if="sev !== 'all'" size="small" text type="primary" @click="sev = 'all'">显示全部</el-button>
+        <el-button v-if="sev !== 'all'" size="small" text type="primary" @click="sev = 'all'">{{ t('audit.showAll') }}</el-button>
       </div>
 
       <!-- 发现明细 -->
@@ -249,22 +252,22 @@ watch(() => props.target, () => { if (visible.value) void run() })
                 <code class="cc-ev-snip">{{ e.snippet }}</code>
               </div>
               <div v-if="f.count > f.evidence.length" class="cc-ev-more">
-                … 另有 {{ f.count - f.evidence.length }} 处同类命中
+                {{ t('audit.moreHits', { n: f.count - f.evidence.length }) }}
               </div>
             </div>
             <div class="cc-f-fix">
-              <span class="cc-fix-tag">修复建议</span>{{ f.remediation }}
+              <span class="cc-fix-tag">{{ t('audit.fix') }}</span>{{ f.remediation }}
             </div>
           </div>
         </article>
       </section>
 
-      <el-empty v-else-if="!filtered.length && total === 0" description="没有发现明显风险，保持这个状态" :image-size="72" />
-      <el-empty v-else description="该严重度下没有问题" :image-size="60" />
+      <el-empty v-else-if="!filtered.length && total === 0" :description="t('audit.cleanTitle')" :image-size="72" />
+      <el-empty v-else :description="t('audit.emptySev')" :image-size="60" />
 
       <!-- 依赖清单 -->
       <section v-if="topLibs.length" class="cc-libs">
-        <div class="cc-libs-title">第三方依赖（{{ report.libraries.length }}）</div>
+        <div class="cc-libs-title">{{ t('audit.libs', { n: report.libraries.length }) }}</div>
         <div class="cc-libs-wrap">
           <el-tag v-for="l in topLibs" :key="l.prefix" size="small" effect="plain" class="cc-lib-tag">
             {{ l.name }} <span class="cc-lib-n">{{ l.classes }}</span>
@@ -284,19 +287,19 @@ watch(() => props.target, () => { if (visible.value) void run() })
 
     <template #footer>
       <div class="cc-audit-foot">
-        <span class="cc-audit-note">静态扫描仅用于定位「值得人工复核」的位置，敏感值已脱敏</span>
+        <span class="cc-audit-note">{{ t('audit.note') }}</span>
         <div class="cc-audit-actions">
           <el-button size="small" :disabled="loading" @click="run">
-            <el-icon><refresh /></el-icon>重新扫描
+            <el-icon><refresh /></el-icon>{{ t('audit.rescan') }}
           </el-button>
           <el-button size="small" :disabled="!report" @click="copyAiPrompt">
-            <el-icon><magic-stick /></el-icon>复制 AI 提示词
+            <el-icon><magic-stick /></el-icon>{{ t('audit.copyPrompt') }}
           </el-button>
           <el-button size="small" :disabled="!report" @click="copyMarkdown">
-            <el-icon><document-copy /></el-icon>复制 Markdown
+            <el-icon><document-copy /></el-icon>{{ t('audit.copyMd') }}
           </el-button>
           <el-button size="small" type="primary" :disabled="!report" @click="exportReport">
-            <el-icon><download /></el-icon>导出报告
+            <el-icon><download /></el-icon>{{ t('audit.export') }}
           </el-button>
         </div>
       </div>

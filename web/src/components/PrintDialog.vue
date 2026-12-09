@@ -5,7 +5,7 @@
  * 左侧是打印配置（打印机、份数、页范围、纸张、方向、边距、缩放、颜色、双面等）；
  * 右侧用 pdf.js 预览 Electron 按同一套配置生成的 PDF，做到「所见即所打」。
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, useTemplateRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import { toast } from '@/composables/toast'
 import type { TabItem } from '@/stores/app'
@@ -17,10 +17,10 @@ import {
 } from '@/utils/printContent'
 
 const props = defineProps<{
-  modelValue: boolean
   tab: TabItem | null | undefined
 }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>()
+/** v-model:visible —— Vue 3.4+ 的 defineModel，省掉 props/emit/computed 三件套 */
+const visible = defineModel<boolean>({ required: true })
 
 const CONFIG_KEY = 'cc.print.config.v1'
 const config = ref<PrintConfig>({ ...DEFAULT_PRINT_CONFIG })
@@ -32,7 +32,7 @@ const error = ref('')
 const payload = ref<PrintPayload | null>(null)
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
-const previewRef = ref<HTMLDivElement | null>(null)
+const previewRef = useTemplateRef<HTMLDivElement>('previewRef')
 const page = ref(1)
 const pageCount = ref(0)
 const previewScale = ref(1)
@@ -87,7 +87,7 @@ watch(config, (v) => {
   try { localStorage.setItem(CONFIG_KEY, JSON.stringify(v)) } catch { /* ignore */ }
 }, { deep: true })
 
-watch(() => props.modelValue, (open) => {
+watch(visible, (open) => {
   if (!open) {
     clearTimeout(previewTimer)
     closeDoc()
@@ -145,7 +145,7 @@ async function schedulePreview() {
 }
 
 async function rebuildPreview() {
-  if (!props.modelValue || !props.tab) return
+  if (!visible.value || !props.tab) return
   closeDoc()
   pageCount.value = 0
   error.value = ''
@@ -241,7 +241,7 @@ function zoom(delta: number) {
 const totalLabel = computed(() => pageCount.value ? ` / ${pageCount.value}` : ' / —')
 
 function close() {
-  emit('update:modelValue', false)
+  visible.value = false
 }
 
 async function doPrint() {
@@ -298,11 +298,10 @@ onBeforeUnmount(() => {
 
 <template>
   <el-dialog
-    :model-value="modelValue"
+    v-model="visible"
     fullscreen
     :show-footer="false"
     class="cc-print-dialog"
-    @update:model-value="close"
   >
     <template #header>
       <div class="cc-print-head">

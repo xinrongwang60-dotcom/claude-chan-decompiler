@@ -16,14 +16,17 @@
  * 一个 fat jar 动辄上万条目，多个根同时铺开会让首屏渲染爆炸。
  * 采用 IDE 通行做法：根始终可见，只有活动根展开其包结构，其余折叠待命。
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+
+const { t } = useI18n()
 
 const emit = defineEmits<{ (e: 'openMore'): void }>()
 
 const store = useAppStore()
 const filter = ref('')
-const treeRef = ref<any>(null)
+const treeRef = useTemplateRef<any>('treeRef')
 /** v3.15.0：当前活动标签是压缩包时，左侧展示压缩包目录树。 */
 const arc = computed(() => (store.activeTab?.kind === 'archive' ? store.activeTab?.archive || null : null))
 const isArchive = computed(() => !!arc.value)
@@ -295,12 +298,12 @@ function revealActive() {
 
 /** 根节点图标：目录 / 压缩包 / apk / 其他。 */
 function rootKindLabel(kind?: string): string {
-  if (kind === 'folder') return '目录'
-  if (kind === 'apk') return 'APK'
-  if (kind === 'dex') return 'DEX'
-  if (kind === 'class') return 'CLASS'
-  if (kind === 'archive') return '包'
-  return '文件'
+  if (kind === 'folder') return t('tree.kindFolder')
+  if (kind === 'apk') return t('tree.kindApk')
+  if (kind === 'dex') return t('tree.kindDex')
+  if (kind === 'class') return t('tree.kindClass')
+  if (kind === 'archive') return t('tree.kindArchive')
+  return t('tree.kindFile')
 }
 
 // 树数据或过滤条件变化时重算展开集（工程树 / 压缩包树 / 多根都覆盖）
@@ -316,20 +319,20 @@ watch(
   <div class="cc-tree">
     <div class="cc-tree-head">
       <div v-if="isArchive" class="cc-tree-archive-title" :title="arc?.name">
-        <span class="cc-tree-archive-tag">压缩包</span>
+        <span class="cc-tree-archive-tag">{{ t('tree.archiveTag') }}</span>
         <span class="cc-tree-archive-name">{{ arc?.name }}</span>
         <span class="cc-tree-archive-count">{{ nodeCount }}</span>
       </div>
       <div v-else-if="multi" class="cc-tree-roots-title">
-        <span class="cc-tree-roots-label">已打开</span>
+        <span class="cc-tree-roots-label">{{ t('tree.opened') }}</span>
         <span class="cc-tree-roots-count">{{ store.roots.length }}</span>
         <el-button
           size="small"
           text
           class="cc-tree-add"
-          title="再打开一个文件 / 目录"
+          :title="t('tree.addTitle')"
           @click="emit('openMore')"
-        >+ 添加</el-button>
+        >{{ t('tree.add') }}</el-button>
       </div>
       <el-input v-model="filter" size="small" :placeholder="$t('tree.filter')" clearable />
       <div class="cc-tree-tools">
@@ -367,7 +370,7 @@ watch(
             <span class="cc-root-count">{{ data.count }}</span>
             <el-icon
               class="cc-root-close"
-              title="关闭这个根"
+              :title="t('tree.closeRoot')"
               @click.stop="closeRoot(data.rootId)"
             ><close /></el-icon>
           </span>

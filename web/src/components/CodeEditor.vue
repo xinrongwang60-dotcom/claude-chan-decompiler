@@ -13,7 +13,7 @@
  * Monaco 对超大文件会卡顿，这里超过阈值（默认 4MB）改用只读轻量展示，
  * 保证"打开大 jar 不卡"这一核心体验。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, useTemplateRef } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { sniffLanguage } from '@/utils/langSniff'
 import { detectIndent, lintYaml, type YamlIndent } from '@/utils/yamlLint'
@@ -51,7 +51,7 @@ const store = useAppStore()
 /** 超过这个大小用简易只读视图，避免 Monaco 卡死。 */
 const BIG_LIMIT = 4 * 1024 * 1024
 
-const host = ref<HTMLElement | null>(null)
+const host = useTemplateRef<HTMLElement>('host')
 const loading = ref(false)
 const useFallback = ref(false)
 let editor: any = null

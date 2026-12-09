@@ -13,7 +13,7 @@
  * - 会话落盘到后端 chats 目录，可切换/新建/删除；历史只带最近 40 条，避免长聊请求体膨胀。
  * - 完全权限发送前强制确认，避免 system 提示词里"会确认"但实际直接执行写操作。
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { api, apiUrl, getToken } from '@/api/client'
@@ -37,7 +37,7 @@ const msgs = ref<Msg[]>([])
 const input = ref('')
 const sending = ref(false)
 const tools = ref<string[]>([])
-const bodyRef = ref<HTMLElement | null>(null)
+const bodyRef = useTemplateRef<HTMLElement>('bodyRef')
 
 /** 权限档：仅本工具 / 完全访问。 */
 const scope = ref<'tool' | 'full'>('tool')

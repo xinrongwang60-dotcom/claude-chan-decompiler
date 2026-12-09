@@ -10,7 +10,7 @@
  * 分组：界面 / AI 助手 / 关于。
  * 界面项（字号、缩放、主题、语言）落到后端 Config，AI 项落到 /api/ai/config。
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { toast } from '@/composables/toast'
 import { api } from '@/api/client'
@@ -19,23 +19,20 @@ import { useI18n } from 'vue-i18n'
 import { LANGS } from '@/locales'
 import donateImg from '@/assets/donate.png'
 
-const props = defineProps<{ modelValue: boolean; initialTab?: string }>()
-const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void }>()
+const props = defineProps<{ initialTab?: string }>()
+/** v-model:visible —— Vue 3.4+ 的 defineModel */
+const visible = defineModel<boolean>({ required: true })
 
 const store = useAppStore()
 const { locale } = useI18n()
-const visible = computed({
-  get: () => props.modelValue,
-  set: (v) => emit('update:modelValue', v),
-})
 
 const TABS = ['ui', 'ai', 'support', 'help', 'about'] as const
 const tab = ref<(typeof TABS)[number]>('ui')
-const helpRef = ref<HTMLElement | null>(null)
+const helpRef = useTemplateRef<HTMLElement>('helpRef')
 
 /** 外部（帮助菜单/齿轮）打开时定位到指定页签。 */
 watch(
-  () => props.modelValue,
+  visible,
   (v) => {
     if (!v) return
     const t = props.initialTab || 'ui'

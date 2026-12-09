@@ -19,15 +19,12 @@ import { api } from '@/api/client'
 import { ElMessage } from 'element-plus'
 import { toast } from '@/composables/toast'
 
-const props = defineProps<{ modelValue: boolean; mode: 'find' | 'replace' }>()
-const emit = defineEmits<{ 'update:modelValue': [boolean] }>()
+const props = defineProps<{ mode: 'find' | 'replace' }>()
+/** v-model:visible —— Vue 3.4+ 的 defineModel */
+const visible = defineModel<boolean>({ required: true })
 
 const store = useAppStore()
 
-const visible = computed({
-  get: () => props.modelValue,
-  set: (v) => emit('update:modelValue', v),
-})
 
 /** 范围：当前文件 / 全部文件 / 工程全文 */
 const scope = ref<'current' | 'files' | 'project'>('current')

@@ -8,7 +8,7 @@
  * - cmaps / standard_fonts 随应用离线打包，中文 PDF 不依赖 CDN；
  * - 单页 canvas 渲染 + 切页令牌，快速翻页不会竞态；另有纯文本视图便于复制检索。
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, useTemplateRef } from 'vue'
 import { useAppStore } from '@/stores/app'
 
 /**
@@ -46,7 +46,7 @@ const tab = computed(() => store.activeTab)
 const url = computed(() => tab.value?.mediaUrl || '')
 const mime = computed(() => tab.value?.mime || 'application/pdf')
 
-const containerRef = ref<HTMLDivElement | null>(null)
+const containerRef = useTemplateRef<HTMLDivElement>('containerRef')
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const page = ref(1)
 const pageCount = ref(0)

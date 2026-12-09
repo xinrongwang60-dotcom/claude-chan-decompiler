@@ -9,7 +9,7 @@
  * v3.8.0 重写：替代原 Swing MainFrame.java（约 4400 行）的界面骨架。
  * 布局：左文件树 / 中标签页+代码区 / 右 AI 面板（默认关闭，按需展开）。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, type TabItem } from '@/stores/app'
 import FileTree from '@/components/FileTree.vue'
@@ -52,14 +52,14 @@ const showPrint = ref(false)
 const showAudit = ref(false)
 const showRecent = ref(false)
 const recentList = ref<string[]>([])
-const mainRef = ref<HTMLElement | null>(null)
+const mainRef = useTemplateRef<HTMLElement>('mainRef')
 
 /** wxr 2026-12-06：编码转换下拉选项。 */
 const ENCODINGS = ['UTF-8', 'GBK', 'GB18030', 'UTF-16LE', 'UTF-16BE', 'ISO-8859-1']
 
 /** wxr 2026-12-06：标签右键菜单状态（fixed 定位，坐标取鼠标位置）。 */
 const tabMenu = ref({ visible: false, x: 0, y: 0, key: '' })
-const tabMenuRef = ref<HTMLElement | null>(null)
+const tabMenuRef = useTemplateRef<HTMLElement>('tabMenuRef')
 /** v3.10.6：打开大文件时的状态栏反馈，避免用户以为没反应。 */
 const openingName = ref('')
 
@@ -1412,7 +1412,7 @@ async function beforeUnload(e: BeforeUnloadEvent) {
                 <el-icon class="cc-mi"><refresh /></el-icon>{{ $t('app.decompileRefresh') }}
               </el-dropdown-item>
               <el-dropdown-item command="audit" divided>
-                <el-icon class="cc-mi"><warning /></el-icon>一键安全审计 <small>(Ctrl+Shift+A)</small>
+                <el-icon class="cc-mi"><warning /></el-icon>{{ $t('app.menuAudit') }} <small>(Ctrl+Shift+A)</small>
               </el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -1486,7 +1486,7 @@ async function beforeUnload(e: BeforeUnloadEvent) {
           size="small"
           circle
           class="cc-tb-icon"
-          title="一键安全审计 (Ctrl+Shift+A)"
+          :title="$t('app.menuAudit') + ' (Ctrl+Shift+A)'"
           @click="openAudit"
         >
           <el-icon><warning /></el-icon>
