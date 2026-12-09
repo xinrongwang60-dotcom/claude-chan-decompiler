@@ -103,6 +103,10 @@ export default {
   tree: {
     filter: 'Filter files…',
     empty: 'No file opened',
+    expandAll: 'Expand all',
+    collapseAll: 'Collapse all',
+    reveal: 'Reveal active',
+    bigHint: '{n} nodes — only top level expanded by default; click "Expand all" if needed',
   },
   editor: {
     loading: 'Loading editor…',

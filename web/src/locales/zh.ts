@@ -105,6 +105,10 @@ export default {
   tree: {
     filter: '过滤文件…',
     empty: '尚未打开文件',
+    expandAll: '展开全部',
+    collapseAll: '折叠全部',
+    reveal: '定位当前',
+    bigHint: '共 {n} 个节点，默认只展开顶层；需要时点「展开全部」',
   },
   editor: {
     loading: '加载编辑器…',

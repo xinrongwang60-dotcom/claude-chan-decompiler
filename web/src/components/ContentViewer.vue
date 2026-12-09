@@ -14,6 +14,7 @@ import OfficeViewer from './OfficeViewer.vue'
 import MediaViewer from './MediaViewer.vue'
 import PdfViewer from './PdfViewer.vue'
 import ArchiveViewer from './ArchiveViewer.vue'
+import BinaryViewer from './BinaryViewer.vue'
 
 const store = useAppStore()
 
@@ -23,6 +24,8 @@ const viewer = computed(() => {
   if (kind === 'image' || kind === 'audio' || kind === 'video') return MediaViewer
   if (kind === 'pdf') return PdfViewer
   if (kind === 'archive') return ArchiveViewer
+  // v3.13.0：原生二进制走十六进制查看而不是空白编辑器
+  if (kind === 'binary') return BinaryViewer
   return CodeEditor
 })
 </script>

@@ -1,5 +1,17 @@
 # 更新日志
 
+## 3.13.0 原生二进制十六进制查看与文件夹逐级浏览优化（wxr 2026-12-09）
+
+- 用户反馈：拖进来的文件夹里点 `.dll`，编辑器一片空白（状态栏 `16KB / 0 个字符 / ISO-8859-1`）——PE 二进制被当文本读成空页，看起来像打不开。同时要求文件夹每一级目录/文件都能丝滑点开切换、拖动文件与文件历史一并优化。
+- 新增 `src/cn/wxr/decompiler/core/BinaryDump.java`：分页读取字节（单页上限 8192，绝不整读），输出 offset / hex / ASCII 三列；提取可打印字符串（类 `strings`，限前 256KB、最多 500 条）；解析 PE/PE-DLL/ELF/Mach-O/class/dex/zip/PDF 文件头，给出架构、位数、节区等可读信息。
+- 新增 HTTP `/api/binary/info`、`/api/binary/dump`、`/api/binary/strings`，均支持绝对路径（`path`）与工程内相对路径（`rel`）；`/api/file/sniff` 也补上 `rel` 入参。
+- 前端新增 `BinaryViewer.vue`（hex/ASCII 翻页、跳转偏移、字符串过滤、头信息徽标）；`fileKind` 增加 `binary` 类型，`ContentViewer` 分发到二进制查看器；`handleOpen` 与 `store.openFile` 对 dll/exe/so 等按类型智能分流，不再吐乱码。
+- 拖放入口从只取 `files[0]` 改为逐个解析全部拖入文件，多文件批量打开并汇总提示；单个失败不影响其它。
+- 工程树 `openFile` 嗅探到的磁盘真实路径回填到标签 `sourcePath`，历史面板据此关联版本历史——工程树里点开的文件也能看版本历史了。
+- 文件夹树去掉 `default-expand-all`：大树（>600 节点）默认只展开顶层，新增「展开全部 / 折叠全部 / 定位当前」，过滤时自动展开命中项祖先，避免大目录一次渲染卡死。
+- 回归：`_test/BinaryDump313Test.java` 23 项通过（PE/ELF/Mach-O/dex/PDF 头识别、分页对齐与限量、三列内容、字符串提取、空文件安全）；`ApiServer380Test` 新增二进制接口断言 5 条；`selfcheck` 新增「二进制查看与逐级浏览」静态门禁；完整 `selfcheck` 与 `npm run typecheck` 通过。
+- 版本 3.13.0 / BUILD_TAG 20261209.15；README / STABLE / CHANGELOG / AI_TOOLS / MCP / package.json(+lock) / Config 同步。
+
 ## 3.12.1 修复拖文件到软件图标启动后不打开对应文件（wxr 2026-12-08）
 
 - 用户反馈：把文件拖到软件图标上启动，软件起来了但对应文件没打开。根因：操作系统把文件路径作为命令行参数传给 Electron，而主进程完全不读 `process.argv`，也没有单实例锁、`second-instance`、`open-file` 事件处理；窗口内拖放（drop 事件）本来就正常，只有「图标启动」这条链路没接。

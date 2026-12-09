@@ -16,6 +16,19 @@ export interface ApiResult<T = any> {
   [key: string]: any
 }
 
+/** v3.13.0 文件内容嗅探结果。 */
+export interface SniffResult {
+  ok: boolean
+  path: string
+  size: number
+  binary: boolean
+  kind: string
+  lang: string
+  label: string
+  encoding: string
+  confidence: number
+}
+
 /** v3.12.0 版本历史条目。 */
 export interface HistoryVersion {
   ts: string
@@ -243,17 +256,31 @@ export const api = {
 
   /** v3.10.2：按内容嗅探文件类型（只读头部 64KB），用于无扩展名文件分流。 */
   sniffFile: (path: string) =>
+    request<SniffResult>('/api/file/sniff', { query: { path } }),
+
+  /** v3.13.0：按工程内 rel 嗅探文件真实类型（文件夹树按类型打开）。 */
+  sniffRel: (rel: string) =>
+    request<SniffResult>('/api/file/sniff', { query: { rel } }),
+
+  /** v3.13.0：原生二进制文件头信息（支持绝对路径或工程内 rel）。 */
+  binaryInfo: (loc: { path?: string; rel?: string }) =>
+    request<{ ok: boolean; format: string; label: string; arch: string; detail: string; size: number }>(
+      '/api/binary/info', { query: loc },
+    ),
+
+  /** v3.13.0：分页读取十六进制（offset 自动对齐 16 字节，单页上限 8192 字节）。 */
+  binaryDump: (loc: { path?: string; rel?: string }, offset: number, length = 512) =>
     request<{
       ok: boolean
-      path: string
-      size: number
-      binary: boolean
-      kind: string
-      lang: string
-      label: string
-      encoding: string
-      confidence: number
-    }>('/api/file/sniff', { query: { path } }),
+      offset: number
+      count: number
+      total: number
+      rows: { offset: string; hex: string; ascii: string }[]
+    }>('/api/binary/dump', { query: { ...loc, offset, length } }),
+
+  /** v3.13.0：提取可打印字符串（类似 strings）。 */
+  binaryStrings: (loc: { path?: string; rel?: string }, minLen = 5) =>
+    request<{ ok: boolean; strings: string[] }>('/api/binary/strings', { query: { ...loc, minLen } }),
 
   /** v3.9.0：Notepad++ 式打开本地文件——Office 抽文本 / 普通文本按编码读 */
   readDocument: (path: string) =>

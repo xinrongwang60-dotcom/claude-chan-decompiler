@@ -42,6 +42,7 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = [
     ("_test/HistoryStoreTest.java", "HistoryStoreTest", []),
     ("_test/VersionHistory312Test.java", "VersionHistory312Test", []),
+    ("_test/BinaryDump313Test.java", "BinaryDump313Test", []),
     ("_test/FormatDetectTest.java", "cn.wxr.decompiler.core.FormatDetectTest", []),
     ("_test/I18nTest.java", "cn.wxr.decompiler.core.I18nTest", []),
     ("_test/cn/wxr/decompiler/ui/SyntaxSniffTest.java", "cn.wxr.decompiler.ui.SyntaxSniffTest", []),
@@ -520,6 +521,49 @@ def check_icon_drop_open(ctx):
                "" if not missing else "缺少 " + ", ".join(missing[:6]))
 
 
+def check_binary_viewer(ctx):
+    """v3.13.0：原生二进制十六进制查看 + 文件夹树按类型打开 + 逐级浏览优化链路必须完整。"""
+    files = {
+        "core": os.path.join(BASE, "src", "cn", "wxr", "decompiler", "core", "BinaryDump.java"),
+        "api": os.path.join(BASE, "src", "cn", "wxr", "decompiler", "core", "http", "ApiRoutes.java"),
+        "client": os.path.join(BASE, "web", "src", "api", "client.ts"),
+        "viewer": os.path.join(BASE, "web", "src", "components", "BinaryViewer.vue"),
+        "kind": os.path.join(BASE, "web", "src", "utils", "fileKind.ts"),
+        "content": os.path.join(BASE, "web", "src", "components", "ContentViewer.vue"),
+        "store": os.path.join(BASE, "web", "src", "stores", "app.ts"),
+        "tree": os.path.join(BASE, "web", "src", "components", "FileTree.vue"),
+        "app": os.path.join(BASE, "web", "src", "App.vue"),
+        "zh": os.path.join(BASE, "web", "src", "locales", "zh.ts"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "二进制查看与逐级浏览", False, "读取 %s 失败: %s" % (key, e))
+            return
+    checks = {
+        "core": ["MAX_PAGE_BYTES", "header(", "dump(", "strings(", "Format.PE_DLL", "Format.ELF"],
+        "api": ["/api/binary/info", "/api/binary/dump", "/api/binary/strings", 'c.q("rel"'],
+        "client": ["binaryInfo", "binaryDump", "binaryStrings", "sniffRel"],
+        "viewer": ["HexRow", "loadPage", "loadStrings", "cc-bin-ascii"],
+        "kind": ["'binary'", "BINARY_EXT_RE"],
+        "content": ["BinaryViewer", "kind === 'binary'"],
+        "store": ["openBinary", "sniffRel", "realPath", "sourcePath: realPath"],
+        "tree": ["applyExpanded", "expandAll", "collapseAll", "revealActive", "BIG_TREE"],
+        "app": ["kind === 'binary'", "Array.from(e.dataTransfer?.files", "for (const p of paths)"],
+        "zh": ["展开全部", "折叠全部", "定位当前"],
+    }
+    missing = []
+    for key, needles in checks.items():
+        for needle in needles:
+            if needle not in texts[key]:
+                missing.append("%s:%s" % (key, needle))
+    ctx.record("门禁", "二进制查看与逐级浏览", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:6]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -544,6 +588,7 @@ def step_gates(ctx):
     check_binary_guard_and_decompile(ctx)
     check_version_history(ctx)
     check_icon_drop_open(ctx)
+    check_binary_viewer(ctx)
     check_startup_files_runtime(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。

@@ -475,6 +475,39 @@ public class ApiServer380Test {
                 verSrc.delete();
             }
 
+            // 13b) v3.13.0 二进制查看器 HTTP 接口
+            java.io.File binSrc = java.io.File.createTempFile("cc-binary-test-", ".dll");
+            byte[] peHead = new byte[0x80];
+            peHead[0] = 'M'; peHead[1] = 'Z'; peHead[0x3C] = 0x40;
+            peHead[0x40] = 'P'; peHead[0x41] = 'E';
+            java.nio.file.Files.write(binSrc.toPath(), peHead);
+            try {
+                String binPath = binSrc.getAbsolutePath();
+                r = req("GET", "/api/binary/info?path=" + urlEnc(binPath), token);
+                body = String.valueOf(r[1]);
+                check("binary/info 解析 PE 头", ((Integer) r[0]) == 200
+                                && body.contains("\"format\"") && (body.contains("PE") || body.contains("DLL")),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(160, body.length())));
+                r = req("GET", "/api/binary/dump?path=" + urlEnc(binPath) + "&offset=0&length=16", token);
+                body = String.valueOf(r[1]);
+                check("binary/dump 返回三列", ((Integer) r[0]) == 200
+                                && body.contains("\"hex\"") && body.contains("\"ascii\"") && body.contains("\"offset\""),
+                        "code=" + r[0]);
+                r = req("GET", "/api/binary/strings?path=" + urlEnc(binPath) + "&minLen=4", token);
+                check("binary/strings 接口可达", ((Integer) r[0]) == 200
+                                && String.valueOf(r[1]).contains("\"strings\""),
+                        "code=" + r[0]);
+                // qi 对非法值容错降级为 0：不能崩、不能 500，offset 回落 0
+                r = req("GET", "/api/binary/dump?path=" + urlEnc(binPath) + "&offset=abc&length=16", token);
+                check("binary/dump 非法 offset 安全降级", ((Integer) r[0]) == 200
+                                && String.valueOf(r[1]).contains("\"offset\":0"),
+                        "code=" + r[0] + " body=" + r[1]);
+                r = req("GET", "/api/binary/info?path=" + urlEnc(binPath + ".notexist"), token);
+                check("binary/info 拒绝不存在文件", ((Integer) r[0]) != 200, "code=" + r[0]);
+            } finally {
+                binSrc.delete();
+            }
+
             // 14) 未知路由 404
             r = req("GET", "/api/no-such-api", token);
             check("未知路由 404", ((Integer) r[0]) == 404, "code=" + r[0]);

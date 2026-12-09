@@ -276,13 +276,42 @@ export const useAppStore = defineStore('app', {
       return r
     },
 
-    /** 打开一个文件到标签页。 */
+    /**
+     * v3.13.0：打开工程树/文件夹树里的文件。
+     * 先嗅探真实类型再分流——否则 dll/exe 会被 TextLoader 读成「0 个字符」的空白页，
+     * docx/png/mp4 在文件夹树里也会当文本打开。这样每一级目录的文件都能正确查看。
+     */
     async openFile(rel: string) {
       rel = this.normalizeRel(rel)
       const exist = this.tabs.find((t) => t.rel === rel)
       if (exist) {
         this.activeTabKey = exist.key
         return exist
+      }
+      // v3.13.0：嗅探到的磁盘真实路径回填到标签，历史面板据此关联版本历史。
+      let realPath = ''
+      // .class / .java 仍走反编译链路，不嗅探（保持原有语义）
+      if (!rel.endsWith('.class') && !rel.endsWith('.java')) {
+        try {
+          const sniff = await api.sniffRel(rel)
+          const real = sniff.path || ''
+          realPath = real
+          if (sniff.kind === 'pdf' || sniff.kind === 'image' || sniff.kind === 'audio' || sniff.kind === 'video') {
+            if (real) return this.openMedia(real)
+          }
+          if (sniff.kind === 'archive') {
+            if (real) return this.openArchive(real)
+          }
+          if (sniff.kind === 'office') {
+            if (real) return this.openOffice(real)
+          }
+          // 原生二进制：dll/exe/so 等， sniff.binary 且不是上面几类
+          if (sniff.binary && sniff.kind !== 'text') {
+            return this.openBinary(real || rel, sniff.size, rel)
+          }
+        } catch {
+          // 嗅探失败退回原文本链路，不影响 jar 内文件
+        }
       }
       const r = await api.readFile(rel)
       const tab: TabItem = {
@@ -295,7 +324,7 @@ export const useAppStore = defineStore('app', {
         encoding: r.encoding || 'UTF-8',
         sizeBytes: r.size,
         kind: r.binary ? 'binary' : 'text',
-        sourcePath: '',
+        sourcePath: realPath,
       }
       this.tabs.push(tab)
       this.activeTabKey = tab.key
@@ -499,6 +528,37 @@ export const useAppStore = defineStore('app', {
       t.sizeBytes = fresh.size ?? t.sizeBytes
       t.dirty = false
       return r
+    },
+
+    /**
+     * v3.13.0：原生二进制（dll/exe/so/dylib...）十六进制查看标签。
+     * @param sourcePath 绝对路径（工程树文件由 sniff 解析出的真实路径）
+     * @param size 文件字节数
+     * @param rel 工程内 rel（用于二进制接口兜底），传空则用 sourcePath
+     */
+    async openBinary(sourcePath: string, size = 0, rel = '') {
+      const key = 'bin:' + (sourcePath || rel)
+      const exist = this.tabs.find((t) => t.rel === key)
+      if (exist) {
+        this.activeTabKey = exist.key
+        return exist
+      }
+      const title = (sourcePath || rel).split(/[\\/]/).pop() || '二进制'
+      const tab: TabItem = {
+        key: `${key}#${Date.now()}`,
+        rel: key,
+        title,
+        text: '',
+        dirty: false,
+        binary: true,
+        encoding: 'hex',
+        sizeBytes: size,
+        kind: 'binary',
+        sourcePath: sourcePath || '',
+      }
+      this.tabs.push(tab)
+      this.activeTabKey = tab.key
+      return tab
     },
 
     /** 图片/音频/视频：只存流式 URL，文件字节不进前端内存。 */

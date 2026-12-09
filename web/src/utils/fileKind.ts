@@ -8,7 +8,10 @@
  *   其他    -> 反编译工程
  */
 
-export type ContentKind = 'office' | 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'archive' | 'other'
+export type ContentKind = 'office' | 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'archive' | 'binary' | 'other'
+
+/** v3.13.0：原生二进制（无文本可读性），走十六进制查看器而非编辑器。 */
+export const BINARY_EXT_RE = /\.(dll|exe|so|dylib|bin|o|obj|a|lib|pdb|sys|drv|efi|o2|elf|node|wasm|pak|dat|db|sqlite3?|class\.bin)$/i
 
 /** v3.10.0：7z/rar 无内置解压库，明确排除，避免"打进去打不开"。 */
 export const ARCHIVE_EXT_RE = /\.(zip|jar|war|ear|apk|aar|vsix|jmod|tar|tgz|gz)$/i
@@ -37,6 +40,8 @@ export function kindOfPath(path: string): ContentKind {
     return 'video'
   }
   if (TEXT_EXT_RE.test(name) || TEXT_NAMES_RE.test(name)) return 'text'
+  // v3.13.0：原生二进制优先走 hex 查看，别再读成空白文本
+  if (BINARY_EXT_RE.test(name)) return 'binary'
   return 'other'
 }
 

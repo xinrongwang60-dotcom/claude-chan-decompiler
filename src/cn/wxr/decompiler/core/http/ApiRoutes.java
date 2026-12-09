@@ -435,9 +435,16 @@ public final class ApiRoutes {
         server.get("/api/file/sniff", new LocalApiServer.Handler() {
             public Object handle(LocalApiServer.Ctx c) throws Exception {
                 String path = c.q("path", null);
-                if (path == null || path.trim().isEmpty()) throw new IllegalArgumentException("缺少 path");
-                File f = new File(path.trim());
-                if (!f.isFile()) throw new IllegalArgumentException("文件不存在: " + path);
+                File f;
+                if (path != null && !path.trim().isEmpty()) {
+                    f = new File(path.trim());
+                } else {
+                    // v3.13.0：工程树里的文件用 rel 嗅探真实类型（文件夹逐级浏览时能按类型打开）
+                    String rel = c.q("rel", null);
+                    if (rel == null || rel.trim().isEmpty()) throw new IllegalArgumentException("缺少 path / rel");
+                    f = binaryFile(null, rel);
+                }
+                if (!f.isFile()) throw new IllegalArgumentException("文件不存在");
                 ContentSniff.Result r = ContentSniff.sniff(f);
                 Map<String, Object> m = LocalApiServer.map("ok", true);
                 m.put("path", f.getAbsolutePath());
@@ -555,6 +562,35 @@ public final class ApiRoutes {
                     throw new IllegalArgumentException("不是支持的办公文档: " + doc.getName());
                 File extracted = ArchiveBrowser.extractPart(doc, part.trim());
                 return new MediaStream(extracted, MediaTypes.mimeOf(part));
+            }
+        });
+
+        // v3.13.0 wxr：原生二进制（dll/exe/so/dylib...）十六进制查看——
+        // 之前这类文件被当文本读成空白编辑器。支持绝对路径或工程内 rel。
+        server.get("/api/binary/info", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                File f = binaryFile(c.q("path", null), c.q("rel", null));
+                return cn.wxr.decompiler.core.BinaryDump.header(f).toJson();
+            }
+        });
+
+        server.get("/api/binary/dump", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                File f = binaryFile(c.q("path", null), c.q("rel", null));
+                long offset = c.qi("offset", 0);
+                int length = c.qi("length", 512);
+                return cn.wxr.decompiler.core.BinaryDump.dump(f, offset, length).toJson();
+            }
+        });
+
+        server.get("/api/binary/strings", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                File f = binaryFile(c.q("path", null), c.q("rel", null));
+                int minLen = c.qi("minLen", 5);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("strings", LocalApiServer.arr(new ArrayList<Object>(
+                        cn.wxr.decompiler.core.BinaryDump.strings(f, minLen))));
+                return r;
             }
         });
 
@@ -1538,6 +1574,24 @@ public final class ApiRoutes {
         m.put("note", v.note == null ? "" : v.note);
         m.put("immutable", v.immutable);
         return m;
+    }
+
+    /** 二进制查看接口入参：绝对路径 path 或工程内 rel 二选一，必须是真实文件。 */
+    private File binaryFile(String path, String rel) throws Exception {
+        File f = null;
+        if (path != null && !path.trim().isEmpty()) {
+            f = new File(path.trim());
+        } else if (rel != null && !rel.trim().isEmpty()) {
+            Project p = session.require();
+            String safe = safeRel(rel);
+            f = p.fileInUnpacked(safe);
+            if (f == null || !f.isFile()) f = p.javaFileFor(safe);
+            if (f != null) requireInside(p, f, safe);
+        } else {
+            throw new IllegalArgumentException("缺少 path / rel");
+        }
+        if (f == null || !f.isFile()) throw new IllegalArgumentException("文件不存在: " + (path == null ? rel : path));
+        return f;
     }
 
     /** 压缩包接口入参校验：不存在 / 不支持的格式都给出可读错误。 */

@@ -25,13 +25,13 @@ import java.util.concurrent.TimeUnit;
 /** 全局配置：路径探测 + config.properties 持久化 */
 public final class Config {
     public static final String APP_NAME = "Claude 大小姐反编译工坊";
-    public static final String VERSION = "3.12.1";
+    public static final String VERSION = "3.13.0";
     /**
      * wxr 2026-12-05：构建标识（肉眼可辨的新旧版标记）。
      * 标题栏与「关于」弹窗直接显示，避免用户分不清桌面 exe 是不是最新。
      * 每次重打包桌面 exe 时更新。
      */
-    public static final String BUILD_TAG = "20261208.14";
+    public static final String BUILD_TAG = "20261209.15";
 
     /**
      * v3.4.1 支持的界面语言全集（与 MainFrame 语言菜单 / SettingsDialog 语言下拉一致）。

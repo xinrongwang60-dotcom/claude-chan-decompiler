@@ -283,10 +283,24 @@ onMounted(async () => {
   window.addEventListener('drop', async (e) => {
     e.preventDefault()
     dragging.value = false
-    const f = e.dataTransfer?.files?.[0]
-    // Electron 下 File 带 path 属性；浏览器下走 webUtils
-    const path = await filePathOf(f)
-    if (path) await handleOpen(path)
+    const files = Array.from(e.dataTransfer?.files || [])
+    // Electron 下 File 带 path 属性；浏览器下走 webUtils。逐个解析真实路径。
+    const paths: string[] = []
+    for (const f of files) {
+      const p = await filePathOf(f)
+      if (p && !paths.includes(p)) paths.push(p)
+    }
+    if (!paths.length) return
+    // v3.13.0：批量拖入——多个文件逐个打开；单个失败不影响其它，最后汇总提示。
+    let ok = 0
+    let failed = 0
+    for (const p of paths) {
+      try { await handleOpen(p); ok++ } catch { failed++ }
+    }
+    if (paths.length > 1) {
+      if (failed) ElMessage.warning(`已打开 ${ok} 个，${failed} 个失败`)
+      else ElMessage.success(`已打开 ${ok} 个文件`)
+    }
   })
   // v3.8.0 wxr：全局快捷键（与 Swing 侧保持一致）
   window.addEventListener('keydown', onGlobalKey)
@@ -343,7 +357,7 @@ function kindName(kind: string): string {
   if (kind === 'text') return '文本'
   if (kind === 'class') return 'Java class'
   if (kind === 'dex') return 'Android dex'
-  if (kind === 'binary') return '二进制'
+  if (kind === 'binary') return '二进制 (十六进制)'
   return '工程'
 }
 
@@ -403,8 +417,16 @@ async function handleOpen(path: string) {
         }
         return
       }
-      if (preSniff && preSniff.binary && sk === 'binary') {
-        ElMessage.error('这是二进制文件，不能按文本打开；请确认文件类型或使用对应预览入口')
+      // v3.13.0：无法归入 PDF/压缩包/class 的原生二进制（dll/exe/so...）
+      // 走十六进制查看器，而不是报「不能打开」或当文本吐乱码。
+      if (preSniff && preSniff.binary && (sk === 'binary' || sk === 'other')) {
+        const reused = isStandaloneOpen(path)
+        try {
+          await store.openBinary(path, preSniff.size || 0)
+          notifyOpened(base, '二进制', reused)
+        } catch (e: any) {
+          ElMessage.error(e?.message || String(e))
+        }
         return
       }
     } catch {
@@ -413,13 +435,15 @@ async function handleOpen(path: string) {
   }
   try {
     if (kind === 'office' || kind === 'image' || kind === 'audio' || kind === 'video'
-        || kind === 'pdf' || kind === 'text' || kind === 'archive') {
+        || kind === 'pdf' || kind === 'text' || kind === 'archive' || kind === 'binary') {
       const reused = isStandaloneOpen(path)
       try {
         if (kind === 'office') await store.openOffice(path)
         else if (kind === 'archive') await store.openArchive(path)
         // v3.10.6 修复：PDF 必须走媒体流式预览，不能当普通文本读。
         else if (kind === 'image' || kind === 'audio' || kind === 'video' || kind === 'pdf') await store.openMedia(path)
+        // v3.13.0：原生二进制走十六进制查看器
+        else if (kind === 'binary') await store.openBinary(path)
         else await store.openTextDocument(path)
         notifyOpened(base, kindName(kind), reused)
       } catch (e: any) {
