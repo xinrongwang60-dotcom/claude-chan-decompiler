@@ -6,7 +6,7 @@
  * 这里按页读取字节，展示 offset / hex / ASCII 三列 + 可打印字符串 +
  * PE/ELF/Mach-O 头信息。分页加载，大文件也不会卡死。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '@/api/client'
 import { useAppStore } from '@/stores/app'
@@ -126,9 +126,20 @@ watch(() => store.activeTabKey, () => {
   void loadPage(0)
 })
 
+/** v3.14.0：文件被外部改动并重新加载后，刷新头信息与当前页。 */
+function onReloadBinary() {
+  offset.value = 0
+  void loadInfo()
+  void loadPage(0)
+}
+
 onMounted(() => {
   void loadInfo()
   void loadPage(0)
+  window.addEventListener('cc-reload-binary', onReloadBinary)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('cc-reload-binary', onReloadBinary)
 })
 </script>
 

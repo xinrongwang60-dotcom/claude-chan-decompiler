@@ -1,5 +1,20 @@
 # 更新日志
 
+## 3.14.0 全面体检 + 美观动画通知（wxr 2026-12-09）
+
+- 用户要求：仔细检查所有代码和前后端有没有 bug、正不正常；能优化体验和速度的就优化；打开/关闭/复制路径/打开文件位置这些提示太简单，改成好看的、带动态效果的 UI。
+- **全面体检**：`selfcheck` 59/59、CI 11 类 0 失败、`npm run typecheck` 与 `npm run build` 均通过；审计后端 ApiRoutes/HistoryStore/BinaryDump 与前端打开/关闭/保存/历史链路，未发现功能性 bug。
+- **修复的代码质量问题**：
+  - `App.vue` 的 `dragover`/`dragleave`/`drop`/`keydown(onGlobalKey)` 四个 window 级监听此前用匿名函数注册且卸载时未移除，改为具名函数并在 `onBeforeUnmount` 正确清理，杜绝残留。
+  - `promptGoto()` 里局部变量 `t` 遮蔽 i18n 的 `t`，重命名为 `curTab`（类型检查抓到）。
+  - 外部改动检测启动时不该对全部标签并发 `stat`，改为只给当前活动标签建基线、其余惰性建立，减少启动时请求量。
+  - 二进制文件被外部改动重新加载后，`BinaryViewer` 不刷新——新增 `cc-reload-binary` 事件，查看器监听后重拉头信息与分页。
+- **美观动画通知**：新增 `composables/toast.ts`（全局通知状态，success/info/warning/error，最多 5 条堆叠）+ `components/ToastHost.vue`（右上角卡片：滑入/淡出动画、类型图标弹跳、彩色左边条、自动消失进度条、鼠标悬停暂停、路径点击复制、亮暗主题自适应）。
+  - 将打开、关闭、批量打开、复制完整路径、打开文件所在位置、保存、保存全部、另存为、导出、跳转行、主题/编码切换、外部改动重载等反馈全部替换为新通知卡；错误仍用 ElMessage.error 保证醒目。
+  - 进度条采用纯 CSS 动画 + `animationend` 关闭，零 JS 定时器开销。
+- 回归：`selfcheck` 新增「美观通知UI」静态门禁；完整 `selfcheck` 60 项、`npm run typecheck`、`npm run build` 通过；桌面包重建，latest.yml=3.14.0。
+- 版本 3.14.0 / BUILD_TAG 20261209.17；README / STABLE / CHANGELOG / AI_TOOLS / MCP / package.json(+lock) / Config 同步。
+
 ## 3.13.1 外部文件改动检测与拖放启动空白修复（wxr 2026-12-09）
 
 - 用户反馈：文件在外部被改了软件识别不到、没有提示加载；另外拖文件到图标启动后软件一片空白、打不开，要求拖动各格式都支持。

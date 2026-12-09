@@ -601,6 +601,44 @@ def check_external_change(ctx):
                "" if not missing else "缺少 " + ", ".join(missing[:6]))
 
 
+def check_toast_ui(ctx):
+    """v3.14.0：美观通知 UI 必须完整接入——组件+composable+挂载+关键操作替换。"""
+    files = {
+        "composable": os.path.join(BASE, "web", "src", "composables", "toast.ts"),
+        "host": os.path.join(BASE, "web", "src", "components", "ToastHost.vue"),
+        "app": os.path.join(BASE, "web", "src", "App.vue"),
+        "store": os.path.join(BASE, "web", "src", "stores", "app.ts"),
+        "binary": os.path.join(BASE, "web", "src", "components", "BinaryViewer.vue"),
+        "zh": os.path.join(BASE, "web", "src", "locales", "zh.ts"),
+        "en": os.path.join(BASE, "web", "src", "locales", "en.ts"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "美观通知UI", False, "读取 %s 失败: %s" % (key, e))
+            return
+    checks = {
+        "composable": ["export const toast", "ToastType", "MAX", "subscribe"],
+        "host": ["TransitionGroup", "toast-progress", "@animationend", "toast-pop", "toast-shrink"],
+        "app": ["ToastHost", "toast.success", "toast.info", "toast.warning", "toast.error",
+                "notifyOpened", "notifyClosed", "onDragOver", "onDropFiles"],
+        "store": ["cc-reload-binary"],
+        "binary": ["cc-reload-binary", "onReloadBinary"],
+        "zh": ["打开成功", "已复制路径", "关闭文件", "点击复制"],
+        "en": ["Opened successfully", "Path copied", "Close file", "Click to copy"],
+    }
+    missing = []
+    for key, needles in checks.items():
+        for needle in needles:
+            if needle not in texts[key]:
+                missing.append("%s:%s" % (key, needle))
+    ctx.record("门禁", "美观通知UI", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:6]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -627,6 +665,7 @@ def step_gates(ctx):
     check_icon_drop_open(ctx)
     check_binary_viewer(ctx)
     check_external_change(ctx)
+    check_toast_ui(ctx)
     check_startup_files_runtime(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。

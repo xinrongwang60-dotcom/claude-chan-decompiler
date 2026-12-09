@@ -23,6 +23,8 @@ import SettingsDialog from '@/components/SettingsDialog.vue'
 import EnginePanel from '@/components/EnginePanel.vue'
 import HistoryPanel from '@/components/HistoryPanel.vue'
 import PrintDialog from '@/components/PrintDialog.vue'
+import ToastHost from '@/components/ToastHost.vue'
+import { toast } from '@/composables/toast'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '@/api/client'
 
@@ -147,8 +149,8 @@ async function checkExternalChange() {
         distinguishCancelAndClose: true,
       })
       const ok = await store.reloadFromDisk(tab)
-      if (ok) ElMessage.success(t('app.externalReloaded'))
-      else ElMessage.warning(t('app.externalReopenHint'))
+      if (ok) toast.success(t('app.externalReloaded'), tab.title, { duration: 2200 })
+      else toast.warning(t('app.externalReopenHint'), tab.title, { duration: 3000 })
     } catch (e) {
       if (e === 'cancel' || e === 'close') { /* 用户忽略，保留标记不再提示 */ }
     }
@@ -157,10 +159,43 @@ async function checkExternalChange() {
   }
 }
 
+/** v3.14.0：拖放监听提成具名函数，组件卸载时可正确移除，避免 window 级残留。 */
+function onDragOver(e: DragEvent) {
+  e.preventDefault()
+  dragging.value = true
+}
+function onDragLeave(e: DragEvent) {
+  if (e.target === document.documentElement) dragging.value = false
+}
+async function onDropFiles(e: DragEvent) {
+  e.preventDefault()
+  dragging.value = false
+  const files = Array.from(e.dataTransfer?.files || [])
+  // Electron 下 File 带 path 属性；浏览器下走 webUtils。逐个解析真实路径。
+  const paths: string[] = []
+  for (const f of files) {
+    const p = await filePathOf(f)
+    if (p && !paths.includes(p)) paths.push(p)
+  }
+  if (!paths.length) return
+  // 批量拖入——多个文件逐个打开；单个失败不影响其它，最后汇总提示。
+  let ok = 0
+  let failed = 0
+  for (const p of paths) {
+    try { await handleOpen(p); ok++ } catch { failed++ }
+  }
+  if (paths.length > 1) {
+    const summary = t('app.bulkOpenResult', { ok, failed })
+    if (failed) toast.warning(t('app.bulkOpenTitle'), summary, { duration: 3000 })
+    else toast.success(t('app.bulkOpenTitle'), summary, { duration: 2800 })
+  }
+}
+
 function startExternalCheck() {
   if (extCheckTimer != null) return
-  // 打开标签时先建立基线（异步，不阻塞）
-  for (const tb of store.tabs) void store.attachDiskStat(tb)
+  // v3.14.0：只给当前活动标签建基线，其余标签切到时由 checkDiskChanged 惰性建立，
+  // 避免一次打开几十个标签就并发几十个 stat 请求拖慢启动。
+  if (store.activeTab) void store.attachDiskStat(store.activeTab)
   extCheckTimer = window.setInterval(() => { void checkExternalChange() }, 4000)
   window.addEventListener('focus', onWindowFocus)
 }
@@ -338,35 +373,9 @@ onMounted(async () => {
   void initUpdateBridge()
   // v3.13.1：启动外部文件改动检测（定时 + 窗口聚焦）。
   startExternalCheck()
-  window.addEventListener('dragover', (e) => {
-    e.preventDefault()
-    dragging.value = true
-  })
-  window.addEventListener('dragleave', (e) => {
-    if (e.target === document.documentElement) dragging.value = false
-  })
-  window.addEventListener('drop', async (e) => {
-    e.preventDefault()
-    dragging.value = false
-    const files = Array.from(e.dataTransfer?.files || [])
-    // Electron 下 File 带 path 属性；浏览器下走 webUtils。逐个解析真实路径。
-    const paths: string[] = []
-    for (const f of files) {
-      const p = await filePathOf(f)
-      if (p && !paths.includes(p)) paths.push(p)
-    }
-    if (!paths.length) return
-    // v3.13.0：批量拖入——多个文件逐个打开；单个失败不影响其它，最后汇总提示。
-    let ok = 0
-    let failed = 0
-    for (const p of paths) {
-      try { await handleOpen(p); ok++ } catch { failed++ }
-    }
-    if (paths.length > 1) {
-      if (failed) ElMessage.warning(`已打开 ${ok} 个，${failed} 个失败`)
-      else ElMessage.success(`已打开 ${ok} 个文件`)
-    }
-  })
+  window.addEventListener('dragover', onDragOver)
+  window.addEventListener('dragleave', onDragLeave)
+  window.addEventListener('drop', onDropFiles)
   // v3.8.0 wxr：全局快捷键（与 Swing 侧保持一致）
   window.addEventListener('keydown', onGlobalKey)
   // wxr 2026-12-06：点击空白 / Esc 关闭标签右键菜单
@@ -387,8 +396,12 @@ onBeforeUnmount(() => {
   }
   window.removeEventListener('mousedown', onDocMouseDown)
   window.removeEventListener('keydown', onDocKeyDown)
+  window.removeEventListener('keydown', onGlobalKey)
   window.removeEventListener('blur', closeTabMenu)
   window.removeEventListener('cc-open-settings', onOpenSettingsEvent)
+  window.removeEventListener('dragover', onDragOver)
+  window.removeEventListener('dragleave', onDragLeave)
+  window.removeEventListener('drop', onDropFiles)
   stopExternalCheck()
   clearTimeout(statTimer)
   statCache.clear()
@@ -437,23 +450,18 @@ async function backupOriginOnOpen(path: string) {
   try { await api.historyOpen(path) } catch { /* 历史备份失败不能挡住打开 */ }
 }
 
-/** 统一打开反馈：新开 / 复用区分开，提示更轻，不长时间占位。 */
+/** 统一打开反馈：新开 / 复用区分开，带动画通知卡。 */
 function notifyOpened(name: string, label = '', reused = false) {
   const suffix = label ? `${label} · ` : ''
-  ElMessage({
-    message: reused ? t('app.openedReused', { name }) : t('app.opened', { name: suffix + name }),
-    type: reused ? 'info' : 'success',
-    duration: 2200,
-  })
+  if (reused) toast.info(t('app.openedReusedTitle'), name, { duration: 2400 })
+  else toast.success(t('app.openedTitle'), suffix + name, { duration: 2600 })
 }
 
 /** 统一关闭反馈：单文件显示名字，批量显示数量。 */
 function notifyClosed(names: string[]) {
   if (!names.length) return
-  const message = names.length === 1
-    ? t('app.closed', { name: names[0] })
-    : t('app.closedMany', { n: names.length })
-  ElMessage({ message, type: 'info', duration: 1800 })
+  if (names.length === 1) toast.info(t('app.closedTitle'), names[0], { duration: 2000 })
+  else toast.info(t('app.closedTitle'), t('app.closedMany', { n: names.length }), { duration: 2000 })
 }
 
 /** 打开文件/工程（Electron 下能拿到真实路径，浏览器下退化提示）。 */
@@ -598,8 +606,8 @@ function onGlobalKey(e: KeyboardEvent) {
 
 /** 跳转到指定行。 */
 function promptGoto() {
-  const t = store.activeTab
-  if (!t) {
+  const curTab = store.activeTab
+  if (!curTab) {
     ElMessage.warning('请先打开一个文件')
     return
   }
@@ -612,7 +620,7 @@ function promptGoto() {
       }
       // 用户明确输入了行号，直接跳；旧版多绕一次 navLine 且取 min，反而跳回顶部
       window.dispatchEvent(new CustomEvent('cc-goto-line', { detail: { line: n } }))
-      ElMessage.success(`已跳转到第 ${n} 行`)
+      toast.info(t('app.jumpTitle'), t('app.jumpDetail', { n }), { duration: 1800 })
     })
     .catch(() => {
       /* 用户取消 */
@@ -769,7 +777,7 @@ async function onThemePick(th: string) {
   store.theme = th
   try {
     await api.setConfig({ theme: th })
-    ElMessage.success(t('app.themeSaved', { name: t('app.theme' + th.charAt(0).toUpperCase() + th.slice(1)) }))
+    toast.success(t('app.themeTitle'), t('app.theme' + th.charAt(0).toUpperCase() + th.slice(1)), { duration: 2000 })
   } catch (e: any) {
     store.theme = old
     ElMessage.error(e?.message || String(e))
@@ -793,7 +801,7 @@ async function onEncodingChange(enc: string) {
   }
   try {
     await store.reloadEncoding(enc)
-    ElMessage.success(t('app.encodingChanged', { name: enc }))
+    toast.success(t('app.encodingTitle'), enc, { duration: 2000 })
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }
@@ -812,7 +820,7 @@ async function doExport() {
     })
     if (!value) return
     const r = await api.exportGradle(value.trim())
-    ElMessage.success(`已导出到 ${r.dir}（依赖 ${r.deps.length} 个）`)
+    toast.success(t('app.exportTitle'), t('app.exportDetail', { dir: r.dir, n: r.deps.length }), { duration: 3200 })
   } catch (e: any) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(e?.message || String(e))
   }
@@ -990,8 +998,8 @@ async function copyPathOf(key: string) {
     return
   }
   const ok = await copyText(p)
-  if (ok) ElMessage.success('已复制完整路径：' + p)
-  else ElMessage.error('复制失败，请手动复制：' + p)
+  if (ok) toast.success(t('app.copiedTitle'), p, { duration: 3000, copyable: true })
+  else toast.error(t('app.copyFailedTitle'), p, { duration: 4000 })
 }
 
 /** 在系统文件管理器中定位并选中文件。 */
@@ -1009,13 +1017,13 @@ async function revealPathOf(key: string) {
   const w = window as any
   if (w.ccElectron?.showItemInFolder) {
     const ok = await w.ccElectron.showItemInFolder(p)
-    if (ok) ElMessage.success('已在文件管理器中定位：' + p)
-    else ElMessage.error('定位失败，文件可能已被移动或删除：' + p)
+    if (ok) toast.success(t('app.locateTitle'), p, { duration: 2600 })
+    else toast.error(t('app.locateFailedTitle'), p, { duration: 4000 })
     return
   }
   // 浏览器模式没有系统文件管理器权限，至少把路径复制出来。
   const copied = await copyText(p)
-  ElMessage.info(copied ? '浏览器模式不支持直接定位，已复制路径：' + p : '浏览器模式不支持直接定位，路径：' + p)
+  toast.info(t('app.locateFallbackTitle'), p, { duration: 3200, copyable: copied })
 }
 
 /** 对当前活动文件复制路径 / 定位。 */
@@ -1056,7 +1064,7 @@ async function onTabMenu(action: 'close' | 'others' | 'left' | 'right' | 'all' |
 async function saveAll() {
   try {
     await store.saveAll()
-    ElMessage.success('已全部保存')
+    toast.success(t('app.saveTitle'), t('app.saveAllDetail'), { duration: 2200 })
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }
@@ -1071,7 +1079,7 @@ async function saveActive() {
   }
   try {
     await store.saveTab(tab.key)
-    ElMessage.success('已保存：' + tab.title)
+    toast.success(t('app.saveTitle'), tab.title, { duration: 2200 })
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }
@@ -1093,7 +1101,7 @@ async function saveAsActive() {
   if (!dest) return
   try {
     await api.saveAs(tab.rel, dest, tab.encoding)
-    ElMessage.success('已另存为：' + dest)
+    toast.success(t('app.saveAsTitle'), dest, { duration: 3000, copyable: true })
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }
@@ -1651,6 +1659,8 @@ async function beforeUnload(e: BeforeUnloadEvent) {
         <el-button size="small" text @click="dismissUpdate">{{ $t('app.updateLater') }}</el-button>
       </div>
     </div>
+    <!-- v3.14.0：全局美观通知（打开/关闭/复制/定位等） -->
+    <ToastHost />
   </div>
 </template>
 

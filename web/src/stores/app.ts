@@ -757,6 +757,9 @@ export const useAppStore = defineStore('app', {
         if (t.kind === 'text') {
           t.detectedLang = r.lang || t.detectedLang
           window.dispatchEvent(new Event('cc-reload-text'))
+        } else if (t.kind === 'binary') {
+          // v3.14.0：二进制被外部改动重载后，让查看器重新拉取头信息与分页
+          window.dispatchEvent(new Event('cc-reload-binary'))
         }
         return true
       } catch { return false }
