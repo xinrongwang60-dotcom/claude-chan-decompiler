@@ -34,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1052,8 +1053,13 @@ def step_build(ctx):
                 n_props += 1
     icons = os.path.join(BASE, "icons")
     if os.path.isdir(icons):
+        # wxr 2026-12-10：只放行带尺寸后缀的图标，和 build_full.py 保持一致。
+        # claude_chan_master.png（1.2MB 原图）没有任何代码引用，打进 jar 纯属浪费包体。
+        _sizes = ("16", "32", "48", "64", "128", "256")
         for f in os.listdir(icons):
             if f.startswith("claude_chan_") and f.endswith(".png"):
+                if f.rsplit(".", 1)[0].rsplit("_", 1)[-1] not in _sizes:
+                    continue
                 shutil.copy(os.path.join(icons, f), os.path.join(build, "res", f))
     donate = os.path.join(BASE, "res", "donate.png")
     if os.path.isfile(donate):
@@ -1072,11 +1078,36 @@ def step_build(ctx):
     jar = os.path.join(dist, "ClaudeChan.jar")
     if os.path.isfile(jar):
         os.remove(jar)
-    code, out = run([ctx.exe("jar"), "cfe", jar, "cn.wxr.decompiler.Main", "-C", build, "."])
+    # wxr 2026-12-10：build/sources.txt 是 javac 的 @argfile，放在 jar 根目录里会被
+    # `jar cfe -C build .` 一起打进去，污染 jar 内容。打包期间临时挪到系统临时目录，
+    # 打完放回（run_ci_tests.py / ci_paths_check.py 还要读 build/sources.txt）。
+    # 注意 stash 不能放在 build/ 里面，否则换个名字照样被打进 jar。
+    stash = os.path.join(tempfile.gettempdir(), "cc_selfcheck_sources.txt")
+    moved = False
+    if os.path.isfile(listfile):
+        shutil.move(listfile, stash)
+        moved = True
+    try:
+        code, out = run([ctx.exe("jar"), "cfe", jar, "cn.wxr.decompiler.Main", "-C", build, "."])
+    finally:
+        if moved:
+            shutil.move(stash, listfile)
     ok = code == 0 and os.path.isfile(jar)
     ctx.record("构建", "打包 dist/ClaudeChan.jar", ok,
                "%.1fMB" % (os.path.getsize(jar) / 1048576.0) if ok else out.strip()[:160])
-    return ok
+    if not ok:
+        return False
+
+    # wxr 2026-12-10：jar 根目录只允许这 5 个顶层条目。曾经 sources.txt（javac @argfile）
+    # 和 claude_chan_master.png（1.2MB 无引用原图）被误打进 jar，包体白胖 1.2MB，
+    # 而且没人会发现——加一条门禁钉死。
+    allowed = {"META-INF", "Name", "cn", "org", "res", "donate.png"}
+    with zipfile.ZipFile(jar) as zf:
+        tops = {n.split("/", 1)[0] for n in zf.namelist() if n and not n.endswith("/")}
+    junk = sorted(tops - allowed)
+    ctx.record("构建", "jar 根目录无杂物", not junk,
+               "" if not junk else "多出: " + ", ".join(junk))
+    return True
 
 
 def step_tests(ctx):
