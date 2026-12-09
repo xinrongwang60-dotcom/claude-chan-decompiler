@@ -25,7 +25,7 @@ import sys
 PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 SERVER_NAME = "claudechan-decompiler"
-SERVER_VERSION = "3.18.2"
+SERVER_VERSION = "3.19.0"
 
 # 输出上限（字符），防止撑爆 Agent 上下文
 MAX_OUTPUT = 48000
@@ -161,6 +161,57 @@ def cap(text, limit=MAX_OUTPUT):
 
 
 # ---------------------------------------------------------------- 工具实现
+
+
+def _archive_spec(path, chain=None, entry=None):
+    """拼出 CLI 认的定位串：`包!内层.jar!条目`。"""
+    parts = [path]
+    for c in (chain or []):
+        if c:
+            parts.append(str(c))
+    if entry:
+        parts.append(str(entry))
+    return "!".join(parts)
+
+
+def t_archive_list(a):
+    args = ["--archive-list", _archive_spec(a["path"], a.get("chain"))]
+    if a.get("filter"):
+        args += ["--filter", a["filter"]]
+    args += ["--limit", str(int(a.get("limit", 200)))]
+    ok, out = run_cli(args)
+    return ok, cap(out)
+
+
+def t_archive_read(a):
+    ok, out = run_cli(["--archive-read", _archive_spec(a["path"], a.get("chain"), a["entry"])])
+    return ok, cap(out)
+
+
+def t_archive_write(a):
+    """原地回写包内文本条目。CLI 侧带 tmp + 原子替换，失败不会留下半个包。"""
+    args = ["--archive-write", _archive_spec(a["path"], a.get("chain"), a["entry"])]
+    if a.get("content_file"):
+        args += ["--content-file", a["content_file"]]
+    else:
+        args += ["--content", a.get("text", "")]
+    if a.get("encoding"):
+        args += ["--encoding", a["encoding"]]
+    ok, out = run_cli(args)
+    return ok, cap(out)
+
+
+def t_archive_export(a):
+    args = ["--archive-export", _archive_spec(a["path"], a.get("chain"), a["entry"])]
+    if a.get("dest"):
+        args += ["-o", a["dest"]]
+    ok, out = run_cli(args)
+    return ok, cap(out)
+
+
+def t_archive_formats(a=None):
+    ok, out = run_cli(["--archive-formats"])
+    return ok, cap(out)
 
 
 def t_list_entries(a):
@@ -668,6 +719,84 @@ TOOLS = [
             "required": ["path"],
         },
         "fn": t_list_files,
+    },
+    {
+        "name": "archive_list",
+        "title": "列归档内条目",
+        "description": "列出归档内条目（jar/war/ear/apk/aab/aar/jmod/crx/nupkg/whl/tar 等 31 种）。"
+                       "嵌套包用 chain 逐级下钻。回写前先用它确认条目路径。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "归档文件完整路径"},
+                "chain": {"type": "array", "items": {"type": "string"},
+                          "description": "嵌套包路径（可选），如 [\"inner.jar\"]"},
+                "filter": {"type": "string", "description": "条目路径子串过滤，可选"},
+                "limit": {"type": "integer", "description": "最多返回条数，默认 200", "default": 200},
+            },
+            "required": ["path"],
+        },
+        "fn": t_archive_list,
+    },
+    {
+        "name": "archive_read",
+        "title": "读归档内文本条目",
+        "description": "读取归档内文本条目（自动识别 UTF-8 / BOM / GBK）。二进制条目请用 archive_export。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "归档文件完整路径"},
+                "chain": {"type": "array", "items": {"type": "string"}, "description": "嵌套包路径（可选）"},
+                "entry": {"type": "string", "description": "包内条目路径，如 conf/app.properties"},
+            },
+            "required": ["path", "entry"],
+        },
+        "fn": t_archive_read,
+    },
+    {
+        "name": "archive_write",
+        "title": "原地回写归档内文本条目",
+        "description": "把文本写回包内指定条目（原地生效）。只重写目标条目，其余条目原样保留；"
+                       "先写临时文件再原子替换，失败不会留下半个包。"
+                       "二进制条目会被拒绝（class/图片请用 archive_export 导出后用外部工具改）。"
+                       "注意：改动后该包的签名会失效，这是格式决定的。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "归档文件完整路径"},
+                "chain": {"type": "array", "items": {"type": "string"}, "description": "嵌套包路径（可选，暂不支持回写）"},
+                "entry": {"type": "string", "description": "包内条目路径，如 conf/app.properties"},
+                "text": {"type": "string", "description": "要写入的完整文本（与 content_file 二选一）"},
+                "content_file": {"type": "string", "description": "从本地文件读内容（与 text 二选一）"},
+                "encoding": {"type": "string", "description": "写入编码，默认沿用原条目编码"},
+            },
+            "required": ["path", "entry"],
+        },
+        "fn": t_archive_write,
+    },
+    {
+        "name": "archive_export",
+        "title": "导出归档内条目到磁盘",
+        "description": "把包内任意条目（含二进制）导出到磁盘，供外部工具编辑或备份。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "归档文件完整路径"},
+                "chain": {"type": "array", "items": {"type": "string"}, "description": "嵌套包路径（可选）"},
+                "entry": {"type": "string", "description": "包内条目路径"},
+                "dest": {"type": "string", "description": "导出目标路径，缺省为当前目录下的条目文件名"},
+            },
+            "required": ["path", "entry"],
+        },
+        "fn": t_archive_export,
+    },
+    {
+        "name": "archive_formats",
+        "title": "归档格式能力清单",
+        "description": "列出可读归档格式（31 种）、tar 家族，以及明确不支持需要先转换的格式。"
+                       "判断某个文件能不能直接打开时先查它。",
+        "inputSchema": {"type": "object", "properties": {}},
+        "fn": t_archive_formats,
     },
 ]
 

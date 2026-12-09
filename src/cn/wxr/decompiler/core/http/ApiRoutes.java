@@ -190,6 +190,8 @@ public final class ApiRoutes {
             "list_entries", "find_entries", "explain_class", "read_source", "search_code",
             "api_usage", "string_refs", "security_hints", "bytecode_view", "apk_info",
             "read_file", "list_files", "read_office_document", "read_text_file",
+            // v3.19.0：包内条目读写（与 CLI --archive-* / MCP archive_* 同名同义）
+            "archive_list", "archive_read", "archive_write", "archive_export", "archive_formats",
             "decompile_all", "export_gradle", "patch_jar"};
 
     private final LocalApiServer server;

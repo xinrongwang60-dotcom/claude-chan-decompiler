@@ -79,6 +79,11 @@ public final class FormatDetect {
     private FormatDetect() {
     }
 
+    /** v3.19.0：明确不支持（需先转换）的归档扩展名，供 CLI / AI / MCP 展示完整能力边界。 */
+    public static String[] unsupportedExts() {
+        return UNSUPPORTED_EXTS.clone();
+    }
+
     /** 只按扩展名快速判断（不解文件），用于路径过滤等场合 */
     public static boolean isArchiveExt(String lowerName) {
         for (String e : ARCHIVE_EXTS) if (lowerName.endsWith("." + e)) return true;
@@ -86,8 +91,7 @@ public final class FormatDetect {
     }
 
     /** v3.18.0：识别得到但当前版本解不开（7z/rar/xz...），用于给出可执行提示。 */
-    public static boolean isUnsupportedExt(String lowerName) {
-        for (String e : UNSUPPORTED_EXTS) if (lowerName.endsWith("." + e)) return true;
+    public static boolean isUnsupportedExt(String lowerName) {        for (String e : UNSUPPORTED_EXTS) if (lowerName.endsWith("." + e)) return true;
         return false;
     }
 

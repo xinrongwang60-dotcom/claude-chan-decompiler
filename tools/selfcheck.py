@@ -131,6 +131,10 @@ CLI_CASES = [
     ("--source 找不到类", ["--source", "lib/cfr-bcv.jar", "com.foo.NoSuchClass"], 2),
     ("--office 输入不存在", ["--office", "__NOPE__.docx"], 2),
     ("--text 输入不存在", ["--text", "__NOPE__.txt"], 2),
+    # v3.19.0：包内条目读写（CLI 是 MCP / AI 工具的共同底座）
+    ("--archive-formats 正常", ["--archive-formats"], 0),
+    ("--archive-list 输入不存在", ["--archive-list", "__NOPE__.jar"], 2),
+    ("--archive-read 输入不存在", ["--archive-read", "__NOPE__.jar!a.txt"], 2),
 ]
 
 # v3.10.3 wxr：开发/配置文件后缀必须在五端一致，否则用户会遇到
@@ -1151,6 +1155,37 @@ def step_cli(ctx):
         ok = code == want
         note = "" if ok else "期望退出码 %d，实际 %d" % (want, code)
         ctx.record("CLI", name, ok, note)
+
+    # v3.19.0：包内回写闭环。CLI 是 MCP 与 AI 工具的共同底座，
+    # 这条链路坏了，三个入口会一起坏，所以钉在自检里。
+    tmpdir = tempfile.mkdtemp(prefix="cc_arc_")
+    try:
+        pkg = os.path.join(tmpdir, "demo.jar")
+        with zipfile.ZipFile(pkg, "w") as z:
+            z.writestr("conf/app.properties", "k=1\n")
+            z.writestr("a/B.class", b"\xca\xfe\xba\xbe")
+        base_cmd = [ctx.exe("java")] + JVM_ARGS + ["-Dfile.encoding=UTF-8", "-jar", jar]
+        code, out = run(base_cmd + ["--archive-write", pkg + "!conf/app.properties",
+                                    "--content", "k=2\n"], timeout=180)
+        ok = code == 0 and "ARCHIVE_WRITE_OK" in out
+        ctx.record("CLI", "包内回写（写）", ok, "" if ok else out[:160])
+        code, out = run(base_cmd + ["--archive-read", pkg + "!conf/app.properties"], timeout=180)
+        ok = code == 0 and "k=2" in out and "k=1" not in out
+        ctx.record("CLI", "包内回写（读回新内容）", ok, "" if ok else out[:160])
+        with zipfile.ZipFile(pkg) as z:
+            names = sorted(z.namelist())
+            cls_ok = z.read("a/B.class") == b"\xca\xfe\xba\xbe"
+        ok = names == ["a/B.class", "conf/app.properties"] and cls_ok
+        ctx.record("CLI", "回写只动目标条目", ok, "条目=" + str(names))
+        code, out = run(base_cmd + ["--archive-write", pkg + "!a/B.class",
+                                    "--content", "x"], timeout=180)
+        ctx.record("CLI", "二进制条目拒绝回写", code == 2, "退出码 %d" % code)
+        code, out = run(base_cmd + ["--archive-export", pkg + "!a/B.class",
+                                    "-o", os.path.join(tmpdir, "B.class")], timeout=180)
+        ok = code == 0 and "ARCHIVE_EXPORT_OK" in out
+        ctx.record("CLI", "包内条目导出", ok, "" if ok else out[:160])
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def step_integration(ctx):

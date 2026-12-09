@@ -10,7 +10,7 @@ jar/apk/dex 反编译、源码读取、全文搜索、Gradle 工程导出等能�
 - `read_file` / `list_files` 默认关闭：需设 `CLAUDECHAN_ALLOW_FS=1` 开启；可再设 `CLAUDECHAN_FS_ROOTS`（用系统路径分隔符分隔多个根目录）把访问限制在指定目录内
 - **维护约定：本文件的工具清单随每个版本更新同步**（工具增删/参数变化必须反映在这里与配套 Skill）
 
-## 暴露的 19 个工具（v3.9.0：MCP 协议 2025-06-18，兼容 2024-11-05 旧客户端）
+## 暴露的 25 个工具（v3.19.0：MCP 协议 2025-06-18，兼容 2024-11-05 旧客户端）
 
 | 工具 | 作用 |
 |---|---|
@@ -31,8 +31,15 @@ jar/apk/dex 反编译、源码读取、全文搜索、Gradle 工程导出等能�
 | **bytecode_view** | AI 任务·字节码视图：javap -p -c（需 JDK） |
 | **read_file** | 读取本地文本文件（默认 ≤100KB，UTF-8/GBK 自动回退） |
 | **list_files** | 列出本地目录（[D]/[F]，最多 500 项） |
+| **archive_list** | 列归档内条目（jar/war/apk/aab/jmod/crx/nupkg/whl/tar 等 31 种，可下钻嵌套包） |
+| **archive_read** | 读归档内文本条目（UTF-8/BOM/GBK 自动识别） |
+| **archive_write** | **原地回写**归档内文本条目（只重写目标条目，tmp + 原子替换） |
+| **archive_export** | 导出归档内任意条目（含二进制）到磁盘 |
+| **archive_formats** | 归档格式能力清单（31 种可读 + 10 种需先转换） |
 
-典型 AI 工作流：`engine_status` → `list_entries` 探路 → `find_entries` 找入口 → `explain_class` 逐类解读 → `api_usage`/`string_refs` 追踪调用与数据 → `security_hints` 扫可疑行为 → `read_class_source` 深读源码。
+典型 AI 工作流（改包内配置）：`archive_list` 找条目 → `archive_read` 看原文 → `archive_write` 回写 → `archive_read` 复核。
+
+典型 AI 工作流（读代码）：`engine_status` → `list_entries` 探路 → `find_entries` 找入口 → `explain_class` 逐类解读 → `api_usage`/`string_refs` 追踪调用与数据 → `security_hints` 扫可疑行为 → `read_class_source` 深读源码。
 
 ## 各家 Agent 接入配置
 

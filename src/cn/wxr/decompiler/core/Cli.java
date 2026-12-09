@@ -22,6 +22,7 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** 无界面命令行：反编译批处理 / 版本对比 / 依赖分析 / Gradle 导出（可进 CI） */
 public final class Cli {
@@ -37,6 +38,9 @@ public final class Cli {
                     || "--explain".equals(a) || "--entries".equals(a) || "--usage".equals(a)
                     || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)
                     || "--audit".equals(a)
+                    || "--archive-list".equals(a) || "--archive-read".equals(a)
+                    || "--archive-write".equals(a) || "--archive-export".equals(a)
+                    || "--archive-formats".equals(a)
                     || "--help".equals(a) || "-h".equals(a)
                     || "--tools".equals(a) || "--version".equals(a)
                     || "--verbose".equals(a) || "-v".equals(a)
@@ -73,6 +77,10 @@ public final class Cli {
         boolean ignoreCase = true;
         boolean md = false;
         String failOn = null;
+        // v3.19.0：包内回写相关（内容来源二选一：内联或文件）
+        String content = null;
+        String contentFile = null;
+        String encoding = null;
         List<String> pos = new ArrayList<String>();
         try {
             for (int i = 0; i < args.length; i++) {
@@ -83,7 +91,10 @@ public final class Cli {
                         || "--bench".equals(a) || "--office".equals(a) || "--text".equals(a)
                         || "--explain".equals(a) || "--entries".equals(a) || "--usage".equals(a)
                         || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)
-                        || "--audit".equals(a)) {
+                        || "--audit".equals(a)
+                        || "--archive-list".equals(a) || "--archive-read".equals(a)
+                        || "--archive-write".equals(a) || "--archive-export".equals(a)
+                        || "--archive-formats".equals(a)) {
                     cmd = a;
                 } else if ("--verbose".equals(a) || "-v".equals(a)) {
                     // v3.17.2：打开诊断日志（只写 stderr，不影响 stdout 的 JSON 输出）
@@ -116,6 +127,12 @@ public final class Cli {
                     md = true;
                 } else if ("--fail-on".equals(a)) {
                     failOn = need(args, ++i, a);
+                } else if ("--content".equals(a)) {
+                    content = need(args, ++i, a);
+                } else if ("--content-file".equals(a)) {
+                    contentFile = need(args, ++i, a);
+                } else if ("--encoding".equals(a)) {
+                    encoding = need(args, ++i, a);
                 } else if ("--help".equals(a) || "-h".equals(a)) {
                     usage();
                     return 0;
@@ -155,7 +172,7 @@ public final class Cli {
             if ("--tools".equals(cmd)) {
                 // wxr 2026-12-04: v3.4.0 AI 工具目录——任何 Agent 一条命令看清本工具全部可调用能力
                 System.out.println("AI Tools Catalog (" + Config.APP_NAME + " v" + Config.VERSION + ")");
-                System.out.println("CLI: ClaudeChanCLI.bat/sh --tools | MCP: tools/mcp/claude_chan_mcp.py (19 tools)");
+                System.out.println("CLI: ClaudeChanCLI.bat/sh --tools | MCP: tools/mcp/claude_chan_mcp.py (25 tools)");
                 System.out.println(AiBridge.catalog());
                 return 0;
             }
@@ -194,6 +211,31 @@ public final class Cli {
             if ("--text".equals(cmd)) {
                 if (pos.size() < 1) return fail("--text 需要 <文本文件>");
                 return textFile(new File(pos.get(0)), out);
+            }
+            // v3.19.0：包内条目读写（CLI / AI 工具 / MCP 共用同一条实现）
+            if ("--archive-list".equals(cmd)) {
+                if (pos.size() < 1) return fail("--archive-list 需要 <包路径>[!内层...]");
+                try { return archiveList(pos.get(0), filter, limit, out); }
+                catch (Exception e) { return failQuiet("列目录失败: " + e.getMessage()); }
+            }
+            if ("--archive-read".equals(cmd)) {
+                if (pos.size() < 1) return fail("--archive-read 需要 <包路径>!<条目>");
+                try { return archiveRead(pos.get(0), out); }
+                catch (Exception e) { return failQuiet("读取失败: " + e.getMessage()); }
+            }
+            if ("--archive-write".equals(cmd)) {
+                if (pos.size() < 1) return fail("--archive-write 需要 <包路径>!<条目>");
+                try { return archiveWrite(pos.get(0), content, contentFile, encoding, out); }
+                catch (Exception e) { return failQuiet("回写失败: " + e.getMessage()); }
+            }
+            if ("--archive-export".equals(cmd)) {
+                if (pos.size() < 1) return fail("--archive-export 需要 <包路径>!<条目>");
+                try { return archiveExport(pos.get(0), out); }
+                catch (Exception e) { return failQuiet("导出失败: " + e.getMessage()); }
+            }
+            if ("--archive-formats".equals(cmd)) {
+                try { return archiveFormats(out); }
+                catch (Exception e) { return failQuiet("读取格式清单失败: " + e.getMessage()); }
             }
             if ("--explain".equals(cmd)) {
                 if (pos.size() < 2) return fail("--explain 需要 <输入文件> <类名>");
@@ -425,6 +467,146 @@ public final class Cli {
     }
 
     /** 列出包内条目：--list <输入> [--filter 子串] [--limit n] [-o 文件] */
+    /* ==================== v3.19.0：包内条目读写（CLI / AI / MCP 共用） ==================== */
+
+    /**
+     * 解析定位串：`demo.jar!META-INF/MANIFEST.MF` → 容器 + 空 chain + 条目；
+     * `outer.zip!inner.jar!a.txt` → 容器 + [inner.jar] + a.txt。
+     * wantEntry=false（列目录）时最后一段也算 chain。
+     */
+    static Object[] splitArchiveSpec(String spec, boolean wantEntry) {
+        String[] parts = spec.split("!");
+        File container = new File(parts[0]);
+        List<String> chain = new ArrayList<String>();
+        String entry = null;
+        int end = parts.length;
+        if (wantEntry && parts.length > 1) {
+            entry = parts[parts.length - 1];
+            end = parts.length - 1;
+        }
+        for (int i = 1; i < end; i++) chain.add(parts[i]);
+        return new Object[]{container, chain, entry};
+    }
+
+    /** 打开前的统一校验：不存在 / 格式不支持时给出可执行提示。 */
+    private static String archivePrecheck(File container) {
+        if (!container.exists()) return "输入不存在: " + container.getAbsolutePath();
+        if (ArchiveBrowser.canOpen(container)) return null;
+        String why = ArchiveBrowser.unsupportedReason(container.getName());
+        return why != null ? why : "不是可读的归档: " + container.getName();
+    }
+
+    @SuppressWarnings("unchecked")
+    public static int archiveList(String spec, String filter, int limit, String outPath) throws Exception {
+        Object[] loc = splitArchiveSpec(spec, false);
+        File container = (File) loc[0];
+        List<String> chain = (List<String>) loc[1];
+        String bad = archivePrecheck(container);
+        if (bad != null) return failQuiet(bad);
+        Map<String, Object> r = ArchiveBrowser.list(container, chain);
+        List<Map<String, Object>> entries = (List<Map<String, Object>>) r.get("entries");
+        String f = filter == null ? "" : filter.toLowerCase();
+        List<Map<String, Object>> shown = new ArrayList<Map<String, Object>>();
+        for (Map<String, Object> e : entries) {
+            if (!f.isEmpty() && !String.valueOf(e.get("path")).toLowerCase().contains(f)) continue;
+            shown.add(e);
+        }
+        int total = shown.size();
+        int n = Math.min(total, limit);
+        StringBuilder sb = new StringBuilder();
+        sb.append("ARCHIVE_LIST_OK input=").append(container.getName())
+          .append(" entries=").append(total)
+          .append(" truncated=").append(total > limit);
+        if (!chain.isEmpty()) sb.append(" chain=").append(chain);
+        sb.append('\n');
+        for (int i = 0; i < n; i++) {
+            Map<String, Object> e = shown.get(i);
+            sb.append(Boolean.TRUE.equals(e.get("dir")) ? "d " : "- ")
+              .append(e.get("path")).append('\t').append(e.get("size")).append('\n');
+        }
+        return aiOut(sb.toString(), outPath);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static int archiveRead(String spec, String outPath) throws Exception {
+        Object[] loc = splitArchiveSpec(spec, true);
+        File container = (File) loc[0];
+        List<String> chain = (List<String>) loc[1];
+        String entry = (String) loc[2];
+        if (entry == null) return fail("--archive-read 需要 <包路径>!<条目>");
+        String bad = archivePrecheck(container);
+        if (bad != null) return failQuiet(bad);
+        Map<String, Object> r = ArchiveBrowser.readText(container, chain, entry);
+        String head = "ARCHIVE_READ_OK entry=" + entry + " encoding=" + r.get("encoding")
+                + " size=" + r.get("size");
+        return aiOut(head + "\n" + r.get("text"), outPath);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static int archiveWrite(String spec, String content, String contentFile,
+                                   String encoding, String outPath) throws Exception {
+        Object[] loc = splitArchiveSpec(spec, true);
+        File container = (File) loc[0];
+        List<String> chain = (List<String>) loc[1];
+        String entry = (String) loc[2];
+        if (entry == null) return fail("--archive-write 需要 <包路径>!<条目>");
+        if (content == null && contentFile == null)
+            return fail("--archive-write 需要 --content \"文本\" 或 --content-file <文件>");
+        String bad = archivePrecheck(container);
+        if (bad != null) return failQuiet(bad);
+        // 嵌套包不写：内层包要先解出来单独处理，半吊子写入只会把包弄坏
+        if (!chain.isEmpty())
+            return failQuiet("嵌套压缩包暂不支持回写（chain=" + chain + "），请先 --archive-export 导出内层包再单独修改");
+        String text = content;
+        if (text == null) {
+            File cf = new File(contentFile);
+            if (!cf.isFile()) return failQuiet("内容文件不存在: " + cf.getAbsolutePath());
+            text = TextFile.read(cf);
+        }
+        Map<String, Object> r = ArchiveBrowser.writeText(container, chain, entry, text, encoding);
+        String msg = "ARCHIVE_WRITE_OK entry=" + entry + " size=" + r.get("size")
+                + " encoding=" + r.get("encoding") + " totalEntries=" + r.get("totalEntries")
+                + "\n注意：改动后该包的签名会失效（格式决定，任何工具都一样）";
+        return aiOut(msg, outPath);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static int archiveExport(String spec, String destPath) throws Exception {
+        Object[] loc = splitArchiveSpec(spec, true);
+        File container = (File) loc[0];
+        List<String> chain = (List<String>) loc[1];
+        String entry = (String) loc[2];
+        if (entry == null) return fail("--archive-export 需要 <包路径>!<条目>");
+        String bad = archivePrecheck(container);
+        if (bad != null) return failQuiet(bad);
+        File dest = destPath == null
+                ? new File(new File(entry).getName())
+                : new File(destPath);
+        File outFile = ArchiveBrowser.exportEntry(container, chain, entry, dest);
+        System.out.println("ARCHIVE_EXPORT_OK " + outFile.getAbsolutePath() + " size=" + outFile.length());
+        return 0;
+    }
+
+    public static int archiveFormats(String outPath) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        sb.append("ARCHIVE_FORMATS_OK zip=").append(FormatDetect.ZIP_EXTS.length)
+          .append(" tar=").append(FormatDetect.TAR_EXTS.length)
+          .append(" unsupported=").append(FormatDetect.unsupportedExts().length).append('\n');
+        sb.append("可读归档: ").append(joinExts(FormatDetect.ZIP_EXTS)).append('\n');
+        sb.append("tar 家族: ").append(joinExts(FormatDetect.TAR_EXTS)).append('\n');
+        sb.append("需先转换: ").append(joinExts(FormatDetect.unsupportedExts())).append('\n');
+        return aiOut(sb.toString(), outPath);
+    }
+
+    private static String joinExts(String[] exts) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < exts.length; i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(exts[i]);
+        }
+        return sb.toString();
+    }
+
     public static int list(File input, String filter, int limit, String outPath) {
         if (!input.exists() && !input.isDirectory())
             return failQuiet("输入不存在: " + input.getAbsolutePath());
@@ -732,6 +914,17 @@ public final class Cli {
         System.out.println("      办公文档纯文本抽取：正文/表格/幻灯片/备注按可读格式输出（只读，不解压）");
         System.out.println("  --text <文本文件> [-o 文本]");
         System.out.println("      稳健读文本：UTF-8/BOM/GBK 自动识别，超大文件拒绝");
+        System.out.println("  ---- v3.19.0 包内条目读写（31 种归档，含 jmod/crx 私有头）----");
+        System.out.println("  --archive-list <包>[!内层...] [--filter 子串] [--limit N]");
+        System.out.println("      列归档内条目（jar/war/ear/apk/aab/aar/jmod/crx/nupkg/whl/tar…）");
+        System.out.println("  --archive-read <包>!<条目>");
+        System.out.println("      读包内文本条目（编码自动识别）");
+        System.out.println("  --archive-write <包>!<条目> --content \"文本\" | --content-file <文件> [--encoding 编码]");
+        System.out.println("      原地回写：只重写目标条目，tmp + 原子替换；二进制条目会被拒绝");
+        System.out.println("  --archive-export <包>!<条目> [-o 目标路径]");
+        System.out.println("      导出包内任意条目到磁盘（二进制改外部工具用）");
+        System.out.println("  --archive-formats");
+        System.out.println("      归档格式能力清单（可读 31 种 / tar 家族 / 需先转换的格式）");
         System.out.println("  ---- v3.0.0 AI 专用任务工具（输出结构化文本，-o 可写文件）----");
         System.out.println("  --explain <输入> <类名> [-o 文件]");
         System.out.println("      类解读：声明/注解/字段/方法/外部调用/字符串常量 + 反编译源码");

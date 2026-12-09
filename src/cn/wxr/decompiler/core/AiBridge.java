@@ -63,13 +63,18 @@ public final class AiBridge {
         sb.append("  read_office_document {path:D:\\a\\b.docx}  抽 Office/ODF 文档文本（只读）\n");
         sb.append("  read_text_file {path:D:\\a\\b.txt}         稳健读文本（UTF-8/BOM/GBK）\n");
         sb.append("  list_files {path:D:\\dir}                 列本地目录\n");
+        sb.append("  archive_list {path:D:\\a.jar, filter:conf} 列归档内条目（jar/war/apk/aab/jmod/crx…31 种）\n");
+        sb.append("  archive_read {path:D:\\a.jar, entry:conf/app.properties} 读归档内文本条目\n");
+        sb.append("  archive_export {path:D:\\a.jar, entry:a/b/C.class, dest:D:\\C.class} 导出条目到磁盘\n");
+        sb.append("  archive_formats {}                       列出可读/需转换的归档格式清单\n");
         if (full) {
             sb.append("【完全权限】以下写操作可用：\n");
             sb.append("  decompile_all {}                         全量反编译当前包（返回输出目录）\n");
             sb.append("  export_gradle {dir:D:\\out}               导出 Gradle 工程\n");
             sb.append("  patch_jar {src:[com/foo/A.java,...]}     把已编辑源码编译回打进 <原名>_patched.jar\n");
+            sb.append("  archive_write {path:D:\\a.jar, entry:conf/app.properties, text:...} 原地回写归档内文本条目\n");
         } else {
-            sb.append("【当前权限=仅本工具只读】写操作（全量反编译/导出工程/打补丁）不可用。\n");
+            sb.append("【当前权限=仅本工具只读】写操作（全量反编译/导出工程/打补丁/回写包内条目）不可用。\n");
         }
         sb.append("所有 {input} 类参数均作用于当前目标文件，无需传。结果以 TOOL_RESULT 回喂。\n");
         return sb.toString();
@@ -130,6 +135,17 @@ public final class AiBridge {
         if ("read_text_file".equals(name))
             return TextFile.read(new File(argStr(args, "path")));
         if ("list_files".equals(name))      return listFiles(new File(argStr(args, "path")));
+        // v3.19.0：包内条目（归档覆盖 31 种格式，含 jmod / crx 私有头）
+        if ("archive_list".equals(name))
+            return archiveListText(archiveTarget(input, args), argStrList(args, "chain"),
+                    argStr(args, "filter"), argInt(args, "limit", 200));
+        if ("archive_read".equals(name))
+            return archiveReadText(archiveTarget(input, args), argStrList(args, "chain"),
+                    argStr(args, "entry"));
+        if ("archive_export".equals(name))
+            return archiveExportFile(archiveTarget(input, args), argStrList(args, "chain"),
+                    argStr(args, "entry"), argStr(args, "dest"));
+        if ("archive_formats".equals(name)) return archiveFormatsText();
         // 写操作（仅 full 档）
         if (full) {
             if ("decompile_all".equals(name)) {
@@ -148,6 +164,9 @@ public final class AiBridge {
                 return "GRADLE_OK\n工程目录: " + target.getAbsolutePath()
                         + "\n推断依赖: " + r.deps + "\n文件数: " + countJava(target);
             }
+            if ("archive_write".equals(name))
+                return archiveWriteText(archiveTarget(input, args), argStrList(args, "chain"),
+                        argStr(args, "entry"), argStr(args, "text"), argStr(args, "encoding"));
             if ("patch_jar".equals(name)) {
                 Project p = Project.open(input, null);
                 List<String> srcs = argStrList(args, "src");
@@ -203,6 +222,92 @@ public final class AiBridge {
             return java.util.Arrays.asList(((String) v).split("[;,\\s]+"));
         }
         return null;
+    }
+
+    /* ==================== v3.19.0：包内条目（CLI / AI / MCP 同一套语义） ==================== */
+
+    /** 归档工具的目标文件：优先 args.path，缺省用当前工程文件。 */
+    private static File archiveTarget(File input, Map<String, Object> args) {
+        String p = argStr(args, "path");
+        return (p == null || p.trim().isEmpty()) ? input : new File(p.trim());
+    }
+
+    /** 统一前置校验；返回 null 表示可继续。 */
+    private static String archiveBad(File f) {
+        if (f == null) return "FAIL 没有可操作的文件";
+        if (!f.exists()) return "FAIL 输入不存在: " + f.getAbsolutePath();
+        if (ArchiveBrowser.canOpen(f)) return null;
+        String why = ArchiveBrowser.unsupportedReason(f.getName());
+        return "FAIL " + (why != null ? why : "不是可读的归档: " + f.getName());
+    }
+
+    private static String archiveListText(File f, List<String> chain, String filter, int limit)
+            throws Exception {
+        String bad = archiveBad(f);
+        if (bad != null) return bad;
+        Map<String, Object> r = ArchiveBrowser.list(f, chain);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> entries = (List<Map<String, Object>>) r.get("entries");
+        String kw = filter == null ? "" : filter.toLowerCase();
+        StringBuilder sb = new StringBuilder();
+        int total = 0;
+        int shown = 0;
+        for (Map<String, Object> e : entries) {
+            String path = String.valueOf(e.get("path"));
+            if (!kw.isEmpty() && !path.toLowerCase().contains(kw)) continue;
+            total++;
+            if (shown >= limit) continue;
+            sb.append(Boolean.TRUE.equals(e.get("dir")) ? "d " : "- ")
+              .append(path).append('\t').append(e.get("size")).append('\n');
+            shown++;
+        }
+        return "ARCHIVE_LIST_OK input=" + f.getName() + " entries=" + total
+                + " truncated=" + (total > shown)
+                + (chain == null || chain.isEmpty() ? "" : " chain=" + chain) + "\n" + sb;
+    }
+
+    private static String archiveReadText(File f, List<String> chain, String entry) throws Exception {
+        String bad = archiveBad(f);
+        if (bad != null) return bad;
+        if (entry == null || entry.trim().isEmpty()) return "FAIL 缺少 entry（包内条目路径）";
+        Map<String, Object> r = ArchiveBrowser.readText(f, chain, entry.trim());
+        return "ARCHIVE_READ_OK entry=" + entry + " encoding=" + r.get("encoding")
+                + " size=" + r.get("size") + "\n" + r.get("text");
+    }
+
+    private static String archiveWriteText(File f, List<String> chain, String entry,
+                                           String text, String encoding) throws Exception {
+        String bad = archiveBad(f);
+        if (bad != null) return bad;
+        if (entry == null || entry.trim().isEmpty()) return "FAIL 缺少 entry（包内条目路径）";
+        if (text == null) return "FAIL 缺少 text（要写入的文本内容）";
+        if (chain != null && !chain.isEmpty())
+            return "FAIL 嵌套压缩包暂不支持回写（chain=" + chain + "），请先 archive_export 导出内层包单独修改";
+        Map<String, Object> r = ArchiveBrowser.writeText(f, chain, entry.trim(), text, encoding);
+        return "ARCHIVE_WRITE_OK entry=" + entry + " size=" + r.get("size")
+                + " encoding=" + r.get("encoding") + " totalEntries=" + r.get("totalEntries")
+                + "\n注意：改动后该包的签名会失效（格式决定，任何工具都一样）";
+    }
+
+    private static String archiveExportFile(File f, List<String> chain, String entry, String dest)
+            throws Exception {
+        String bad = archiveBad(f);
+        if (bad != null) return bad;
+        if (entry == null || entry.trim().isEmpty()) return "FAIL 缺少 entry（包内条目路径）";
+        File target = (dest == null || dest.trim().isEmpty())
+                ? new File(new File(entry).getName())
+                : new File(dest.trim());
+        File out = ArchiveBrowser.exportEntry(f, chain, entry.trim(), target);
+        return "ARCHIVE_EXPORT_OK " + out.getAbsolutePath() + " size=" + out.length();
+    }
+
+    private static String archiveFormatsText() {
+        return "ARCHIVE_FORMATS_OK zip=" + FormatDetect.ZIP_EXTS.length
+                + " tar=" + FormatDetect.TAR_EXTS.length
+                + " unsupported=" + FormatDetect.unsupportedExts().length
+                + "\n可读归档: " + String.join(", ", FormatDetect.ZIP_EXTS)
+                + "\ntar 家族: " + String.join(", ", FormatDetect.TAR_EXTS)
+                + "\n需先转换: " + String.join(", ", FormatDetect.unsupportedExts());
     }
 
     private static String readFile(File f, int maxKB) throws Exception {
