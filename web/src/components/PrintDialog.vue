@@ -110,7 +110,7 @@ function closeDoc() {
   renderSeq++
   const old = pdfDoc
   pdfDoc = null
-  try { old && old.destroy && old.destroy() } catch { /* ignore */ }
+  try { if (old && old.destroy) old.destroy() } catch { /* ignore */ }
 }
 
 async function refreshPrinters() {

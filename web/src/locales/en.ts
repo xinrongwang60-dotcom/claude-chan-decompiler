@@ -130,6 +130,9 @@ export default {
     welcome2: 'apk / dex converted to class first, APK resources browsable at the same time',
     welcome3: 'All text types are viewable and editable: java xml json yml sql js css md…',
     welcome4: 'Binary files get a hex preview',
+    demoButton: 'Load built-in demo and try it',
+    demoUnavailableTitle: 'Demo unavailable',
+    demoUnavailableSub: 'Drag a file in, or open it from the File menu',
     dropHint: 'Release to open',
   },
   tree: {

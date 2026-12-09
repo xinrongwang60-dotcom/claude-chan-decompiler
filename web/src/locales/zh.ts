@@ -132,6 +132,9 @@ export default {
     welcome2: 'apk / dex 先转 class 再反编译，APK 资源同时可浏览',
     welcome3: '文本类全部可看可改：java xml json yml sql js css md…',
     welcome4: '二进制文件给十六进制预览',
+    demoButton: '加载内置示例，先跑一遍',
+    demoUnavailableTitle: '示例不可用',
+    demoUnavailableSub: '请直接拖入文件，或用文件菜单打开',
     dropHint: '松开即可打开',
   },
   tree: {

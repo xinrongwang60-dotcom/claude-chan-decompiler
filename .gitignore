@@ -33,6 +33,9 @@ _test/cn/wxr/decompiler/core/*
 
 任务-反编译工具.md
 
+# v3.16.0：内置示例工程的编译中间产物（demo.jar 本身入库，classes 不入库）
+demo/classes/
+
 _release/
 
 # v3.8.0 wxr：Vue 前端工程的构建产物与依赖，不入库

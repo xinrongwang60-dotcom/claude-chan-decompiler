@@ -675,6 +675,91 @@ def check_archive_left_tree(ctx):
                "" if not missing else "缺少/残留 " + ", ".join(missing[:6]))
 
 
+def check_open_source_health(ctx):
+    """v3.16.0：开源与工程卫生——LICENSE/CONTRIBUTING、前端测试与 lint、包体瘦身、示例工程。"""
+    missing = []
+
+    # 1) 开源基础文件
+    lic = os.path.join(BASE, "LICENSE")
+    if not os.path.isfile(lic):
+        missing.append("缺少 LICENSE")
+    else:
+        with open(lic, "r", encoding="utf-8") as fh:
+            if "MIT License" not in fh.read():
+                missing.append("LICENSE 非 MIT")
+    if not os.path.isfile(os.path.join(BASE, "CONTRIBUTING.md")):
+        missing.append("缺少 CONTRIBUTING.md")
+
+    # 2) 前端测试与 lint 配置 + 脚本
+    for rel in ("web/vitest.config.ts", "web/eslint.config.js", "web/src/utils/fileKind.test.ts"):
+        if not os.path.isfile(os.path.join(BASE, rel)):
+            missing.append("缺少 " + rel)
+    pkg_path = os.path.join(BASE, "web", "package.json")
+    try:
+        import json as _json
+        with open(pkg_path, "r", encoding="utf-8") as fh:
+            pkg = _json.load(fh)
+        scripts = pkg.get("scripts", {})
+        for s in ("test", "lint", "typecheck"):
+            if s not in scripts:
+                missing.append("package.json 缺脚本 " + s)
+        dev = pkg.get("devDependencies", {})
+        for d in ("vitest", "eslint"):
+            if d not in dev:
+                missing.append("缺 devDependency " + d)
+    except Exception as e:
+        missing.append("读 package.json 失败: %s" % e)
+
+    # 3) 包体瘦身配置
+    eb = os.path.join(BASE, "web", "electron-builder.config.ts")
+    try:
+        with open(eb, "r", encoding="utf-8") as fh:
+            ebt = fh.read()
+        if "compression" not in ebt or "'normal'" not in ebt:
+            missing.append("electron-builder 未用 normal 压缩")
+        if "electronLanguages" not in ebt:
+            missing.append("未裁剪 electronLanguages")
+        if "demo/demo.jar" not in ebt:
+            missing.append("示例工程未打进 extraResources")
+    except Exception as e:
+        missing.append("读 electron-builder.config.ts 失败: %s" % e)
+
+    # 4) 示例工程与「一键加载示例」链路
+    if not os.path.isfile(os.path.join(BASE, "demo", "demo.jar")):
+        missing.append("缺少 demo/demo.jar")
+    for rel, needles in (
+        ("web/electron/main.cjs", ["cc-demo-file"]),
+        ("web/electron/preload.cjs", ["getDemoFile"]),
+        ("web/src/App.vue", ["openDemo", "ccElectron?.getDemoFile"]),
+        ("web/src/locales/zh.ts", ["demoButton"]),
+        ("web/src/locales/en.ts", ["demoButton"]),
+    ):
+        p = os.path.join(BASE, rel)
+        try:
+            with open(p, "r", encoding="utf-8") as fh:
+                t = fh.read()
+            for n in needles:
+                if n not in t:
+                    missing.append("%s 缺 %s" % (rel, n))
+        except Exception as e:
+            missing.append("读 %s 失败: %s" % (rel, e))
+
+    # 5) CI 桌面包 job 必须显式 --publish never（避免缺 GH_TOKEN 时 failure）
+    wf = os.path.join(BASE, ".github", "workflows", "release.yml")
+    try:
+        with open(wf, "r", encoding="utf-8") as fh:
+            wft = fh.read()
+        if "--publish never" not in wft:
+            missing.append("CI 未加 --publish never")
+        if "CC_COMPRESSION" not in wft:
+            missing.append("CI 未设 CC_COMPRESSION")
+    except Exception as e:
+        missing.append("读 release.yml 失败: %s" % e)
+
+    ctx.record("门禁", "开源卫生与包体瘦身", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:8]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -703,6 +788,7 @@ def step_gates(ctx):
     check_external_change(ctx)
     check_toast_ui(ctx)
     check_archive_left_tree(ctx)
+    check_open_source_health(ctx)
     check_startup_files_runtime(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。

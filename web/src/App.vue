@@ -467,6 +467,21 @@ function notifyClosed(names: string[]) {
   else toast.info(t('app.closedTitle'), t('app.closedMany', { n: names.length }), { duration: 2000 })
 }
 
+/** v3.16.0：一键加载内置示例工程，让新用户点一下就跑通反编译。 */
+async function openDemo() {
+  const w = window as any
+  try {
+    const p: string | null = await w.ccElectron?.getDemoFile?.()
+    if (p) {
+      await handleOpen(p)
+      return
+    }
+    toast.info(t('app.demoUnavailableTitle'), t('app.demoUnavailableSub'))
+  } catch (e: any) {
+    toast.warning(t('app.demoUnavailableTitle'), String(e?.message || e))
+  }
+}
+
 /** 打开文件/工程（Electron 下能拿到真实路径，浏览器下退化提示）。 */
 /** v3.9.0 wxr：办公文档 / 图片 / 音视频 / 普通文本都不进"解包工程"流程 */
 async function handleOpen(path: string) {
@@ -1478,6 +1493,9 @@ async function beforeUnload(e: BeforeUnloadEvent) {
               <li>{{ $t('app.welcome3') }}</li>
               <li>{{ $t('app.welcome4') }}</li>
             </ul>
+            <div class="cc-empty-actions">
+              <el-button type="primary" @click="openDemo">{{ $t('app.demoButton') }}</el-button>
+            </div>
             <div class="cc-empty-keys">
               <span><b>Ctrl+F</b> 查找</span>
               <span><b>Ctrl+H</b> 替换</span>
@@ -1972,6 +1990,10 @@ async function beforeUnload(e: BeforeUnloadEvent) {
   padding-left: 18px;
   line-height: 1.9;
   color: var(--el-text-color-regular);
+}
+
+.cc-empty-actions {
+  margin: 0 0 16px;
 }
 
 .cc-empty-keys {

@@ -1,5 +1,35 @@
 # 更新日志
 
+## 3.16.0 开源卫生 + 包体瘦身 + 前端测试（wxr 2026-12-09）
+
+本轮按「产品实用性审计」的结论集中补齐工程与体验短板，不改功能逻辑。
+
+### 包体瘦身（最影响下载意愿）
+- `electron-builder.config.ts` 的 `compression` 从 `store`（完全不压缩）改为默认 `normal`；CI 发版设 `CC_COMPRESSION=maximum`。此前 MSI 高达 357MB、EXE 132MB，是同类工具（jadx ~45MB / Recaf ~50MB）的 7 倍以上。
+- 新增 `electronLanguages: ['zh-CN', 'en-US']`，裁掉 Electron 自带 40+ 个 Chromium 语言包（约 41MB），只保留中英文；应用自身的 12 语言 UI 不受影响（走 app 内 i18n）。
+
+### CI 发版闭环
+- 修复 `release.yml` 的 `electron-installer` job 长期 failure：根因是 electron-builder 检测到 publish 配置后尝试自动发布、缺 `GH_TOKEN` 报错。改为显式 `--publish never`（发布交给 softprops 步骤），并注入 `GH_TOKEN` 双保险。
+- CI 的 Electron job 增加 `npm test` 与 `npm run lint` 门禁。
+
+### 开源基础文件
+- 新增 `LICENSE`（MIT）——此前无许可证，法律上属于「保留所有权利」，挡住所有合法使用与贡献。
+- 新增 `CONTRIBUTING.md`：开发环境、构建、测试、代码规范、PR 流程、版本号同步清单。
+
+### 前端测试与规范
+- 引入 Vitest：新增 `web/vitest.config.ts` 与首个测试 `src/utils/fileKind.test.ts`（17 个用例，覆盖格式判定优先级、svg 归类、无扩展名、大小写、MIME 映射等真实踩过的坑）。
+- 引入 ESLint 9 flat config：`web/eslint.config.js`，起步以官方推荐为基线，重点拦 `no-debugger` / `no-duplicate-case` / `no-unreachable` 等真问题；`no-undef` 在 TS 中关闭（由 vue-tsc 负责）。
+- `package.json` 新增 `test` / `test:watch` / `test:cov` / `lint` / `lint:fix` 脚本。
+- 顺手修 `PrintDialog.vue` 一处 `old && old.destroy && old.destroy()` 的表达式语句（改为显式 `if`）。
+
+### 上手引导
+- 新增内置示例工程 `demo/demo.jar`（含泛型 / lambda / 内部类 / switch 的 `Inventory` 与入口 `Demo`，仅 4KB），随安装包打进 `resources/demo/`。
+- 主进程新增 `cc-demo-file` IPC、preload 暴露 `getDemoFile()`，空状态欢迎页新增「加载内置示例，先跑一遍」按钮——新用户点一下即可跑通反编译全流程。
+
+### 文档
+- README 首屏重构：一句话价值 + 「与 jadx / jd-gui 的关键区别」对比表 + 3 步快速开始；53 项功能清单收进 `<details>` 折叠区，首屏只留「支持格式总览」。
+- `selfcheck` 新增「开源卫生与包体瘦身」门禁（62 项），锁住 LICENSE/CONTRIBUTING、前端测试与 lint、压缩与 locales 裁剪、示例工程链路、CI `--publish never` 等不回退。
+
 ## 3.15.0 压缩包目录树移到左侧面板（wxr 2026-12-09）
 
 - 用户反馈（附截图）：打开 zip 后压缩包目录树显示在中间标签页里，左侧主文件树面板却是「尚未打开文件」空白，树的显示位置不对。要求打开压缩包时目录树在左边。

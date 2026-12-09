@@ -456,6 +456,21 @@ ipcMain.on('cc-quit', () => {
 ipcMain.handle('cc-backend-info', () => backendInfo || null)
 
 /**
+ * v3.16.0：返回内置示例工程 jar 的路径，供首次使用「一键加载示例」。
+ * 打包后位于 resources/demo/demo.jar；开发模式下取仓库根 demo/demo.jar。
+ */
+ipcMain.handle('cc-demo-file', () => {
+  const p = isDev
+    ? path.join(__dirname, '../../demo/demo.jar')
+    : resourcePath('demo', 'demo.jar')
+  try {
+    return existsSync(p) ? p : null
+  } catch {
+    return null
+  }
+})
+
+/**
  * v3.8.0 wxr：同步取后端信息（preload 用）。
  * preload 在页面 load 之前执行，这里必须能同步返回，否则页面拿不到 token。
  */

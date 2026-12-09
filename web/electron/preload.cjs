@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('ccElectron', {
    * 前端就绪后拉取并逐个 handleOpen；采用拉取而非推送，避免首屏竞态丢文件。
    */
   consumeOpenFiles: () => ipcRenderer.invoke('cc-consume-open-files'),
+  /** v3.16.0：取内置示例工程 jar 路径（首次使用「一键加载示例」）。 */
+  getDemoFile: () => ipcRenderer.invoke('cc-demo-file'),
   /** 又有新文件进队列（已运行时再次拖到图标），收到后重新拉取。 */
   onOpenFilesAvailable: (cb) => {
     const listener = () => { try { cb && cb() } catch { /* ignore */ } }

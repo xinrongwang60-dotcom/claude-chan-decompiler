@@ -51,6 +51,8 @@ const config: Configuration = {
     { from: '../dist/lib', to: 'app/lib' },
     { from: '../dist/themes', to: 'app/themes' },
     { from: './runtime_jre', to: 'runtime' },
+    // v3.16.0：内置示例工程，首次打开可一键加载跑通反编译
+    { from: '../demo/demo.jar', to: 'demo/demo.jar' },
   ],
   win: {
     target: [
@@ -79,9 +81,18 @@ const config: Configuration = {
     // 统一交给 win.artifactName 的 ${ext} 决定：nsis→.exe，msi→.msi。
   },
 
-  // wxr 2026-12-04：本机 'maximum' 压缩 188MB 内置 runtime 要 20+ 分钟，
-  // 改用 'store'（不压缩，秒级）保证本地验证可迭代；CI 发版不受影响（那里没有本机这把慢盘）。
-  compression: 'store',
+  // v3.16.0 wxr：体积优化。
+  // 之前用 'store'（完全不压缩）本地打包秒级，但发出去的 MSI 高达 357MB、EXE 132MB，
+  // 是同类工具（jadx ~45MB / Recaf ~50MB）的 7 倍以上，直接影响用户下载意愿。
+  // 现在：本地默认 'normal'（几分钟、体积砍半），CI 发版设 CC_COMPRESSION=maximum（体积最小）。
+  // 需要本地快速迭代时可用 CC_COMPRESSION=store 临时回退。
+  compression: (process.env.CC_COMPRESSION as Configuration['compression']) || 'normal',
+
+  // v3.16.0 wxr：裁剪 Electron 自带的 Chromium 语言包（默认 40+ 种、约 41MB）。
+  // 这些只影响 Chromium 自身的界面文案（右键菜单等），与本应用 12 语言 UI（走 app 内 i18n）无关。
+  // 只保留中英文，其余语言由 Chromium 自动回落 en-US，可省约 30MB+。
+  electronLanguages: ['zh-CN', 'en-US'],
+
   asar: true,
 }
 

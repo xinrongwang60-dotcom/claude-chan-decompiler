@@ -372,6 +372,9 @@ jobs:
           # electron-builder 命令根本不存在（npx 会去网上下错版本）。
           npm ci --no-audit --no-fund --include=dev
           npm run typecheck
+          # v3.16.0：前端单元测试 + lint 纳入 CI 门禁
+          npm test
+          npm run lint
           npm run build:only
           # 内置精简 JRE：用户免装 JDK
           # jdk.httpserver 必须带上——HTTP 桥接层用 com.sun.net.httpserver，缺了后端直接 NoClassDefFoundError
@@ -397,7 +400,15 @@ jobs:
             $env:CC_ELECTRON_DIST = (Resolve-Path node_modules/electron/dist).Path
             Write-Host "electronDist: $env:CC_ELECTRON_DIST"
           }
-          npx electron-builder --config electron-builder.config.ts --win nsis msi
+          # v3.16.0 wxr：CI 发版用最大压缩，安装包体积最小（本地默认 normal 便于迭代）。
+          $env:CC_COMPRESSION = 'maximum'
+          # v3.16.0 wxr：修复 electron-installer job 一直 failure 的根因——
+          # electron-builder 检测到 config 里的 publish(github) 后会尝试自动发布，
+          # 缺 GH_TOKEN 就报 "GitHub Personal Access Token is not set" 并让整个 job 失败。
+          # 这里显式 --publish never：发布交给后面的 softprops/action-gh-release 步骤，
+          # electron-builder 只负责出包。GH_TOKEN 也一并注入做双保险。
+          $env:GH_TOKEN = $env:GITHUB_TOKEN
+          npx electron-builder --config electron-builder.config.ts --win nsis msi --publish never
           Get-ChildItem release | Select-Object Name, Length
 
       - name: Upload artifact

@@ -2,11 +2,28 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-> 🟢 **当前版本 v3.15.0（2026-12-09）** — Vue 3 + Electron 唯一正式界面；压缩包目录树移到左侧文件树面板逐级浏览，中间专注内容预览，不再"左侧空白"。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
+> 🟢 **当前版本 v3.16.0（2026-12-09）** — Vue 3 + Electron 唯一正式界面。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
 
-![Version](https://img.shields.io/badge/version-3.15.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange) ![Engines](https://img.shields.io/badge/engines-Fernflower%20%7C%20CFR%20%7C%20jadx-teal) ![Formats](https://img.shields.io/badge/formats-jar%20%7C%20apk%20%7C%20dex%20%7C%20zip%20%7C%20office%20%7C%20PDF-orange) ![AI/MCP](https://img.shields.io/badge/AI%2FMCP-15%20tools-purple) ![i18n](https://img.shields.io/badge/i18n-12%20languages-green) ![Bundled%20JRE](https://img.shields.io/badge/bundled%20JRE-included-brightgreen)
+![Version](https://img.shields.io/badge/version-3.16.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange) ![Engines](https://img.shields.io/badge/engines-Fernflower%20%7C%20CFR%20%7C%20jadx-teal) ![Formats](https://img.shields.io/badge/formats-jar%20%7C%20apk%20%7C%20dex%20%7C%20zip%20%7C%20office%20%7C%20PDF-orange) ![AI/MCP](https://img.shields.io/badge/AI%2FMCP-15%20tools-purple) ![i18n](https://img.shields.io/badge/i18n-12%20languages-green) ![Bundled%20JRE](https://img.shields.io/badge/bundled%20JRE-included-brightgreen)
 
-面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
+**中文优先的 Java / Android 反编译桌面工具 —— 能看、能改、能热修补，还能让 AI 直接操作。**
+
+不只是"又一个反编译器"。和 jadx / jd-gui 的关键区别：
+
+| 能力 | jadx / jd-gui | 本项目 |
+|---|:---:|---|
+| 反编译查看源码 | ✅ | ✅ 三引擎（Fernflower / CFR / jadx） |
+| 直接改源码并写回 jar | ❌ | ✅ 编辑 + 热修补重编译 |
+| 让 AI 助手 / Claude Code 操作 | ❌ | ✅ AI 面板 + MCP 15 工具 + CLI |
+| 打开 Office / PDF / 压缩包 / 二进制 | ❌ | ✅ 249 种扩展名 |
+
+## 快速开始（3 步）
+
+1. **下载安装**：[EXE 安装包](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases/latest/download/ClaudeChan-latest.exe) 或 [MSI](https://github.com/xinrongwang60-dotcom/claude-chan-decompiler/releases/latest/download/ClaudeChan-latest.msi)，双击安装（内置 JRE，**无需装 Java**）
+2. **拖入文件**：把 `jar / apk / zip` 拖进窗口
+3. **看与改**：左侧选文件看源码；改完 `Ctrl+S` 保存，或一键热修补写回 jar
+
+> 首次打开会显示内置示例工程，点一下就能跑通反编译。
 
 **Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, Gradle export, hot-patch recompile, MCP tools for AI agents, Claude AI desktop, Electron GUI decompiler, developer productivity tool, i18n (12 languages), 中文反编译工具, AI assistant, deobfuscation, office/PDF viewer, hex viewer
 
@@ -32,6 +49,9 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 | ⚙️ 原生二进制 | 22 | dll · exe · so · dylib · bin · class · db · sqlite · wasm |
 | 🗜️ 压缩包 / 归档 | 11 | zip · jar · war · ear · apk · aar · tar · tgz · gz · jmod |
 | 🔬 反编译产物 | 6+ | jar · war · ear · apk · dex · class（三引擎 + 魔数嗅探） |
+
+<details>
+<summary><b>展开完整功能清单（53 项 · 6 大类）</b></summary>
 
 ### 🚀 反编译与分析核心
 
@@ -104,9 +124,11 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 🪶 **单 exe 启动** — 支持拖拽打开，默认单实例，重复打开在现有窗口载入
 - ☕ **支持开发者**（v3.3.0）— 帮助菜单直达关于页，邮箱点击复制、微信收款码点击看大图
 
+</details>
+
 ## 下载安装
 
-> 📌 **当前最新版本：v3.15.0**（2026-12-09）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
+> 📌 **当前最新版本：v3.16.0**（2026-12-09）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
 
 
 
