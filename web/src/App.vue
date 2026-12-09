@@ -102,10 +102,73 @@ async function drainStartupFiles() {
   if (!w.ccElectron?.consumeOpenFiles) return
   try {
     const paths: string[] = await w.ccElectron.consumeOpenFiles()
-    for (const p of paths || []) {
-      if (typeof p === 'string' && p) await handleOpen(p)
+    if (!paths || !paths.length) return
+    // v3.13.1：逐个打开，目录与文件都交给 handleOpen 分流（目录→openProject）。
+    let opened = 0
+    for (const p of paths) {
+      if (typeof p !== 'string' || !p) continue
+      try { await handleOpen(p); opened++ } catch { /* 单个失败不影响其它 */ }
     }
+    if (opened > 0) openingName.value = ''
   } catch { /* 拉取失败不影响正常使用 */ }
+}
+
+/**
+ * v3.13.1：外部文件改动检测。
+ * 轮询当前活动标签的磁盘 mtime/size，与打开时记录的基线比较；
+ * 变化时提示用户重新加载。已提示过的标签不重复弹窗，直到内容被重载或再次保存。
+ */
+let extCheckTimer: number | null = null
+const extWarned = new Set<string>()
+let extChecking = false
+
+async function checkExternalChange() {
+  if (extChecking) return
+  const tab = store.activeTab
+  if (!tab || tab.dirty) return // 未保存的改动优先，交给用户自己处理
+  extChecking = true
+  try {
+    if (!await store.checkDiskChanged(tab)) {
+      extWarned.delete(tab.key)
+      return
+    }
+    if (extWarned.has(tab.key)) return
+    extWarned.add(tab.key)
+    const name = tab.title
+    const readonly = tab.kind !== 'text' && tab.kind !== 'binary'
+    const message = readonly
+      ? t('app.externalChangedReadonly', { name })
+      : t('app.externalChanged', { name })
+    try {
+      await ElMessageBox.confirm(message, t('app.externalChangedTitle'), {
+        type: 'warning',
+        confirmButtonText: readonly ? t('app.externalReopen') : t('app.externalReload'),
+        cancelButtonText: t('app.externalIgnore'),
+        distinguishCancelAndClose: true,
+      })
+      const ok = await store.reloadFromDisk(tab)
+      if (ok) ElMessage.success(t('app.externalReloaded'))
+      else ElMessage.warning(t('app.externalReopenHint'))
+    } catch (e) {
+      if (e === 'cancel' || e === 'close') { /* 用户忽略，保留标记不再提示 */ }
+    }
+  } catch { /* 检测失败静默 */ } finally {
+    extChecking = false
+  }
+}
+
+function startExternalCheck() {
+  if (extCheckTimer != null) return
+  // 打开标签时先建立基线（异步，不阻塞）
+  for (const tb of store.tabs) void store.attachDiskStat(tb)
+  extCheckTimer = window.setInterval(() => { void checkExternalChange() }, 4000)
+  window.addEventListener('focus', onWindowFocus)
+}
+function onWindowFocus() { void checkExternalChange() }
+function stopExternalCheck() {
+  if (extCheckTimer != null) { window.clearInterval(extCheckTimer); extCheckTimer = null }
+  window.removeEventListener('focus', onWindowFocus)
+  extWarned.clear()
 }
 
 const updateProgress = computed(() =>
@@ -273,6 +336,8 @@ onMounted(async () => {
   }
   // v3.10.8：更新状态由主进程持有，页面加载后补一次，避免错过启动期事件。
   void initUpdateBridge()
+  // v3.13.1：启动外部文件改动检测（定时 + 窗口聚焦）。
+  startExternalCheck()
   window.addEventListener('dragover', (e) => {
     e.preventDefault()
     dragging.value = true
@@ -324,6 +389,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onDocKeyDown)
   window.removeEventListener('blur', closeTabMenu)
   window.removeEventListener('cc-open-settings', onOpenSettingsEvent)
+  stopExternalCheck()
   clearTimeout(statTimer)
   statCache.clear()
 })

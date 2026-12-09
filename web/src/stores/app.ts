@@ -137,6 +137,16 @@ export interface TabItem {
   detectedLang?: string
   /** 按内容嗅探到的可读标签 */
   detectedLabel?: string
+  /** v3.13.1：打开时的磁盘指纹（mtime+size），用于检测外部改动；无路径的标签为空 */
+  diskMtime?: number
+  diskSize?: number
+}
+
+/** v3.13.1：标签对应的磁盘定位参数（独立文件用 path，工程内文件用 rel）。 */
+function tabDiskLoc(t: TabItem): { path?: string; rel?: string } | null {
+  if (t.sourcePath) return { path: t.sourcePath }
+  if (t.rel && !t.rel.startsWith('bin:')) return { rel: t.rel }
+  return null
 }
 
 export const useAppStore = defineStore('app', {
@@ -658,6 +668,8 @@ export const useAppStore = defineStore('app', {
         throw new Error('压缩包内文件为只读预览；如需编辑请先解压到磁盘')
       await api.writeFile(t.rel, t.text, t.encoding)
       t.dirty = false
+      // v3.13.1：保存后刷新基线，避免自己的写回被误判成「外部改动」。
+      void this.refreshDiskStat(t)
     },
 
     /** 保存全部：单个失败不影响其余文件，最后汇总错误。 */
@@ -689,6 +701,65 @@ export const useAppStore = defineStore('app', {
       t.encoding = r.encoding || encoding
       t.dirty = false
       window.dispatchEvent(new Event('cc-reload-text'))
+    },
+
+    /** v3.13.1：给标签记录当前磁盘指纹（打开时建立基线）。 */
+    async attachDiskStat(t: TabItem) {
+      if (t.diskMtime != null) return
+      const loc = tabDiskLoc(t)
+      if (!loc) return
+      try {
+        const st = await api.statFile(loc)
+        t.diskMtime = st.mtime
+        t.diskSize = st.size
+      } catch { /* 取不到指纹就跳过检测，不影响编辑 */ }
+    },
+
+    /** v3.13.1：磁盘指纹刷新动作——把当前内容重新写回基线（保存后调用）。 */
+    async refreshDiskStat(t: TabItem) {
+      const loc = tabDiskLoc(t)
+      if (!loc) return
+      try {
+        const st = await api.statFile(loc)
+        t.diskMtime = st.mtime
+        t.diskSize = st.size
+      } catch { /* ignore */ }
+    },
+
+    /**
+     * v3.13.1：检测单个标签是否在外部被改动。
+     * 返回 true 表示磁盘 mtime/size 与记录的基线不同。
+     */
+    async checkDiskChanged(t: TabItem): Promise<boolean> {
+      const loc = tabDiskLoc(t)
+      if (!loc) return false
+      if (t.diskMtime == null) { await this.attachDiskStat(t); return false }
+      try {
+        const st = await api.statFile(loc)
+        return st.mtime !== t.diskMtime || st.size !== t.diskSize
+      } catch { return false }
+    },
+
+    /**
+     * v3.13.1：从磁盘重新加载当前标签内容（会丢弃未保存修改，调用方负责确认）。
+     * 支持文本与二进制；office/media/archive 这类只读预览返回 false，提示用户重新打开。
+     */
+    async reloadFromDisk(t: TabItem): Promise<boolean> {
+      if (t.kind !== 'text' && t.kind !== 'binary') return false
+      try {
+        let r: any
+        if (t.sourcePath) r = await api.readDocument(t.sourcePath)
+        else r = await api.readFile(t.rel)
+        t.text = r.text ?? ''
+        t.dirty = false
+        t.sizeBytes = r.size
+        await this.refreshDiskStat(t)
+        if (t.kind === 'text') {
+          t.detectedLang = r.lang || t.detectedLang
+          window.dispatchEvent(new Event('cc-reload-text'))
+        }
+        return true
+      } catch { return false }
     },
 
     /** 切换 AI 面板。 */

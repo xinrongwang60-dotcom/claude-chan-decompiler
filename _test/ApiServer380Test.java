@@ -508,6 +508,30 @@ public class ApiServer380Test {
                 binSrc.delete();
             }
 
+            // 13c) v3.13.1 文件磁盘指纹接口（外部改动检测）
+            java.io.File statSrc = java.io.File.createTempFile("cc-stat-test-", ".txt");
+            java.nio.file.Files.write(statSrc.toPath(), "stat-content".getBytes("UTF-8"));
+            try {
+                r = req("GET", "/api/file/stat?path=" + urlEnc(statSrc.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("file/stat 返回 mtime 与 size", ((Integer) r[0]) == 200
+                                && body.contains("\"mtime\"") && body.contains("\"size\"")
+                                && body.contains("\"size\":12"),
+                        "code=" + r[0] + " body=" + body);
+                long oldMtime = statSrc.lastModified();
+                java.nio.file.Files.write(statSrc.toPath(), "stat-content-changed!!".getBytes("UTF-8"));
+                statSrc.setLastModified(oldMtime + 5000);
+                r = req("GET", "/api/file/stat?path=" + urlEnc(statSrc.getAbsolutePath()), token);
+                body = String.valueOf(r[1]);
+                check("file/stat 反映外部改动后的 mtime/size", ((Integer) r[0]) == 200
+                                && body.contains("\"size\":22"),
+                        "code=" + r[0] + " body=" + body);
+                r = req("GET", "/api/file/stat?path=" + urlEnc(statSrc.getAbsolutePath() + ".notexist"), token);
+                check("file/stat 拒绝不存在文件", ((Integer) r[0]) != 200, "code=" + r[0]);
+            } finally {
+                statSrc.delete();
+            }
+
             // 14) 未知路由 404
             r = req("GET", "/api/no-such-api", token);
             check("未知路由 404", ((Integer) r[0]) == 404, "code=" + r[0]);

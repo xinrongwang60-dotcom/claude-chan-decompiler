@@ -28,15 +28,27 @@ fs.writeFileSync(fileCn, 'y')
 const subdir = path.join(tmp, 'subfolder')
 fs.mkdirSync(subdir)
 
-check('argv 解析：跳过程序自身/开关/目录/不存在路径，保留空格与中文文件', () => {
+check('argv 解析：跳过程序自身/开关/相对点/不存在路径，保留空格与中文文件', () => {
   const args = [
     process.execPath,
     '-–flag', '--port=0', '--type=renderer', '.', '..',
-    tmp, subdir, path.join(tmp, 'missing.txt'),
+    path.join(tmp, 'missing.txt'),
     fileSpace, fileCn,
   ]
   const got = extractOpenPaths(args, { cwd: tmp })
   assert.deepStrictEqual(got, [fileSpace, fileCn])
+})
+
+check('v3.13.1 argv 解析：拖文件夹到图标时目录也入队（不再空白）', () => {
+  const args = [process.execPath, subdir, fileSpace, tmp]
+  const got = extractOpenPaths(args, { cwd: tmp })
+  assert.deepStrictEqual(got, [subdir, fileSpace, tmp])
+})
+
+check('v3.13.1 allowDirs=false 时仍可跳过目录（兼容旧行为）', () => {
+  const args = [process.execPath, subdir, fileSpace]
+  const got = extractOpenPaths(args, { cwd: tmp, allowDirs: false })
+  assert.deepStrictEqual(got, [fileSpace])
 })
 
 check('argv 解析：重复路径去重', () => {

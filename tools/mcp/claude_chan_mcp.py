@@ -25,7 +25,7 @@ import sys
 PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 SERVER_NAME = "claudechan-decompiler"
-SERVER_VERSION = "3.13.0"
+SERVER_VERSION = "3.13.1"
 
 # 输出上限（字符），防止撑爆 Agent 上下文
 MAX_OUTPUT = 48000

@@ -29,6 +29,14 @@ export interface SniffResult {
   confidence: number
 }
 
+/** v3.13.1 文件磁盘指纹，用于检测外部改动。 */
+export interface FileStat {
+  ok: boolean
+  path: string
+  mtime: number
+  size: number
+}
+
 /** v3.12.0 版本历史条目。 */
 export interface HistoryVersion {
   ts: string
@@ -255,6 +263,10 @@ export const api = {
     ),
 
   /** v3.10.2：按内容嗅探文件类型（只读头部 64KB），用于无扩展名文件分流。 */
+  /** v3.13.1：读取磁盘指纹（mtime/size），检测文件是否在外部被改动。 */
+  statFile: (loc: { path?: string; rel?: string }) =>
+    request<FileStat>('/api/file/stat', { query: loc }),
+
   sniffFile: (path: string) =>
     request<SniffResult>('/api/file/sniff', { query: { path } }),
 

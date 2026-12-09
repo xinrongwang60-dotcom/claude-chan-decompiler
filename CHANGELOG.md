@@ -1,5 +1,15 @@
 # 更新日志
 
+## 3.13.1 外部文件改动检测与拖放启动空白修复（wxr 2026-12-09）
+
+- 用户反馈：文件在外部被改了软件识别不到、没有提示加载；另外拖文件到图标启动后软件一片空白、打不开，要求拖动各格式都支持。
+- **拖图标启动空白根因**：`startup-files.cjs` 的 `extractOpenPaths()` 用 `statSync().isFile()` 过滤，**把目录直接丢掉了**——把文件夹拖到软件图标启动时队列为空，软件起来了却没有打开任何东西，看起来就是空白。改为文件与目录都收（目录交给 `openProject` 展开成工程树），新增 `allowDirs` 开关兼容旧行为。
+- 另修冷启动通知丢失：`onFiles` 回调早于 `app.whenReady()`、`mainWindow` 为 null 时通知被丢弃。现在 `finishSplash()` 建好主窗口后延时补发两次拉取通知兜底；前端 `drainStartupFiles` 改为逐个打开并汇总状态，目录/文件都交给 `handleOpen` 分流。
+- **外部文件改动检测**：新增后端 `/api/file/stat`（`path` 或 `rel` → mtime/size）；前端 `client.statFile`；`store` 给每个标签记录打开时磁盘指纹（`diskMtime`/`diskSize`），提供 `attachDiskStat`/`checkDiskChanged`/`reloadFromDisk`/`refreshDiskStat`；保存后刷新基线避免误判。
+- `App.vue` 每 4 秒轮询 + 窗口聚焦时检查当前活动标签；文件被外部改动时弹确认框提示重新加载（脏文件不自动覆盖，只读类型提示重新打开），已提示过的不再重复弹窗。zh/en 文案同步。
+- 回归：`check_startup_files_runtime.cjs` 新增目录入队/`allowDirs=false` 两例（共 11 项通过）；`ApiServer380Test` 新增 `/api/file/stat` 三项断言；`selfcheck` 新增「外部改动检测与拖放修复」静态门禁；完整 `selfcheck` 59 项、`npm run typecheck` 通过。
+- 版本 3.13.1 / BUILD_TAG 20261209.16；README / STABLE / CHANGELOG / AI_TOOLS / MCP / package.json(+lock) / Config 同步。
+
 ## 3.13.0 原生二进制十六进制查看与文件夹逐级浏览优化（wxr 2026-12-09）
 
 - 用户反馈：拖进来的文件夹里点 `.dll`，编辑器一片空白（状态栏 `16KB / 0 个字符 / ISO-8859-1`）——PE 二进制被当文本读成空页，看起来像打不开。同时要求文件夹每一级目录/文件都能丝滑点开切换、拖动文件与文件历史一并优化。

@@ -19,16 +19,19 @@ const path = require('path')
 const fs = require('fs')
 
 /**
- * 从 argv 中挑出要打开的真实文件路径。
- * argv[0] 是程序本身；跳过开关（-开头）、Electron/dev 伪参数、目录与不存在路径。
+ * 从 argv 中挑出要打开的真实文件/文件夹路径。
+ * argv[0] 是程序本身；跳过开关（-开头）、Electron/dev 伪参数与不存在的路径。
+ * v3.13.1 修复：此前用 isFile() 把目录过滤掉了——把文件夹拖到图标启动时
+ * 队列为空，软件开了却一片空白。现在文件与目录都收（目录交给 openProject）。
  * @param {string[]} argv
- * @param {{existsSync?:Function,statSync?:Function,cwd?:string}} deps 便于测试注入
+ * @param {{existsSync?:Function,statSync?:Function,cwd?:string,allowDirs?:boolean}} deps 便于测试注入
  * @returns {string[]} 绝对路径，去重
  */
 function extractOpenPaths(argv, deps) {
   const existsSync = (deps && deps.existsSync) || fs.existsSync
   const statSync = (deps && deps.statSync) || fs.statSync
   const cwd = (deps && deps.cwd) || process.cwd()
+  const allowDirs = !deps || deps.allowDirs !== false
   const out = []
   if (!Array.isArray(argv)) return out
   // argv[0] 永远是程序自身（真实存在的文件），必须跳过，否则会把自己打开
@@ -45,7 +48,8 @@ function extractOpenPaths(argv, deps) {
     if (out.indexOf(abs) >= 0) continue
     try {
       if (!existsSync(abs)) continue
-      if (!statSync(abs).isFile()) continue
+      const st = statSync(abs)
+      if (!st.isFile() && !(allowDirs && st.isDirectory())) continue
     } catch { continue }
     out.push(abs)
   }

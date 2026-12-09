@@ -459,6 +459,19 @@ public final class ApiRoutes {
             }
         });
 
+        // v3.13.1：文件磁盘指纹（mtime/size），供前端检测「文件在外部被改动」。
+        server.get("/api/file/stat", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                File f = binaryFile(c.q("path", null), c.q("rel", null));
+                if (!f.isFile()) throw new IllegalArgumentException("文件不存在");
+                Map<String, Object> m = LocalApiServer.map("ok", true);
+                m.put("path", f.getAbsolutePath());
+                m.put("mtime", f.lastModified());
+                m.put("size", f.length());
+                return m;
+            }
+        });
+
         server.post("/api/document/read", new LocalApiServer.Handler() {
             public Object handle(LocalApiServer.Ctx c) throws Exception {
                 String path = str(c.json().get("path"));

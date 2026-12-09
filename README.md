@@ -2,9 +2,9 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-> 🟢 **当前版本 v3.13.0（2026-12-09）** — Vue 3 + Electron 唯一正式界面；原生二进制（dll/exe/so）十六进制查看 + 文件夹逐级丝滑浏览 + 多文件拖入 + 工程树文件历史关联。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
+> 🟢 **当前版本 v3.13.1（2026-12-09）** — Vue 3 + Electron 唯一正式界面；外部文件改动自动检测并提示重新加载 + 修复拖文件夹到图标启动空白 + 各格式拖放支持。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
 
-![Version](https://img.shields.io/badge/version-3.13.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.13.1-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
 
@@ -37,6 +37,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 🕒 **文件版本管理**（v3.12.0）：打开即备份原版，保存前自动留版，修改到关闭落成「编辑版本」；原版封存到不可变保险库，任何清理/还原都不删除；左侧版本面板可预览、还原、清空；拖入改名或改过的文件按内容指纹自动识别历史
 - 📂 **图标拖放启动**（v3.12.1）：把文件拖到桌面/任务栏软件图标上启动会自动打开该文件；已运行时再拖入交给同一实例处理，不再开第二个窗口；支持路径含空格/中文
 - 🔍 **二进制十六进制查看 + 逐级浏览**（v3.13.0）：dll / exe / so / dylib 等原生二进制按页显示 offset/hex/ASCII 三列、可打印字符串与 PE/ELF/Mach-O 头信息，不再空白；文件夹树按需展开（大目录不卡死），支持展开全部/折叠全部/定位当前；窗口内一次拖入多个文件逐个打开；工程树文件自动关联版本历史
+- 🔔 **外部改动检测 + 拖文件夹修复**（v3.13.1）：文件被其他程序修改后自动识别并提示重新加载；拖文件夹到软件图标启动不再空白（目录也会打开）；文件/文件夹、office/媒体/PDF/压缩包/二进制/文本各格式拖放都能打开
 - ⚡ **并行解包与即时反馈**（拖入文件立即弹出进度框，多线程解包 215MB fat jar 约 300ms，随时可取消）
 - 🚀 **多进程并行反编译**（Fernflower / CFR 切批后按 CPU 核数多进程并行、上限 8，超大 jar / 大包全量反编译接近核数倍提速；jadx 线程按核数自适应；取消一次终止全部工作进程）
 - 📦 **一键导出反编译工程**（Ctrl+Shift+E，完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开，215MB fat jar 33 秒）
@@ -79,7 +80,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 下载安装
 
-> 📌 **当前最新版本：v3.13.0**（2026-12-09）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
+> 📌 **当前最新版本：v3.13.1**（2026-12-09）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
 
 
 

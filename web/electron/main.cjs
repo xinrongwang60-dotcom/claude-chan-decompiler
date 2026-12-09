@@ -161,6 +161,12 @@ function finishSplash() {
               if (!w.isDestroyed()) w.webContents.send('cc-backend-ready', backendInfo)
             }
           }
+          // v3.13.1：冷启动时 onFiles 回调早于 whenReady、mainWindow 为 null 被丢弃。
+          // 主窗口建好后延时补发一次，让前端再拉取一遍队列，兜底「拖图标启动却空白」。
+          if (pendingOpen && pendingOpen.size > 0) {
+            setTimeout(notifyOpenFiles, 1200)
+            setTimeout(notifyOpenFiles, 3000)
+          }
         }
       }, 30)
     } catch (e) {
