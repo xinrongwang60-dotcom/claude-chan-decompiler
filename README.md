@@ -4,11 +4,11 @@
 
 > 🟢 **当前版本 v3.15.0（2026-12-09）** — Vue 3 + Electron 唯一正式界面；压缩包目录树移到左侧文件树面板逐级浏览，中间专注内容预览，不再"左侧空白"。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
 
-![Version](https://img.shields.io/badge/version-3.15.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.15.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange) ![Engines](https://img.shields.io/badge/engines-Fernflower%20%7C%20CFR%20%7C%20jadx-teal) ![Formats](https://img.shields.io/badge/formats-jar%20%7C%20apk%20%7C%20dex%20%7C%20zip%20%7C%20office%20%7C%20PDF-orange) ![AI/MCP](https://img.shields.io/badge/AI%2FMCP-15%20tools-purple) ![i18n](https://img.shields.io/badge/i18n-12%20languages-green) ![Bundled%20JRE](https://img.shields.io/badge/bundled%20JRE-included-brightgreen)
 
 面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
 
-**Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, Gradle export, hot-patch recompile, MCP tools for AI agents, i18n (zh/en/ja/ko), 中文反编译工具, AI assistant, deobfuscation
+**Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, Gradle export, hot-patch recompile, MCP tools for AI agents, Claude AI desktop, Electron GUI decompiler, developer productivity tool, i18n (12 languages), 中文反编译工具, AI assistant, deobfuscation, office/PDF viewer, hex viewer
 
 ## English
 
