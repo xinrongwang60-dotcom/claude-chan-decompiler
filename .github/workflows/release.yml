@@ -48,14 +48,21 @@ jobs:
           echo "sources: $(wc -l < build/sources.txt)"
           javac -encoding UTF-8 -source 1.8 -target 1.8 -g -nowarn -cp lib/rsyntaxtextarea.jar -d build @build/sources.txt
           mkdir -p build/res
-          cp icons/claude_chan_*.png build/res/ || true
+          # wxr 2026-12-10：只放行带尺寸后缀的图标。claude_chan_master.png 是 1.2MB 原图，
+          # 没有任何代码引用，`cp claude_chan_*.png` 会把它一起打进 jar，白胖 1.2MB。
+          cp icons/claude_chan_16.png icons/claude_chan_32.png icons/claude_chan_48.png \
+             icons/claude_chan_64.png icons/claude_chan_128.png icons/claude_chan_256.png build/res/
           # v3.0.0 多语言资源打进 jar
           mkdir -p build/res/i18n
           cp res/i18n/*.properties build/res/i18n/
           # v3.3.0 收款码打进 jar 根目录（SettingsDialog 以 /donate.png 读取）
           cp res/donate.png build/donate.png
           ( cd build && jar xf ../lib/rsyntaxtextarea.jar )
+          # wxr 2026-12-10：build/sources.txt 是 javac 的 @argfile，留在 build/ 里会被
+          # `jar cfe -C build .` 一起打进 jar 根目录，打包期间临时挪出去。
+          mv build/sources.txt sources.txt
           jar cfe dist/ClaudeChan.jar cn.wxr.decompiler.Main -C build .
+          mv sources.txt build/sources.txt
           cp lib/cfr-bcv.jar lib/dex2jar-bcv.jar dist/lib/
           cp ClaudeChanCLI.bat dist/
           chmod +x dist/ClaudeChan.sh
@@ -354,8 +361,14 @@ jobs:
           mkdir -p build/res/i18n
           cp res/i18n/*.properties build/res/i18n/
           cp res/donate.png build/donate.png
+          # wxr 2026-12-10：桌面 jar 也要带图标，否则 Swing 侧（关于对话框/任务栏）取不到
+          # /res/claude_chan_*.png；只放行带尺寸后缀的，不带上 1.2MB 的 master 原图。
+          cp icons/claude_chan_16.png icons/claude_chan_32.png icons/claude_chan_48.png \
+             icons/claude_chan_64.png icons/claude_chan_128.png icons/claude_chan_256.png build/res/
           ( cd build && jar xf ../lib/rsyntaxtextarea.jar )
+          mv build/sources.txt sources.txt
           jar cfe dist/ClaudeChan.jar cn.wxr.decompiler.Main -C build .
+          mv sources.txt build/sources.txt
           cp lib/cfr-bcv.jar lib/dex2jar-bcv.jar dist/lib/
           # wxr 2026-12-04：extraResources 里配了 dist/themes，
           # 目录不存在时 electron-builder 会报 "path ... doesn't exist" 直接失败。
