@@ -11,6 +11,7 @@
  */
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { toast } from '@/composables/toast'
 import { api } from '@/api/client'
 
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -47,7 +48,7 @@ async function save() {
       prefetchSize: prefetchSize.value,
       customArgs: customArgs.value,
     })
-    ElMessage.success('引擎参数已保存（下次反编译生效）')
+    toast.success('引擎参数已保存（下次反编译生效）')
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   } finally {

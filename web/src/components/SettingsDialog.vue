@@ -12,6 +12,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { toast } from '@/composables/toast'
 import { api } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 import { useI18n } from 'vue-i18n'
@@ -139,7 +140,7 @@ async function saveUi() {
     store.scale = r.scale ?? store.scale
     store.theme = r.theme ?? store.theme
     store.lang = r.lang ?? store.lang
-    ElMessage.success('界面设置已保存')
+    toast.success('界面设置已保存')
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }
@@ -159,7 +160,7 @@ async function saveAi() {
     })
     aiKeyMask.value = r.keyMask || ''
     aiKey.value = ''
-    ElMessage.success('AI 设置已保存')
+    toast.success('AI 设置已保存')
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }
@@ -171,7 +172,7 @@ async function clearKey() {
     const r = await api.setAiConfig({ apiKey: '***clear***' })
     aiKeyMask.value = r.keyMask || ''
     aiKey.value = ''
-    ElMessage.success('API Key 已清除')
+    toast.success('API Key 已清除')
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }

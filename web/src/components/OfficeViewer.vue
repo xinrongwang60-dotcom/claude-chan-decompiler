@@ -9,6 +9,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { toast } from '@/composables/toast'
 import { api } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 import type { OfficeCell, OfficeMergedRange, OfficeSheet } from '@/stores/app'
@@ -148,14 +149,14 @@ async function saveCell() {
 /** v3.10.4：主动结构校验，让用户确认文件仍能被 Word/Excel/WPS 正常打开。 */
 async function validateFile() {
   if (!tab.value?.sourcePath) {
-    ElMessage.warning('该文档来自压缩包，请解压后校验')
+    toast.warning('该文档来自压缩包，请解压后校验')
     return
   }
   validating.value = true
   try {
     const r = await api.validateDocument(tab.value.sourcePath)
     if (r.valid) {
-      ElMessage.success('结构校验通过：ZIP / XML / 工作表引用均正常')
+      toast.success('结构校验通过：ZIP / XML / 工作表引用均正常')
     } else {
       ElMessage.warning({
         message: `发现 ${r.problems.length} 个结构问题：${r.problems.slice(0, 3).join('；')}`,

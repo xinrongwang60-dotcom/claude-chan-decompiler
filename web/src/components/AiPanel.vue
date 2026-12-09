@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { api, apiUrl, getToken } from '@/api/client'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast } from '@/composables/toast'
 
 const store = useAppStore()
 const { t, te } = useI18n()
@@ -283,9 +284,9 @@ async function copyReply() {
   if (!last) return
   try {
     await navigator.clipboard.writeText(last.content)
-    ElMessage.success(label('ai.copied', '已复制回复'))
+    toast.success(label('ai.copied', '已复制回复'))
   } catch {
-    ElMessage.warning(label('ai.copyFailed', '复制失败，请手动选中文本'))
+    toast.warning(label('ai.copyFailed', '复制失败，请手动选中文本'))
   }
 }
 
@@ -344,7 +345,7 @@ async function deleteSession() {
   }
   try {
     await api.aiDeleteSession(sessionId.value)
-    ElMessage.success(label('ai.deleted', '已删除'))
+    toast.success(label('ai.deleted', '已删除'))
     await loadSessions()
     await newChat()
   } catch (e: any) {

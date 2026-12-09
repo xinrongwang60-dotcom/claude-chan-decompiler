@@ -15,6 +15,7 @@ import { nextTick, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { api, type NavTarget, type SearchHit } from '@/api/client'
 import { ElMessage } from 'element-plus'
+import { toast } from '@/composables/toast'
 
 const emit = defineEmits<{ close: [] }>()
 const store = useAppStore()
@@ -38,12 +39,12 @@ async function lookup() {
       const r = await api.references(s)
       hits.value = r.hits || []
       targets.value = []
-      if (!hits.value.length) ElMessage.info('没有找到引用')
+      if (!hits.value.length) toast.info('没有找到引用')
     } else {
       const r = kind.value === 'methods' ? await api.navMethods(s) : await api.navClasses(s)
       targets.value = r.targets || []
       hits.value = []
-      if (!targets.value.length) ElMessage.info('没有找到导航结果')
+      if (!targets.value.length) toast.info('没有找到导航结果')
     }
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
@@ -78,7 +79,7 @@ async function showCallers(t: NavTarget) {
     hits.value = []
     view.value = 'callers'
     viewTitle.value = '调用者：' + t.display
-    if (!targets.value.length) ElMessage.info('没有找到调用者')
+    if (!targets.value.length) toast.info('没有找到调用者')
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   } finally {
@@ -96,7 +97,7 @@ async function showHierarchy(t: NavTarget) {
     hits.value = []
     view.value = 'hierarchy'
     viewTitle.value = '继承层级：' + t.display
-    if (!targets.value.length) ElMessage.info('没有找到继承关系')
+    if (!targets.value.length) toast.info('没有找到继承关系')
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   } finally {
@@ -115,7 +116,7 @@ async function showRefs(t: NavTarget) {
     targets.value = []
     view.value = 'refs'
     viewTitle.value = '引用：' + word
-    if (!hits.value.length) ElMessage.info('没有找到引用')
+    if (!hits.value.length) toast.info('没有找到引用')
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   } finally {

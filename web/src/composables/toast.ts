@@ -7,14 +7,28 @@
  */
 export type ToastType = 'success' | 'info' | 'warning' | 'error'
 
+/** 卡片内可选操作按钮（v3.14.1） */
+export interface ToastAction {
+  label: string
+  run: () => void | Promise<void>
+}
+
+export interface ToastOptions {
+  duration?: number
+  /** 副标题是否是可复制的路径（点击可复制） */
+  copyable?: boolean
+  /** 卡片内操作按钮，点击后执行并关闭卡片 */
+  action?: ToastAction
+}
+
 export interface ToastItem {
   id: number
   type: ToastType
   title: string
   detail?: string
   duration: number
-  /** 副标题是否是可复制的路径（点击可复制） */
   copyable?: boolean
+  action?: ToastAction
 }
 
 const items: ToastItem[] = []
@@ -29,7 +43,7 @@ function subscribe(fn: () => void): () => void {
   return () => listeners.delete(fn)
 }
 
-function push(type: ToastType, title: string, detail?: string, opts?: { duration?: number; copyable?: boolean }) {
+function push(type: ToastType, title: string, detail?: string, opts?: ToastOptions) {
   const item: ToastItem = {
     id: ++seq,
     type,
@@ -37,6 +51,7 @@ function push(type: ToastType, title: string, detail?: string, opts?: { duration
     detail: detail ? String(detail) : undefined,
     duration: opts?.duration ?? 3200,
     copyable: !!opts?.copyable,
+    action: opts?.action,
   }
   items.push(item)
   while (items.length > MAX) items.shift()
@@ -56,12 +71,8 @@ export const toast = {
   subscribe,
   dismiss,
   clear,
-  success: (title: string, detail?: string, opts?: { duration?: number; copyable?: boolean }) =>
-    push('success', title, detail, opts),
-  info: (title: string, detail?: string, opts?: { duration?: number; copyable?: boolean }) =>
-    push('info', title, detail, opts),
-  warning: (title: string, detail?: string, opts?: { duration?: number; copyable?: boolean }) =>
-    push('warning', title, detail, opts),
-  error: (title: string, detail?: string, opts?: { duration?: number; copyable?: boolean }) =>
-    push('error', title, detail, opts),
+  success: (title: string, detail?: string, opts?: ToastOptions) => push('success', title, detail, opts),
+  info: (title: string, detail?: string, opts?: ToastOptions) => push('info', title, detail, opts),
+  warning: (title: string, detail?: string, opts?: ToastOptions) => push('warning', title, detail, opts),
+  error: (title: string, detail?: string, opts?: ToastOptions) => push('error', title, detail, opts),
 }

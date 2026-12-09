@@ -17,6 +17,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { api } from '@/api/client'
 import { ElMessage } from 'element-plus'
+import { toast } from '@/composables/toast'
 
 const props = defineProps<{ modelValue: boolean; mode: 'find' | 'replace' }>()
 const emit = defineEmits<{ 'update:modelValue': [boolean] }>()
@@ -102,7 +103,7 @@ async function doFind() {
         line: x.line,
         text: src.slice(x.lineStart, x.lineEnd),
       }))
-      ElMessage.success(`当前文件命中 ${local.length} 处`)
+      toast.success(`当前文件命中 ${local.length} 处`)
     } else {
       const r = await api.search(query.value, {
         ignoreCase: ignoreCase.value,
@@ -111,7 +112,7 @@ async function doFind() {
         fuzzy: false,
       })
       hits.value = r.hits || []
-      ElMessage.success(`命中 ${r.count} 处`)
+      toast.success(`命中 ${r.count} 处`)
     }
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
@@ -123,12 +124,12 @@ async function doFind() {
 async function doReplace() {
   const t = store.activeTab
   if (!t || !query.value) {
-    ElMessage.warning('没有可替换的文本标签页')
+    toast.warning('没有可替换的文本标签页')
     return
   }
   const local = findInCurrent()
   if (!local.length) {
-    ElMessage.warning('未找到匹配')
+    toast.warning('未找到匹配')
     return
   }
   // 一次拼接完成替换：旧写法每命中一次都复制整段文本，2000 处命中 = 数 GB 内存拷贝
@@ -140,7 +141,7 @@ async function doReplace() {
   }
   parts.push(t.text.slice(cursor))
   store.updateText(t.key, parts.join(''))
-  ElMessage.success(`已替换 ${local.length} 处（记得 Ctrl+S 保存）`)
+  toast.success(`已替换 ${local.length} 处（记得 Ctrl+S 保存）`)
 }
 
 /** 点击命中列表跳转到对应行。 */

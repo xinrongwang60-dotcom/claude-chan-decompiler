@@ -1,5 +1,14 @@
 # 更新日志
 
+## 3.14.1 通知卡点击感 + 全量提示统一（wxr 2026-12-09）
+
+- 用户反馈：关闭、打开及各类改动的提示要有卡片效果和「点击感」。
+- **点击感动效**：重写 `ToastHost.vue`——悬停整卡抬升 3px 并加深阴影+彩色氛围光、按下时下沉缩放（`scale(0.985)`）、点击任意位置从鼠标处生成涟漪扩散、图标弹跳且悬停旋转、成功图标打勾描边动画、关闭按钮旋转+变色反馈、可点击卡片显示手型。进入/离开/堆叠位移动画用弹性贝塞尔曲线。
+- **卡片操作按钮**：`toast.ts` 的 `ToastItem` 增加 `action`（label+run）；打开成功卡片带「定位文件」按钮，点击即在系统文件管理器显示该文件，并支持点整卡触发。
+- **全量提示统一**：把 App.vue 剩余的校验/更新/反编译等提示，以及 HistoryPanel / AI / ArchiveViewer / BinaryViewer / EnginePanel / FindReplace / NavPanel / OfficeViewer / PrintDialog / SearchPanel / SettingsDialog 等组件的 success/info/warning 全部替换为 toast 卡片（共 71 处），错误仍用醒目的 ElMessage.error，带 HTML 的复杂提示保留原样。新增 toastClose/toastHint/decompileDoneTitle 中英文案。
+- 回归：`selfcheck` 的「美观通知UI」门禁补充点击感与 action 断言；完整 `selfcheck` 60 项、`npm run typecheck`、`npm run build` 通过；桌面包重建，latest.yml=3.14.1。
+- 版本 3.14.1 / BUILD_TAG 20261209.18；README / STABLE / CHANGELOG / AI_TOOLS / MCP / package.json(+lock) / Config 同步。
+
 ## 3.14.0 全面体检 + 美观动画通知（wxr 2026-12-09）
 
 - 用户要求：仔细检查所有代码和前后端有没有 bug、正不正常；能优化体验和速度的就优化；打开/关闭/复制路径/打开文件位置这些提示太简单，改成好看的、带动态效果的 UI。

@@ -7,6 +7,7 @@
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { toast } from '@/composables/toast'
 import type { TabItem } from '@/stores/app'
 import {
   buildPrintPayload,
@@ -248,7 +249,7 @@ async function doPrint() {
   const w = window as any
   if (!p || !w.ccElectron) return
   if (!w.ccElectron.printDo || !w.ccElectron.printUrl) {
-    ElMessage.warning('当前环境不支持系统打印，请导出 PDF 后打印')
+    toast.warning('当前环境不支持系统打印，请导出 PDF 后打印')
     return
   }
   busy.value = true
@@ -257,7 +258,7 @@ async function doPrint() {
       ? await w.ccElectron.printUrl({ url: p.url, config: config.value, title: p.title })
       : await w.ccElectron.printDo({ html: p.html, config: config.value, title: p.title })
     if (!r || !r.ok) throw new Error((r && r.message) || '打印失败')
-    ElMessage.success('已发送到打印机')
+    toast.success('已发送到打印机')
   } catch (e: any) {
     // 用户取消系统打印对话框也是 reject，这里不弹红字，避免打扰。
     const msg = String(e?.message || e)
@@ -280,7 +281,7 @@ async function savePdf() {
       if (r && r.canceled) return
       throw new Error((r && r.message) || '导出 PDF 失败')
     }
-    ElMessage.success('PDF 已导出：' + r.path)
+    toast.success('PDF 已导出：' + r.path)
   } catch (e: any) {
     ElMessage.error('导出 PDF 失败：' + (e?.message || String(e)))
   } finally {

@@ -9,6 +9,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { toast } from '@/composables/toast'
 import { api } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 import type { ArchiveEntry } from '@/stores/app'
@@ -141,9 +142,9 @@ async function openEntry() {
     else if (k === 'text') await store.openArchiveText(tab.value.key, selected.value.path)
     else if (k === 'image' || k === 'audio' || k === 'video') {
       // 媒体已在右侧预览，这里给出明确反馈而不是静默失败
-      ElMessage.success('媒体已在右侧预览')
+      toast.success('媒体已在右侧预览')
     } else {
-      ElMessage.warning('二进制条目仅支持预览元信息，请先解压到磁盘')
+      toast.warning('二进制条目仅支持预览元信息，请先解压到磁盘')
     }
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))

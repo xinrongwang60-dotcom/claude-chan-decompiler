@@ -13,6 +13,7 @@ import { nextTick, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { api, type SearchHit } from '@/api/client'
 import { ElMessage } from 'element-plus'
+import { toast } from '@/composables/toast'
 
 const emit = defineEmits<{ close: [] }>()
 const store = useAppStore()
@@ -45,7 +46,7 @@ async function doSearch() {
       fuzzy: fuzzy.value,
     })
     hits.value = r.hits || []
-    ElMessage.success(`命中 ${r.count} 处`)
+    toast.success(`命中 ${r.count} 处`)
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   } finally {

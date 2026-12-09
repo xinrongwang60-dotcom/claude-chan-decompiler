@@ -8,6 +8,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { toast } from '@/composables/toast'
 import { api } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 
@@ -107,7 +108,7 @@ function jump() {
   if (/^0x/i.test(raw)) n = parseInt(raw, 16)
   else if (/^\d+$/.test(raw)) n = parseInt(raw, 10)
   if (!isNaN(n) && n >= 0) void loadPage(n)
-  else ElMessage.warning('输入十进制或 0x 开头的十六进制偏移')
+  else toast.warning('输入十进制或 0x 开头的十六进制偏移')
 }
 function switchView(val: string) {
   showStrings.value = val === 'strings'

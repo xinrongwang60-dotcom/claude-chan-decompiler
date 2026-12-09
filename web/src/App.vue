@@ -450,11 +450,14 @@ async function backupOriginOnOpen(path: string) {
   try { await api.historyOpen(path) } catch { /* 历史备份失败不能挡住打开 */ }
 }
 
-/** 统一打开反馈：新开 / 复用区分开，带动画通知卡。 */
-function notifyOpened(name: string, label = '', reused = false) {
+/** 统一打开反馈：新开 / 复用区分开，带动画通知卡；可点「定位」在文件管理器显示。 */
+function notifyOpened(name: string, label = '', reused = false, fullPath = '') {
   const suffix = label ? `${label} · ` : ''
-  if (reused) toast.info(t('app.openedReusedTitle'), name, { duration: 2400 })
-  else toast.success(t('app.openedTitle'), suffix + name, { duration: 2600 })
+  const w = window as any
+  const canLocate = !!fullPath && !!w.ccElectron?.showItemInFolder
+  const action = canLocate ? { label: t('app.openLocation'), run: () => w.ccElectron.showItemInFolder(fullPath) } : undefined
+  if (reused) toast.info(t('app.openedReusedTitle'), name, { duration: 2400, action })
+  else toast.success(t('app.openedTitle'), suffix + name, { duration: 3200, action })
 }
 
 /** 统一关闭反馈：单文件显示名字，批量显示数量。 */
@@ -485,7 +488,7 @@ async function handleOpen(path: string) {
           if (sk === 'pdf') await store.openMedia(path)
           else if (sk === 'archive') await store.openArchive(path)
           else await store.openProject(path)
-          notifyOpened(base, kindName(sk === 'pdf' ? 'pdf' : sk === 'archive' ? 'archive' : 'binary'), reused)
+          notifyOpened(base, kindName(sk === 'pdf' ? 'pdf' : sk === 'archive' ? 'archive' : 'binary'), reused, path)
         } catch (e: any) {
           ElMessage.error(e?.message || String(e))
         }
@@ -497,7 +500,7 @@ async function handleOpen(path: string) {
         const reused = isStandaloneOpen(path)
         try {
           await store.openBinary(path, preSniff.size || 0)
-          notifyOpened(base, '二进制', reused)
+          notifyOpened(base, '二进制', reused, path)
         } catch (e: any) {
           ElMessage.error(e?.message || String(e))
         }
@@ -519,7 +522,7 @@ async function handleOpen(path: string) {
         // v3.13.0：原生二进制走十六进制查看器
         else if (kind === 'binary') await store.openBinary(path)
         else await store.openTextDocument(path)
-        notifyOpened(base, kindName(kind), reused)
+        notifyOpened(base, kindName(kind), reused, path)
       } catch (e: any) {
         ElMessage.error(e?.message || String(e))
       }
@@ -535,7 +538,7 @@ async function handleOpen(path: string) {
           try {
             await store.openTextDocument(path)
             const label = sniff.label && sniff.label !== '纯文本' ? sniff.label : '文本'
-            notifyOpened(base, label, reused)
+            notifyOpened(base, label, reused, path)
           } catch (e: any) {
             ElMessage.error(e?.message || String(e))
           }
@@ -561,7 +564,7 @@ async function handleOpen(path: string) {
           /* 单文件打不开时保留文件树，不额外报错 */
         }
       }
-      notifyOpened(base, label)
+      notifyOpened(base, label, false, path)
     } catch (e: any) {
       ElMessage.error(e?.message || String(e))
     }
@@ -608,14 +611,14 @@ function onGlobalKey(e: KeyboardEvent) {
 function promptGoto() {
   const curTab = store.activeTab
   if (!curTab) {
-    ElMessage.warning('请先打开一个文件')
+    toast.warning(t('app.toastHint'), '请先打开一个文件')
     return
   }
   ElMessageBox.prompt('行号', '跳转到行', { inputValue: '1' })
     .then(({ value }) => {
       const n = parseInt(String(value).trim(), 10)
       if (!n || n < 1) {
-        ElMessage.warning('行号无效')
+        toast.warning(t('app.toastHint'), '行号无效')
         return
       }
       // 用户明确输入了行号，直接跳；旧版多绕一次 navLine 且取 min，反而跳回顶部
@@ -810,7 +813,7 @@ async function onEncodingChange(enc: string) {
 /** 导出 Gradle 工程。 */
 async function doExport() {
   if (!store.hasProject) {
-    ElMessage.warning('请先打开工程')
+    toast.warning(t('app.toastHint'), '请先打开工程')
     return
   }
   try {
@@ -835,7 +838,7 @@ async function pickOpen(kind: 'file' | 'folder') {
     if (p) await handleOpen(p)
     return
   }
-  ElMessage.info('请直接把文件拖进窗口')
+  toast.info(t('app.toastHint'), '请直接把文件拖进窗口')
 }
 
 /** 单个/批量关闭前的未保存确认；把具体文件名列出来，别只说“有 N 个”。 */
@@ -860,7 +863,7 @@ async function confirmClose(keys: string[]): Promise<boolean> {
 async function closeTabsWithFeedback(keys: string[], emptyHint = '') {
   const targets = store.tabs.filter((t) => keys.includes(t.key))
   if (!targets.length) {
-    if (emptyHint) ElMessage.info(emptyHint)
+    if (emptyHint) toast.info(t('app.toastHint'), emptyHint)
     return
   }
   if (!(await confirmClose(keys))) return
@@ -989,12 +992,12 @@ async function copyText(text: string): Promise<boolean> {
 async function copyPathOf(key: string) {
   const tab = store.tabs.find((x) => x.key === key) || store.activeTab
   if (!tab) {
-    ElMessage.warning('请先打开一个文件')
+    toast.warning(t('app.toastHint'), '请先打开一个文件')
     return
   }
   const p = tabPathOf(tab).display
   if (!p) {
-    ElMessage.warning('当前文件没有本地路径')
+    toast.warning(t('app.toastHint'), '当前文件没有本地路径')
     return
   }
   const ok = await copyText(p)
@@ -1006,12 +1009,12 @@ async function copyPathOf(key: string) {
 async function revealPathOf(key: string) {
   const tab = store.tabs.find((x) => x.key === key) || store.activeTab
   if (!tab) {
-    ElMessage.warning('请先打开一个文件')
+    toast.warning(t('app.toastHint'), '请先打开一个文件')
     return
   }
   const p = tabPathOf(tab).locate
   if (!p) {
-    ElMessage.warning('当前文件没有本地路径')
+    toast.warning(t('app.toastHint'), '当前文件没有本地路径')
     return
   }
   const w = window as any
@@ -1055,7 +1058,7 @@ async function onTabMenu(action: 'close' | 'others' | 'left' | 'right' | 'all' |
   else if (action === 'right') keys = store.tabs.slice(idx + 1).map((x) => x.key)
   else if (action === 'all') keys = store.tabs.map((x) => x.key)
   if (!keys.length) {
-    ElMessage.info('没有可关闭的文件')
+    toast.info(t('app.toastHint'), '没有可关闭的文件')
     return
   }
   await closeTabsWithFeedback(keys)
@@ -1074,7 +1077,7 @@ async function saveAll() {
 async function saveActive() {
   const tab = store.activeTab
   if (!tab) {
-    ElMessage.info('请先打开一个文件')
+    toast.info(t('app.toastHint'), '请先打开一个文件')
     return
   }
   try {
@@ -1089,12 +1092,12 @@ async function saveActive() {
 async function saveAsActive() {
   const tab = store.activeTab
   if (!tab) {
-    ElMessage.info('请先打开一个文件')
+    toast.info(t('app.toastHint'), '请先打开一个文件')
     return
   }
   const w = window as any
   if (!w.ccElectron?.saveFile) {
-    ElMessage.info('当前环境不支持另存为')
+    toast.info(t('app.toastHint'), '当前环境不支持另存为')
     return
   }
   const dest = await w.ccElectron.saveFile(tab.title)
@@ -1111,7 +1114,7 @@ async function saveAsActive() {
 async function closeActive() {
   const tab = store.activeTab
   if (!tab) {
-    ElMessage.info('没有打开的文件')
+    toast.info(t('app.toastHint'), '没有打开的文件')
     return
   }
   await closeTabsWithFeedback([tab.key])
@@ -1125,7 +1128,7 @@ function applyUpdateState(s: UpdateState | null) {
   updateState.value = Object.assign({}, updateState.value, s)
   if (prev !== s.status) updateDismissed.value = false
   if (s.manual && s.status === 'not-available') {
-    ElMessage.success(t('app.updateNoAvailable'))
+    toast.success(t('app.checkUpdate'), t('app.updateNoAvailable'))
   }
   if (s.manual && s.status === 'error' && s.message) {
     ElMessage.error(t('app.updateFailed', { msg: s.message }))
@@ -1153,7 +1156,7 @@ async function initUpdateBridge() {
 async function checkUpdates(manual = true) {
   const w = window as any
   if (!w.ccElectron || !w.ccElectron.checkUpdates) {
-    if (manual) ElMessage.warning(t('app.updateUnsupported'))
+    if (manual) toast.warning(t('app.checkUpdate'), t('app.updateUnsupported'))
     return
   }
   updateDismissed.value = false
@@ -1171,7 +1174,7 @@ async function checkUpdates(manual = true) {
 async function installUpdate() {
   const w = window as any
   if (!w.ccElectron || !w.ccElectron.installUpdate) {
-    ElMessage.warning(t('app.updateUnsupported'))
+    toast.warning(t('app.checkUpdate'), t('app.updateUnsupported'))
     return
   }
   if (store.dirtyCount > 0) {
@@ -1192,7 +1195,7 @@ async function installUpdate() {
       ElMessage.error(t('app.updateFailed', { msg: (r && r.message) || '' }))
       return
     }
-    ElMessage.success(t('app.updateInstalling'))
+    toast.success(t('app.checkUpdate'), t('app.updateInstalling'))
   } catch (e: any) {
     ElMessage.error(t('app.updateFailed', { msg: e?.message || String(e) }))
   }
@@ -1216,7 +1219,7 @@ async function openUpdateRelease() {
 /** v3.11.1：一键全量反编译整个工程；force=true 时先清缓存强制重编。 */
 async function decompileAll(force = false) {
   if (!store.hasProject) {
-    ElMessage.warning('请先打开 jar / war / apk / zip 等工程')
+    toast.warning(t('app.toastHint'), '请先打开 jar / war / apk / zip 等工程')
     return
   }
   const hint = ElMessage({
@@ -1228,9 +1231,9 @@ async function decompileAll(force = false) {
     const r = await api.decompileProject(force)
     hint.close()
     const cached = r.cached ? '（复用缓存）' : ''
-    ElMessage.success(
-      `反编译完成${cached}：${r.javaCount} 个源码 / ${r.classCount} 个 class，用时 ${(r.elapsedMs / 1000).toFixed(1)} 秒`,
-    )
+    toast.success(t('app.decompileDoneTitle'),
+      `${r.javaCount} 源码 / ${r.classCount} class · ${(r.elapsedMs / 1000).toFixed(1)}s${cached}`,
+      { duration: 4000 })
   } catch (e: any) {
     hint.close()
     ElMessage.error('反编译失败：' + (e?.message || String(e)))
@@ -1240,7 +1243,7 @@ async function decompileAll(force = false) {
 /** v3.11.0：打开统一打印中心；没有活动文件时给明确提示。 */
 function openPrint() {
   if (!store.activeTab) {
-    ElMessage.warning('请先打开一个文件')
+    toast.warning(t('app.toastHint'), '请先打开一个文件')
     return
   }
   showPrint.value = true
@@ -1266,7 +1269,7 @@ async function clearRecents() {
   try {
     await api.clearRecent()
     recentList.value = []
-    ElMessage.success(t('app.recentCleared'))
+    toast.success(t('app.toastHint'), t('app.recentCleared'))
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }

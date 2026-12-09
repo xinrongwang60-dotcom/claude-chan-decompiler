@@ -12,6 +12,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast } from '@/composables/toast'
 import { api, type HistoryGroup, type HistoryVersion, type HistoryView } from '@/api/client'
 
 const props = defineProps<{ path?: string }>()
@@ -85,7 +86,7 @@ async function preview(v: HistoryVersion) {
 /** 还原版本。原版不可变——还原的是把它写回源文件，不是改动历史本身。 */
 async function restore(v: HistoryVersion) {
   if (!selectedGroup.value) return
-  if (v.file === '-') { ElMessage.warning('该条目只是操作记录，没有可还原内容'); return }
+  if (v.file === '-') { toast.warning('该条目只是操作记录，没有可还原内容'); return }
   try {
     await ElMessageBox.confirm(
       `把「${v.label} · ${v.ts}」还原到原文件？当前内容会先自动留存一个版本。`,
@@ -93,7 +94,7 @@ async function restore(v: HistoryVersion) {
       { type: 'warning', confirmButtonText: '还原', cancelButtonText: '取消' },
     )
     const r = await api.historyRestore(selectedGroup.value, v.ts)
-    ElMessage.success('已还原：' + r.source)
+    toast.success('已还原：' + r.source)
     await load()
   } catch (e: any) {
     if (e !== 'cancel' && e?.message) ElMessage.error(e.message)
@@ -107,7 +108,7 @@ async function wipe() {
     await ElMessageBox.confirm('清空该文件的版本历史？原版会永久保留在不可变保险库中。', '清空历史',
       { type: 'warning', confirmButtonText: '清空', cancelButtonText: '取消' })
     await api.historyWipe(selectedGroup.value)
-    ElMessage.success('已清空（原版保留）')
+    toast.success('已清空（原版保留）')
     await load()
   } catch (e: any) {
     if (e !== 'cancel' && e?.message) ElMessage.error(e.message)

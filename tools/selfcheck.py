@@ -621,14 +621,15 @@ def check_toast_ui(ctx):
             ctx.record("门禁", "美观通知UI", False, "读取 %s 失败: %s" % (key, e))
             return
     checks = {
-        "composable": ["export const toast", "ToastType", "MAX", "subscribe"],
-        "host": ["TransitionGroup", "toast-progress", "@animationend", "toast-pop", "toast-shrink"],
+        "composable": ["export const toast", "ToastType", "MAX", "subscribe", "ToastAction", "action?: ToastAction"],
+        "host": ["TransitionGroup", "toast-progress", "@animationend", "toast-pop", "toast-shrink",
+                 "toast-ripple", "spawnRipple", "runAction", "toast-card:hover", ":active", "toast-check"],
         "app": ["ToastHost", "toast.success", "toast.info", "toast.warning", "toast.error",
-                "notifyOpened", "notifyClosed", "onDragOver", "onDropFiles"],
+                "notifyOpened", "notifyClosed", "onDragOver", "onDropFiles", "showItemInFolder(fullPath)"],
         "store": ["cc-reload-binary"],
         "binary": ["cc-reload-binary", "onReloadBinary"],
-        "zh": ["打开成功", "已复制路径", "关闭文件", "点击复制"],
-        "en": ["Opened successfully", "Path copied", "Close file", "Click to copy"],
+        "zh": ["打开成功", "已复制路径", "关闭文件", "点击复制", "关闭通知", "反编译完成"],
+        "en": ["Opened successfully", "Path copied", "Close file", "Click to copy", "Dismiss", "Decompile complete"],
     }
     missing = []
     for key, needles in checks.items():
