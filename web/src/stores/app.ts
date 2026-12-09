@@ -452,6 +452,12 @@ export const useAppStore = defineStore('app', {
       return tab
     },
 
+    /** v3.15.0：选中压缩包内条目（左侧树与中间预览共享）。 */
+    selectArchiveEntry(key: string, path: string) {
+      const t = this.tabs.find((x) => x.key === key)
+      if (t?.archive) t.archive.selected = path
+    },
+
     /** 压缩包内"进入下一级压缩包"：把当前条目压入 chain 并重新列目录。 */
     async enterArchive(key: string, entry: string) {
       const t = this.tabs.find((x) => x.key === key)

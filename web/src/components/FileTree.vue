@@ -4,10 +4,11 @@
  *
  * 开发者：wxr
  * 联系邮箱：2807660832@qq.com
- * 更新时间：2026-12-04（v3.8.0）
+ * 更新时间：2026-12-09（v3.15.0）
  *
  * v3.8.0 重写：替代 Swing 侧左侧 JTree，支持按包路径分组、关键字过滤、
- * 后缀分色（与 Swing v3.6.0 的"文件名/后缀高亮"体验一致）。
+ * 后缀分色。v3.15.0：活动标签是压缩包时，左侧直接展示压缩包目录树，
+ * 逐级展开、点击条目在中间预览——不再是空白的「尚未打开文件」。
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
@@ -15,9 +16,14 @@ import { useAppStore } from '@/stores/app'
 const store = useAppStore()
 const filter = ref('')
 const treeRef = ref<any>(null)
+/** v3.15.0：当前活动标签是压缩包时，左侧展示压缩包目录树。 */
+const arc = computed(() => (store.activeTab?.kind === 'archive' ? store.activeTab?.archive || null : null))
+const isArchive = computed(() => !!arc.value)
+/** 当前树的节点总数（工程文件数或压缩包条目数） */
+const nodeCount = computed(() => isArchive.value ? (arc.value?.entries.length || 0) : store.tree.length)
 /** v3.13.0：超过该节点数时默认只展开顶层目录，避免大文件夹一次渲染卡死。 */
 const BIG_TREE = 600
-const bigTree = computed(() => store.tree.length > BIG_TREE)
+const bigTree = computed(() => nodeCount.value > BIG_TREE)
 /** 默认展开的 key（顶层目录），随树数据/过滤变化刷新。 */
 const expandedKeys = ref<string[]>([])
 
@@ -50,22 +56,46 @@ function topKeys(nodes: Node[]): string[] {
   return nodes.filter((n) => !n.isLeaf).map((n) => n.key)
 }
 
-/** 由扁平文件列表构建树。 */
+/** 由文件/条目列表构建树（工程文件 / 压缩包条目统一处理）。 */
 const tree = computed<Node[]>(() => {
   const kw = filter.value.trim().toLowerCase()
-  const files = kw
-    ? store.tree.filter((f) => f.path.toLowerCase().includes(kw))
-    : store.tree
+  type Flat = { path: string; ext?: string; isClass?: boolean; dir?: boolean }
+  let files: Flat[]
+  if (isArchive.value) {
+    // v3.15.0：压缩包显式目录条目（含空目录）也要保留
+    files = (arc.value?.entries || []).map((e) => {
+      const name = e.name || e.path.split('/').filter(Boolean).pop() || ''
+      const dot = name.lastIndexOf('.')
+      return {
+        path: e.path.replace(/\/$/, ''),
+        dir: e.dir,
+        ext: !e.dir && dot > 0 ? name.slice(dot + 1) : undefined,
+        isClass: !e.dir && /\.class$/i.test(name),
+      }
+    })
+  } else {
+    files = store.tree.map((f) => ({ path: f.path, ext: f.ext, isClass: f.class }))
+  }
+  if (kw) files = files.filter((f) => f.path.toLowerCase().includes(kw))
+
+  // 先登记所有「确认为目录」的路径：显式目录条目 + 文件路径的中间分段
+  const dirPaths = new Set<string>()
+  for (const f of files) {
+    if (f.dir) dirPaths.add(f.path)
+    const parts = f.path.split('/')
+    for (let i = 1; i < parts.length; i++) dirPaths.add(parts.slice(0, i).join('/'))
+  }
   const root: Node = { key: 'root', label: '', path: '', isLeaf: false, children: [] }
   const map = new Map<string, Node>([['', root]])
   for (const f of files) {
+    if (f.dir) continue // 目录已由 dirPaths 统一创建
     const segs = f.path.split('/')
     let acc = ''
     let parent = root
     for (let i = 0; i < segs.length; i++) {
       const seg = segs[i]
       acc = acc ? acc + '/' + seg : seg
-      const isLeaf = i === segs.length - 1
+      const isLeaf = i === segs.length - 1 && !dirPaths.has(acc)
       let node = map.get(acc)
       if (!node) {
         node = {
@@ -75,8 +105,26 @@ const tree = computed<Node[]>(() => {
           isLeaf,
           children: isLeaf ? undefined : [],
           ext: isLeaf ? f.ext : undefined,
-          isClass: isLeaf ? f.class : undefined,
+          isClass: isLeaf ? f.isClass : undefined,
         }
+        map.set(acc, node)
+        parent.children!.push(node)
+      }
+      parent = node
+    }
+  }
+  // 补建没有任何文件下的空目录（显式目录条目）
+  for (const d of dirPaths) {
+    if (map.has(d)) continue
+    const segs = d.split('/')
+    let acc = ''
+    let parent = root
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i]
+      acc = acc ? acc + '/' + seg : seg
+      let node = map.get(acc)
+      if (!node) {
+        node = { key: acc, label: seg, path: acc, isLeaf: false, children: [] }
         map.set(acc, node)
         parent.children!.push(node)
       }
@@ -140,9 +188,23 @@ function refreshExpanded() {
 /** 展开全部 / 折叠全部（大树展开全部前提示，避免一次渲染上千节点）。 */
 function expandAll() { applyExpanded(allDirKeys(tree.value)) }
 function collapseAll() { applyExpanded([]) }
+
+/** 点击树节点：压缩包走选中预览，工程文件走 openFile。 */
+function onNodeClick(n: Node) {
+  if (!n.isLeaf) return
+  if (isArchive.value && store.activeTab) {
+    store.selectArchiveEntry(store.activeTab.key, n.path)
+  } else {
+    void store.openFile(n.path)
+  }
+}
+
+/** 定位当前选中项 / 活动标签。 */
 function revealActive() {
   const t = store.activeTab
-  let rel = t?.rel || ''
+  let rel = isArchive.value
+    ? (arc.value?.selected || '')
+    : (t?.rel || '')
   if (rel.startsWith('doc:')) rel = rel.slice(4)
   if (!rel) return
   const parts = rel.split(/[\\/]/)
@@ -155,23 +217,29 @@ function revealActive() {
   applyExpanded(keys)
 }
 
-// 树数据或过滤条件变化时重算展开集
-watch([() => store.tree.length, filter], () => { void nextTick(refreshExpanded) }, { immediate: true })
+// 树数据或过滤条件变化时重算展开集（工程树 / 压缩包树都覆盖）
+watch([() => store.tree.length, () => arc.value?.entries.length, () => arc.value?.chain.length, filter, isArchive],
+  () => { void nextTick(refreshExpanded) }, { immediate: true })
 </script>
 
 <template>
   <div class="cc-tree">
     <div class="cc-tree-head">
+      <div v-if="isArchive" class="cc-tree-archive-title" :title="arc?.name">
+        <span class="cc-tree-archive-tag">压缩包</span>
+        <span class="cc-tree-archive-name">{{ arc?.name }}</span>
+        <span class="cc-tree-archive-count">{{ nodeCount }}</span>
+      </div>
       <el-input v-model="filter" size="small" :placeholder="$t('tree.filter')" clearable />
       <div class="cc-tree-tools">
         <el-button size="small" text :title="$t('tree.expandAll')" @click="expandAll">{{ $t('tree.expandAll') }}</el-button>
         <el-button size="small" text :title="$t('tree.collapseAll')" @click="collapseAll">{{ $t('tree.collapseAll') }}</el-button>
         <el-button size="small" text :title="$t('tree.reveal')" @click="revealActive">{{ $t('tree.reveal') }}</el-button>
       </div>
-      <div v-if="bigTree && !filter" class="cc-tree-tip">{{ $t('tree.bigHint', { n: store.tree.length }) }}</div>
+      <div v-if="bigTree && !filter" class="cc-tree-tip">{{ $t('tree.bigHint', { n: nodeCount }) }}</div>
     </div>
     <div class="cc-tree-body">
-      <el-empty v-if="!store.tree.length" :description="$t('tree.empty')" :image-size="60" />
+      <el-empty v-if="!nodeCount" :description="$t('tree.empty')" :image-size="60" />
       <el-tree
         v-else
         ref="treeRef"
@@ -179,9 +247,10 @@ watch([() => store.tree.length, filter], () => { void nextTick(refreshExpanded) 
         node-key="key"
         :props="{ label: 'label', children: 'children' }"
         :default-expanded-keys="expandedKeys"
+        :current-node-key="isArchive ? (arc?.selected || undefined) : undefined"
         highlight-current
         :expand-on-click-node="true"
-        @node-click="(n: Node) => n.isLeaf && store.openFile(n.path)"
+        @node-click="onNodeClick"
       >
         <template #default="{ data }">
           <span class="cc-tree-node">
@@ -207,6 +276,35 @@ watch([() => store.tree.length, filter], () => { void nextTick(refreshExpanded) 
 .cc-tree-head {
   padding: 8px;
   flex: none;
+}
+.cc-tree-archive-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 7px;
+  font-size: 11px;
+  min-width: 0;
+}
+.cc-tree-archive-tag {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: #fff;
+  background: var(--el-color-primary);
+  font-size: 10px;
+}
+.cc-tree-archive-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+}
+.cc-tree-archive-count {
+  flex: none;
+  color: var(--el-text-color-secondary);
 }
 .cc-tree-tools { display: flex; gap: 2px; margin-top: 4px; }
 .cc-tree-tools .el-button { padding: 2px 4px; height: auto; font-size: 11px; }

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * ArchiveViewer.vue —— 压缩包左侧树逐级浏览（v3.10.0）
+ * ArchiveViewer.vue —— 压缩包内容预览（v3.15.0 重构）
  *
- * 压缩包不再走"解包成反编译工程"，而是保留原有层级：
- * - 左侧树按目录折叠展开，支持逐级进入嵌套压缩包；
- * - 右侧按条目类型预览：文本 / 图片 / 音视频 / 办公文档 / 下一级压缩包；
- * - 文本与办公文档点"打开"转成独立标签；媒体直接用 Range 流式 URL。
+ * v3.10.0 起压缩包不走"解包成反编译工程"。v3.15.0 把目录树移到左侧
+ * FileTree 面板统一显示，本组件只负责右侧内容预览：文本 / 图片 / 音视频 /
+ * 办公文档 / 下一级压缩包；文本与办公文档点"打开"转成独立标签。
+ * 选中的条目通过 store.archive.selected 与左侧树共享。
  */
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -18,80 +18,34 @@ const store = useAppStore()
 const tab = computed(() => store.activeTab)
 const arc = computed(() => tab.value?.archive || null)
 
-interface Node {
-  path: string
-  name: string
-  dir: boolean
-  entry?: ArchiveEntry
-  depth: number
-}
-
-const expanded = ref<Record<string, boolean>>({})
-const selectedPath = ref('')
+/** v3.15.0：选中条目路径存 store，左侧树与右侧预览共享。 */
+const selectedPath = computed({
+  get: () => arc.value?.selected || '',
+  set: (v: string) => { if (tab.value) store.selectArchiveEntry(tab.value.key, v) },
+})
 const previewText = ref('')
 const previewEncoding = ref('')
 const previewError = ref('')
 const loading = ref(false)
 
+// 切标签/切目录时清空预览（选中状态随 tab 的 archive 独立保存）
 watch(() => store.activeTabKey, () => {
-  expanded.value = {}
-  selectedPath.value = ''
   previewText.value = ''
   previewEncoding.value = ''
   previewError.value = ''
 })
-
 watch(() => arc.value?.current, () => {
-  selectedPath.value = ''
   previewText.value = ''
+  previewEncoding.value = ''
   previewError.value = ''
 })
-
-const nodes = computed<Node[]>(() => {
-  const entries: ArchiveEntry[] = arc.value?.entries || []
-  const dirs = new Map<string, ArchiveEntry>()
-  for (const e of entries) {
-    if (!e.dir) continue
-    const p = e.path.replace(/\/$/, '')
-    dirs.set(p, e)
-  }
-  // 为没有显式目录条目的路径补出目录节点
-  for (const e of entries) {
-    const parts = e.path.split('/')
-    for (let i = 1; i < parts.length; i++) {
-      const p = parts.slice(0, i).join('/')
-      if (!dirs.has(p)) dirs.set(p, { path: p, name: parts[i - 1], dir: true, size: 0, kind: 'dir' })
-    }
-  }
-  const children = new Map<string, Node[]>()
-  const ensure = (parent: string) => {
-    if (!children.has(parent)) children.set(parent, [])
-    return children.get(parent)!
-  }
-  for (const d of dirs.values()) {
-    const parent = d.path.includes('/') ? d.path.slice(0, d.path.lastIndexOf('/')) : ''
-    ensure(parent).push({ path: d.path, name: d.name, dir: true, depth: 0 })
-  }
-  for (const e of entries) {
-    if (e.dir) continue
-    const parent = e.path.includes('/') ? e.path.slice(0, e.path.lastIndexOf('/')) : ''
-    ensure(parent).push({ path: e.path, name: e.name, dir: false, entry: e, depth: 0 })
-  }
-  const sort = (list: Node[]) => {
-    list.sort((a, b) => a.dir !== b.dir ? (a.dir ? -1 : 1)
-      : a.name.localeCompare(b.name, 'zh-CN', { numeric: true }))
-  }
-  for (const list of children.values()) sort(list)
-  const flat: Node[] = []
-  const walk = (parent: string, depth: number) => {
-    for (const n of children.get(parent) || []) {
-      n.depth = depth
-      flat.push(n)
-      if (n.dir && expanded.value[n.path]) walk(n.path, depth + 1)
-    }
-  }
-  walk('', 0)
-  return flat
+// v3.15.0：左侧树选中条目变化后，自动加载文本预览
+watch(selectedPath, (p) => {
+  previewText.value = ''
+  previewEncoding.value = ''
+  previewError.value = ''
+  const e = (arc.value?.entries || []).find((x) => !x.dir && x.path === p)
+  if (e?.kind === 'text') void loadText()
 })
 
 const selected = computed<ArchiveEntry | null>(() =>
@@ -105,19 +59,6 @@ const kindLabel = computed(() => {
   }
   return map[k] || '文件'
 })
-
-function toggle(path: string) {
-  expanded.value = { ...expanded.value, [path]: !expanded.value[path] }
-}
-
-async function choose(n: Node) {
-  if (n.dir) { toggle(n.path); return }
-  selectedPath.value = n.path
-  previewText.value = ''
-  previewEncoding.value = ''
-  previewError.value = ''
-  if (n.entry?.kind === 'text') await loadText()
-}
 
 async function loadText() {
   if (!tab.value?.archive || !selectedPath.value) return
@@ -190,21 +131,7 @@ const mediaUrl = computed(() => {
     <div v-if="arc.truncated" class="cc-archive-warn">条目超过预览上限，已截断显示</div>
 
     <div class="cc-archive-body">
-      <div class="cc-archive-tree">
-        <div class="cc-archive-tree-title">目录树</div>
-        <div v-for="n in nodes" :key="n.path" class="cc-tree-row" :style="{ paddingLeft: (8 + n.depth * 14) + 'px' }">
-          <button v-if="n.dir" class="cc-tree-node" @click="choose(n)">
-            <span class="cc-tree-icon">{{ expanded[n.path] ? '▾' : '▸' }}</span>
-            <span class="cc-tree-label">{{ n.name }}</span>
-          </button>
-          <button v-else class="cc-tree-node" :class="{ active: selectedPath === n.path }" @click="choose(n)">
-            <span class="cc-tree-icon">{{ n.entry?.kind === 'archive' ? '▣' : '·' }}</span>
-            <span class="cc-tree-label">{{ n.name }}</span>
-          </button>
-        </div>
-        <div v-if="!nodes.length" class="cc-archive-empty">压缩包为空</div>
-      </div>
-
+      <!-- v3.15.0：目录树已移到左侧 FileTree 面板，这里只做内容预览 -->
       <div class="cc-archive-preview">
         <template v-if="selected">
           <div class="cc-preview-head">
@@ -236,7 +163,7 @@ const mediaUrl = computed(() => {
           </div>
           <div v-if="previewEncoding" class="cc-preview-foot">编码 {{ previewEncoding }}</div>
         </template>
-        <div v-else class="cc-archive-empty">← 点击左侧文件开始预览</div>
+        <div v-else class="cc-archive-empty">← 点击左侧目录树中的文件开始预览</div>
       </div>
     </div>
   </div>
@@ -301,42 +228,6 @@ const mediaUrl = computed(() => {
   font-size: 12px;
 }
 .cc-archive-body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
-.cc-archive-tree {
-  width: 240px;
-  flex: none;
-  overflow: auto;
-  padding: 8px 0;
-  border-right: 1px solid var(--el-border-color-lighter);
-  background: var(--el-fill-color-lighter);
-}
-.cc-archive-tree-title {
-  padding: 2px 12px 8px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-.cc-tree-row { display: flex; align-items: center; }
-.cc-tree-node {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--el-text-color-regular);
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-.cc-tree-node:hover { background: var(--el-fill-color); }
-.cc-tree-node.active {
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-  font-weight: 600;
-}
-.cc-tree-icon { width: 14px; flex: none; color: var(--el-text-color-placeholder); }
-.cc-tree-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cc-archive-preview { flex: 1; min-width: 0; overflow: auto; padding: 12px 16px 24px; }
 .cc-preview-head { display: flex; align-items: center; gap: 10px; }
 .cc-preview-kind {

@@ -640,6 +640,41 @@ def check_toast_ui(ctx):
                "" if not missing else "缺少 " + ", ".join(missing[:6]))
 
 
+def check_archive_left_tree(ctx):
+    """v3.15.0：压缩包目录树必须在左侧 FileTree 显示，中间只做预览，选中态共享。"""
+    files = {
+        "store": os.path.join(BASE, "web", "src", "stores", "app.ts"),
+        "tree": os.path.join(BASE, "web", "src", "components", "FileTree.vue"),
+        "viewer": os.path.join(BASE, "web", "src", "components", "ArchiveViewer.vue"),
+    }
+    texts = {}
+    for key, path in files.items():
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                texts[key] = fh.read()
+        except Exception as e:
+            ctx.record("门禁", "压缩包左侧树", False, "读取 %s 失败: %s" % (key, e))
+            return
+    checks = {
+        "store": ["selectArchiveEntry", "selected?: string"],
+        "tree": ["isArchive", "arc.value?.entries", "selectArchiveEntry", "dirPaths", "onNodeClick"],
+        "viewer": ["store.selectArchiveEntry", "selectedPath, (p)", "cc-archive-preview", "点击左侧目录树"],
+    }
+    # 中间不该再重复渲染内部目录树
+    forbidden = {"viewer": ["cc-archive-tree-title", "const nodes = computed", "function choose(", "function toggle("]}
+    missing = []
+    for key, needles in checks.items():
+        for needle in needles:
+            if needle not in texts[key]:
+                missing.append("%s:%s" % (key, needle))
+    for key, needles in forbidden.items():
+        for needle in needles:
+            if needle in texts[key]:
+                missing.append("%s(残留):%s" % (key, needle))
+    ctx.record("门禁", "压缩包左侧树", not missing,
+               "" if not missing else "缺少/残留 " + ", ".join(missing[:6]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -667,6 +702,7 @@ def step_gates(ctx):
     check_binary_viewer(ctx)
     check_external_change(ctx)
     check_toast_ui(ctx)
+    check_archive_left_tree(ctx)
     check_startup_files_runtime(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。

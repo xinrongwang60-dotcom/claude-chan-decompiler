@@ -1,5 +1,14 @@
 # 更新日志
 
+## 3.15.0 压缩包目录树移到左侧面板（wxr 2026-12-09）
+
+- 用户反馈（附截图）：打开 zip 后压缩包目录树显示在中间标签页里，左侧主文件树面板却是「尚未打开文件」空白，树的显示位置不对。要求打开压缩包时目录树在左边。
+- `store` 复用已有的 `ArchiveViewData.selected` 字段，新增 `selectArchiveEntry(key, path)`，让左侧树与中间预览共享选中态。
+- `FileTree.vue`：活动标签是压缩包时，直接展示压缩包目录树——复用工程树同一套「扁平→树」逻辑，保留显式目录条目（含空目录如 deploy/rollback），由文件路径补出中间目录；顶部显示压缩包名与条目数；点击叶子选中条目而非 openFile；「定位当前」对准当前选中项；大树降级与展开/折叠工具照常生效。
+- `ArchiveViewer.vue`：移除内部重复的 `cc-archive-tree` 树与 `nodes`/`toggle`/`choose` 逻辑，中间只做内容预览；选中态改为读写 store，新增 `watch(selectedPath)` 自动加载文本预览；空状态提示改为「点击左侧目录树中的文件开始预览」。
+- 回归：`selfcheck` 新增「压缩包左侧树」门禁（覆盖共享选中态、左侧树构建、中间无残留内部树）；完整 `selfcheck` 61 项、`npm run typecheck`、`npm run build` 通过；Chrome headless 截图确认主界面正常渲染；桌面包重建，latest.yml=3.15.0。
+- 版本 3.15.0 / BUILD_TAG 20261209.19；README / STABLE / CHANGELOG / AI_TOOLS / MCP / package.json(+lock) / Config 同步。
+
 ## 3.14.1 通知卡点击感 + 全量提示统一（wxr 2026-12-09）
 
 - 用户反馈：关闭、打开及各类改动的提示要有卡片效果和「点击感」。

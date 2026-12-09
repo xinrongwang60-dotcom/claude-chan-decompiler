@@ -2,9 +2,9 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-> 🟢 **当前版本 v3.14.1（2026-12-09）** — Vue 3 + Electron 唯一正式界面；通知卡加入悬停抬升、按压缩放、点击涟漪、图标弹跳等点击感动效，全部打开/关闭/改动提示统一为卡片。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
+> 🟢 **当前版本 v3.15.0（2026-12-09）** — Vue 3 + Electron 唯一正式界面；压缩包目录树移到左侧文件树面板逐级浏览，中间专注内容预览，不再"左侧空白"。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
 
-![Version](https://img.shields.io/badge/version-3.14.1-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
+![Version](https://img.shields.io/badge/version-3.15.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange)
 
 面向 Java / Android 的中文反编译桌面工具，Vue 3 新界面，开箱即用。（Swing 老界面已封存，不再维护）
 
@@ -39,6 +39,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 - 🔍 **二进制十六进制查看 + 逐级浏览**（v3.13.0）：dll / exe / so / dylib 等原生二进制按页显示 offset/hex/ASCII 三列、可打印字符串与 PE/ELF/Mach-O 头信息，不再空白；文件夹树按需展开（大目录不卡死），支持展开全部/折叠全部/定位当前；窗口内一次拖入多个文件逐个打开；工程树文件自动关联版本历史
 - 🔔 **外部改动检测 + 拖文件夹修复**（v3.13.1）：文件被其他程序修改后自动识别并提示重新加载；拖文件夹到软件图标启动不再空白（目录也会打开）；文件/文件夹、office/媒体/PDF/压缩包/二进制/文本各格式拖放都能打开
 - ✨ **美观动画通知 + 点击感**（v3.14.1）：打开/关闭及各类改动反馈统一为右上角通知卡；滑入动画、类型图标弹跳、成功打勾描边、自动消失进度条；**悬停抬升发光、按压下沉、点击涟漪扩散、图标旋转**，打开成功卡可一键「定位文件」；路径点击复制，亮暗主题自适应
+- 🌳 **压缩包左侧目录树**（v3.15.0）：打开 zip/jar 等压缩包后，目录树直接显示在左侧文件树面板（含空目录），逐级展开、点击条目中间预览文本/图片/音视频/办公文档/嵌套包；左侧树与预览选中态联动，不再出现「左侧空白、树挤在中间」
 - ⚡ **并行解包与即时反馈**（拖入文件立即弹出进度框，多线程解包 215MB fat jar 约 300ms，随时可取消）
 - 🚀 **多进程并行反编译**（Fernflower / CFR 切批后按 CPU 核数多进程并行、上限 8，超大 jar / 大包全量反编译接近核数倍提速；jadx 线程按核数自适应；取消一次终止全部工作进程）
 - 📦 **一键导出反编译工程**（Ctrl+Shift+E，完整反编译 + Gradle 工程骨架 + 依赖推断，IDEA / Android Studio 直接打开，215MB fat jar 33 秒）
@@ -81,7 +82,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 下载安装
 
-> 📌 **当前最新版本：v3.14.1**（2026-12-09）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
+> 📌 **当前最新版本：v3.15.0**（2026-12-09）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
 
 
 
