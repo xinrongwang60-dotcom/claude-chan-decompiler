@@ -9,6 +9,25 @@
  * 目标与 Swing 版一致：MSI 安装、免装 JDK、桌面图标、功能不阉割。
  */
 import type { Configuration } from 'electron-builder'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, existsSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+
+/**
+ * v3.17.0 wxr：定位 electron-builder 自带的 rcedit。
+ * 不用写死路径——winCodeSign 缓存目录带版本号，升级后会变。
+ */
+function findRcedit(): string | null {
+  const local = process.env.LOCALAPPDATA || ''
+  if (!local) return null
+  const cache = join(local, 'electron-builder', 'Cache', 'winCodeSign')
+  if (!existsSync(cache)) return null
+  for (const dir of readdirSync(cache)) {
+    const p = join(cache, dir, 'rcedit-x64.exe')
+    if (existsSync(p)) return p
+  }
+  return null
+}
 
 const config: Configuration = {
   appId: 'cn.wxr.decompiler',
@@ -59,10 +78,54 @@ const config: Configuration = {
       { target: 'nsis', arch: ['x64'] },
       { target: 'msi', arch: ['x64'] },
     ],
-    icon: '../icons/claude_chan_256.png',
+    // v3.17.0 wxr：改用多尺寸 ICO（16/32/48/64/128/256，BMP 条目）。
+    // 此前指向单张 256 PNG，electron-builder 会生成只含一个 256×256 PNG 条目的 ICO，
+    // rcedit 写图标资源时报 "Unable to commit changes" 导致打包直接失败。
+    icon: '../icons/claude.ico',
     // v3.8.0 wxr：安装到用户目录，后续可做增量更新（用户目录可写）
     // artifactName 固定名，配合 GitHub Releases 的 latest 直链
     artifactName: 'ClaudeChan-latest.${ext}',
+    // v3.17.0 wxr：关掉 electron-builder 内置的 rcedit。
+    // 它在打包刚写完 exe 时直接改这个文件，本机会稳定报
+    // "Fatal error: Unable to commit changes"（同一个文件复制成副本再改就正常，
+    // 说明是句柄/映射状态问题，不是 ICO 格式或权限问题）。
+    // 改为在 afterPack 里「复制 → 改写副本 → 替换回去」，结果等价且可靠。
+    signAndEditExecutable: false,
+  },
+
+  /**
+   * v3.17.0 wxr：打包完成后自己写版本信息与图标。
+   * 必须先复制成副本再改——直接改刚打包出来的 exe 会失败。
+   */
+  afterPack: async (context) => {
+    if (context.electronPlatformName !== 'win32') return
+    const exe = join(context.appOutDir, 'ClaudeChan.exe')
+    if (!existsSync(exe)) return
+    const rcedit = findRcedit()
+    if (!rcedit) {
+      console.warn('[cc] 未找到 rcedit，跳过版本信息写入（不影响功能）')
+      return
+    }
+    const tmp = exe + '.rcedit'
+    // 用 packager 的 projectDir 定位图标，避免依赖 __dirname 在 ESM/CJS 下的差异
+    const icon = join(context.packager.projectDir, '..', 'icons', 'claude.ico')
+    copyFileSync(exe, tmp)
+    const args = [
+      tmp,
+      '--set-version-string', 'FileDescription', 'Claude 大小姐反编译工坊',
+      '--set-version-string', 'ProductName', 'ClaudeChan',
+      '--set-version-string', 'LegalCopyright', 'Copyright © 2026 wxr (2807660832@qq.com)',
+      '--set-version-string', 'CompanyName', 'wxr',
+      '--set-version-string', 'InternalName', 'ClaudeChan',
+      '--set-file-version', context.packager.appInfo.version,
+      '--set-product-version', context.packager.appInfo.version,
+    ]
+    if (existsSync(icon)) args.push('--set-icon', icon)
+    execFileSync(rcedit, args, { stdio: 'inherit' })
+    // Windows 上不能直接 rename 覆盖，先删旧文件
+    unlinkSync(exe)
+    renameSync(tmp, exe)
+    console.log('[cc] 已写入版本信息与图标：' + exe)
   },
 
   nsis: {

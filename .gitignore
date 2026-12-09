@@ -80,3 +80,4 @@ _*.code
 _gh_token.txt
 _npc.txt
 tools/_*.py
+build_prev_*/

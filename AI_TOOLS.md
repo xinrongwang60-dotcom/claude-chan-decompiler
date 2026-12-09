@@ -44,6 +44,7 @@
 | api_usage | AI 任务·API 用法：某类/方法被哪些类调用（字节码级，快） |
 | string_refs | AI 任务·字符串引用：关键字在哪些类的常量池里（找 URL/配置/密钥） |
 | security_hints | AI 任务·安全线索：硬编码 URL/口令/加密/反射/动态加载/命令执行 |
+| audit | 一键安全审计（推荐优先于 security_hints）：14 类规则 + 证据（脱敏）+ 修复建议 + 0~100 评分；`format=md|json` |
 | bytecode_view | AI 任务·字节码视图：javap -p -c（需 JDK） |
 | read_file | 读取本地文本文件（需 `CLAUDECHAN_ALLOW_FS=1`） |
 | list_files | 列出本地目录（需 `CLAUDECHAN_ALLOW_FS=1`） |
@@ -51,7 +52,7 @@
 | read_text_file | 稳健读取文本：UTF-8/BOM/GBK 自动识别，32MB 上限 |
 
 **推荐工作流**：`engine_status` → `list_entries` 探路 → `find_entries` 找入口 →
-`explain_class` 逐类解读 → `api_usage` / `string_refs` 追调用与数据 → `security_hints` 扫可疑行为 →
+`explain_class` 逐类解读 → `api_usage` / `string_refs` 追调用与数据 → `audit` 出安全结论 →
 `read_class_source` 深读源码。
 
 ---
@@ -70,6 +71,10 @@ java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --deps <jar> [--entry 类#�
 java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --patch <jar> [--src com/foo/Bar.java] [-o out.jar]
 java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --hardening <apk>   # 加固厂商识别
 java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --bench <jar>       # 三引擎质量对拍
+java -Dfile.encoding=UTF-8 -jar dist/ClaudeChan.jar --audit <jar> [--md] [-o 报告] [--fail-on high]
+                                                                        # 一键安全审计（v3.17.0）
+                                                                        # 默认 JSON；--md 出 Markdown
+                                                                        # --fail-on 命中即退出码 3（CI 用）
 ```
 
 GUI 内 AI 工具桥（v3.17.0）共 18 个工具：在 MCP 分析类工具之外，还支持 `read_file` / `list_files` /
