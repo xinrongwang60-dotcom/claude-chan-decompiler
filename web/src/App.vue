@@ -706,7 +706,7 @@ async function onMenu(cmd: string) {
     <div class="cc-body">
       <!-- 左：文件树 -->
       <aside class="cc-left">
-        <FileTree @open-more="pickOpen('file')" />
+        <FileTree @open-more="pickOpen('file')" @close-tabs="closeTabsWithFeedback" />
         <div v-if="showSearch" class="cc-left-panel">
           <SearchPanel @close="showSearch = false" />
         </div>

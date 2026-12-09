@@ -11,18 +11,28 @@
  * v3.15.0 活动标签是压缩包时，左侧直接展示压缩包目录树
  * v3.17.0 多工程工作区：可同时打开多个 jar / apk / 目录 / 单文件，
  *         左侧按「根」分组展示，点击根即切换活动工程（只换指针，秒切）
+ * v3.18.1 树节点右键菜单：复制完整路径 / 打开文件所在位置 / 关闭（其他/左侧/右侧/全部）。
+ *         之前这些只能在标签上右键，用户得先在树里找到文件、再回到标签条上找同一个
+ *         文件才能关它——树里直接右键才符合直觉。
  *
  * 【为什么不是一次把所有根的树都展开】
  * 一个 fat jar 动辄上万条目，多个根同时铺开会让首屏渲染爆炸。
  * 采用 IDE 通行做法：根始终可见，只有活动根展开其包结构，其余折叠待命。
  */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+import { copyText } from '@/composables/useTabs'
+import { tabsToClose, treeNodePaths, treeNodeTabKey } from '@/utils/treeMenu'
+import { toast } from '@/composables/toast'
 
 const { t } = useI18n()
 
-const emit = defineEmits<{ (e: 'openMore'): void }>()
+const emit = defineEmits<{
+  (e: 'openMore'): void
+  /** v3.18.1：树节点右键里的关闭动作交给 App 统一处理（含未保存确认 + 关闭前留版）。 */
+  (e: 'closeTabs', keys: string[]): void
+}>()
 
 const store = useAppStore()
 const filter = ref('')
@@ -43,12 +53,12 @@ const bigTree = computed(() => nodeCount.value > BIG_TREE)
 const expandedKeys = ref<string[]>([])
 
 /** 树节点 */
-interface Node {
+interface TreeNode {
   key: string
   label: string
   path: string
   isLeaf: boolean
-  children?: Node[]
+  children?: TreeNode[]
   ext?: string
   isClass?: boolean
   /** v3.17.0：工作区根节点 */
@@ -102,7 +112,7 @@ function archiveFiles(): Flat[] {
 }
 
 /** 由扁平条目构建包结构树。 */
-function buildTree(files: Flat[]): Node[] {
+function buildTree(files: Flat[]): TreeNode[] {
   // 先登记所有「确认为目录」的路径：显式目录条目 + 文件路径的中间分段
   const dirPaths = new Set<string>()
   for (const f of files) {
@@ -110,8 +120,8 @@ function buildTree(files: Flat[]): Node[] {
     const parts = f.path.split('/')
     for (let i = 1; i < parts.length; i++) dirPaths.add(parts.slice(0, i).join('/'))
   }
-  const root: Node = { key: 'root', label: '', path: '', isLeaf: false, children: [] }
-  const map = new Map<string, Node>([['', root]])
+  const root: TreeNode = { key: 'root', label: '', path: '', isLeaf: false, children: [] }
+  const map = new Map<string, TreeNode>([['', root]])
   for (const f of files) {
     if (f.dir) continue // 目录已由 dirPaths 统一创建
     const segs = f.path.split('/')
@@ -160,7 +170,7 @@ function buildTree(files: Flat[]): Node[] {
 }
 
 /** 树数据：压缩包 > 多根工作区 > 单工程。 */
-const tree = computed<Node[]>(() => {
+const tree = computed<TreeNode[]>(() => {
   const kw = filter.value.trim().toLowerCase()
   if (isArchive.value) {
     let files = archiveFiles()
@@ -196,7 +206,7 @@ function extColor(ext?: string): string {
 }
 
 /** 收集所有非叶节点 key（展开全部用）。 */
-function allDirKeys(nodes: Node[], out: string[] = []): string[] {
+function allDirKeys(nodes: TreeNode[], out: string[] = []): string[] {
   for (const n of nodes) {
     if (!n.isLeaf) {
       out.push(n.key)
@@ -237,7 +247,7 @@ function refreshExpanded() {
   const base = activeRootKey()
   if (kw) {
     const keys = new Set<string>(base)
-    const walk = (list: Node[], chain: string[]) => {
+    const walk = (list: TreeNode[], chain: string[]) => {
       for (const n of list) {
         const next = chain.concat(n.key)
         if (n.isLeaf) {
@@ -253,7 +263,7 @@ function refreshExpanded() {
 }
 
 /** 顶层目录 key（用于「只展开顶层」与大树降级的默认展开集）。 */
-function topKeys(nodes: Node[]): string[] {
+function topKeys(nodes: TreeNode[]): string[] {
   return nodes.filter((n) => !n.isLeaf).map((n) => n.key)
 }
 
@@ -266,7 +276,7 @@ function collapseAll() {
 }
 
 /** 点击树节点：根 → 切工程；压缩包条目 → 选中预览；工程文件 → openFile。 */
-function onNodeClick(n: Node) {
+function onNodeClick(n: TreeNode) {
   if (n.isRoot) {
     if (n.rootId) void store.activateRoot(n.rootId)
     return
@@ -312,6 +322,128 @@ function rootKindLabel(kind?: string): string {
   if (kind === 'class') return t('tree.kindClass')
   if (kind === 'archive') return t('tree.kindArchive')
   return t('tree.kindFile')
+}
+
+/* ==================== v3.18.1 节点右键菜单 ==================== */
+
+/** 右键菜单状态（fixed 定位，坐标取鼠标位置）。 */
+const ctxMenu = ref({ visible: false, x: 0, y: 0 })
+const ctxNode = ref<TreeNode | null>(null)
+const ctxRef = useTemplateRef<HTMLElement>('ctxRef')
+
+/** 当前右键节点所属的工作区根路径（非根节点为空）。 */
+function ctxRootPath(n: TreeNode | null): string {
+  if (!n?.isRoot) return ''
+  return store.roots.find((x) => x.id === n.rootId)?.path || ''
+}
+
+const ctxIndex = computed(() => {
+  if (!ctxNode.value) return -1
+  const key = treeNodeTabKey(ctxNode.value, {
+    isArchive: isArchive.value,
+    activeTabKey: store.activeTab?.key || '',
+    tabs: store.tabs,
+    inputPath: store.inputPath,
+    rootPath: ctxRootPath(ctxNode.value),
+  })
+  return key ? store.tabs.findIndex((x) => x.key === key) : -1
+})
+
+/** 当前右键节点的两条路径（模板里直接取，避免在模板写非空断言）。 */
+const ctxPaths = computed(() => {
+  const n = ctxNode.value
+  if (!n) return { display: '', locate: '' }
+  return treeNodePaths(n, {
+    isArchive: isArchive.value,
+    archivePath: arc.value?.path,
+    inputPath: store.inputPath,
+    rootPath: ctxRootPath(n),
+  })
+})
+
+/** 右键节点：弹菜单并把坐标夹在视口内（否则贴右下角会被裁掉）。 */
+function onNodeContextMenu(e: Event, data: TreeNode) {
+  e.preventDefault()
+  e.stopPropagation()
+  const m = e as MouseEvent
+  ctxNode.value = data
+  ctxMenu.value = { visible: true, x: m.clientX, y: m.clientY }
+  void nextTick(() => {
+    const box = ctxRef.value
+    if (!box) return
+    const r = box.getBoundingClientRect()
+    let { x, y } = ctxMenu.value
+    if (x + r.width > window.innerWidth - 8) x = window.innerWidth - r.width - 8
+    if (y + r.height > window.innerHeight - 8) y = window.innerHeight - r.height - 8
+    ctxMenu.value = { visible: true, x: Math.max(8, x), y: Math.max(8, y) }
+  })
+}
+
+function closeCtx() {
+  if (ctxMenu.value.visible) ctxMenu.value = { ...ctxMenu.value, visible: false }
+}
+
+function onDocMouseDown(e: MouseEvent) {
+  if (!ctxMenu.value.visible) return
+  const box = ctxRef.value
+  if (box && box.contains(e.target as Node)) return
+  closeCtx()
+}
+function onDocKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape') closeCtx()
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', onDocMouseDown, true)
+  document.addEventListener('keydown', onDocKeyDown, true)
+  window.addEventListener('resize', closeCtx)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('mousedown', onDocMouseDown, true)
+  document.removeEventListener('keydown', onDocKeyDown, true)
+  window.removeEventListener('resize', closeCtx)
+})
+
+/** 执行右键菜单动作。关闭类交给 App（那边有未保存确认 + 关闭前留版）。 */
+async function runCtx(action: 'copyPath' | 'openLocation' | 'close' | 'others' | 'left' | 'right' | 'all') {
+  const n = ctxNode.value
+  const idx = ctxIndex.value
+  closeCtx()
+  if (!n) return
+
+  if (action === 'copyPath' || action === 'openLocation') {
+    const p = ctxPaths.value
+    const target = action === 'copyPath' ? p.display : p.locate
+    if (!target) {
+      toast.warning(t('app.toastHint'), '当前节点没有本地路径')
+      return
+    }
+    if (action === 'copyPath') {
+      const ok = await copyText(target)
+      if (ok) toast.success(t('app.copiedTitle'), target, { duration: 3000, copyable: true })
+      else toast.error(t('app.copyFailedTitle'), target, { duration: 4000 })
+      return
+    }
+    const w = window as any
+    if (w.ccElectron?.showItemInFolder) {
+      const ok = await w.ccElectron.showItemInFolder(target)
+      if (ok) toast.success(t('app.locateTitle'), target, { duration: 2600 })
+      else toast.error(t('app.locateFailedTitle'), target, { duration: 4000 })
+      return
+    }
+    // 浏览器模式没有文件管理器权限，至少把路径复制出来
+    const copied = await copyText(target)
+    toast.info(t('app.locateFallbackTitle'), target, { duration: 3200, copyable: copied })
+    return
+  }
+
+  if (idx < 0) return
+  const keys = tabsToClose(action, store.tabs, idx)
+  if (!keys.length) {
+    toast.info(t('app.toastHint'), '没有可关闭的文件')
+    return
+  }
+  emit('closeTabs', keys)
 }
 
 // 树数据或过滤条件变化时重算展开集（工程树 / 压缩包树 / 多根都覆盖）
@@ -374,6 +506,7 @@ watch(
         highlight-current
         :expand-on-click-node="true"
         @node-click="onNodeClick"
+        @node-contextmenu="onNodeContextMenu"
       >
         <template #default="{ data }">
           <!-- v3.17.0：工作区根节点 -->
@@ -400,6 +533,55 @@ watch(
           </span>
         </template>
       </el-tree>
+    </div>
+
+    <!-- v3.18.1：节点右键菜单。与标签右键同一套动作，但作用于「树里这个节点」 -->
+    <div
+      v-if="ctxMenu.visible"
+      ref="ctxRef"
+      class="cc-ctx-menu"
+      :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
+      @contextmenu.prevent
+      @mousedown.stop
+    >
+      <div
+        class="cc-ctx-item"
+        :class="{ disabled: !ctxPaths.display }"
+        :title="ctxPaths.display"
+        @click="runCtx('copyPath')"
+      >
+        {{ $t('app.copyFullPath') }}
+      </div>
+      <div
+        class="cc-ctx-item"
+        :class="{ disabled: !ctxPaths.locate }"
+        :title="ctxPaths.locate"
+        @click="runCtx('openLocation')"
+      >
+        {{ $t('app.openLocation') }}
+      </div>
+      <div class="cc-ctx-sep" />
+      <div class="cc-ctx-item" :class="{ disabled: ctxIndex < 0 }" @click="runCtx('close')">
+        {{ $t('app.tabClose') }}
+      </div>
+      <div class="cc-ctx-item" :class="{ disabled: ctxIndex < 0 || store.tabs.length <= 1 }" @click="runCtx('others')">
+        {{ $t('app.tabCloseOthers') }}
+      </div>
+      <div class="cc-ctx-sep" />
+      <div class="cc-ctx-item" :class="{ disabled: ctxIndex <= 0 }" @click="runCtx('left')">
+        {{ $t('app.tabCloseLeft') }}
+      </div>
+      <div
+        class="cc-ctx-item"
+        :class="{ disabled: ctxIndex < 0 || ctxIndex >= store.tabs.length - 1 }"
+        @click="runCtx('right')"
+      >
+        {{ $t('app.tabCloseRight') }}
+      </div>
+      <div class="cc-ctx-sep" />
+      <div class="cc-ctx-item" :class="{ disabled: !store.tabs.length }" @click="runCtx('all')">
+        {{ $t('app.tabCloseAll') }}
+      </div>
     </div>
   </div>
 </template>
@@ -590,5 +772,40 @@ watch(
 }
 .cc-root-close:hover {
   color: var(--el-color-danger);
+}
+
+/* ---------- v3.18.1 节点右键菜单（视觉与标签右键菜单一致） ---------- */
+.cc-ctx-menu {
+  position: fixed;
+  z-index: 3000;
+  min-width: 168px;
+  padding: 4px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  background: var(--el-bg-color-overlay);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+.cc-ctx-item {
+  padding: 7px 12px;
+  border-radius: 5px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.cc-ctx-item:hover {
+  background: var(--el-fill-color-light);
+  color: var(--el-color-primary);
+}
+.cc-ctx-item.disabled {
+  color: var(--el-text-color-disabled);
+  cursor: default;
+  pointer-events: none;
+}
+.cc-ctx-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--el-border-color-lighter);
 }
 </style>
