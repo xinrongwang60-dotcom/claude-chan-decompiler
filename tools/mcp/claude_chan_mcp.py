@@ -25,7 +25,7 @@ import sys
 PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 SERVER_NAME = "claudechan-decompiler"
-SERVER_VERSION = "3.16.0"
+SERVER_VERSION = "3.17.0"
 
 # 输出上限（字符），防止撑爆 Agent 上下文
 MAX_OUTPUT = 48000
@@ -251,6 +251,14 @@ def t_string_refs(a):
 def t_security_hints(a):
     """安全线索：硬编码 URL/口令字面量/加密 API/反射/动态加载/命令执行"""
     return _ai_tool(["--hints", a["jar_path"]])
+
+
+def t_audit(a):
+    """一键安全审计：14 类规则 + 证据（脱敏）+ 评分 + 修复建议"""
+    cmd = ["--audit", a["jar_path"]]
+    if (a.get("format") or "md") == "md":
+        cmd.append("--md")
+    return _ai_tool(cmd)
 
 
 def t_bytecode_view(a):
@@ -580,6 +588,20 @@ TOOLS = [
             "required": ["jar_path"],
         },
         "fn": t_security_hints,
+    },
+    {
+        "name": "audit",
+        "description": "一键安全审计（推荐优先于 security_hints）：14 类规则（硬编码私钥/云密钥/JDBC 口令/命令执行/反序列化/动态加载/反射/弱加密/明文 HTTP/路径穿越/WebView/不安全存储/硬编码 IP/已知风险库）+ 每条证据（敏感值已脱敏）+ 修复建议 + 0~100 风险评分。『这个包安全吗』『做一次安全审计』用它。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jar_path": {"type": "string"},
+                "format": {"type": "string", "enum": ["md", "json"], "default": "md",
+                           "description": "md=可读报告，json=结构化数据"},
+            },
+            "required": ["jar_path"],
+        },
+        "fn": t_audit,
     },
     {
         "name": "bytecode_view",

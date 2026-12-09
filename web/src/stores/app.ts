@@ -104,6 +104,22 @@ export interface OfficeChart {
   series: { name: string; categories: string[]; values: string[] }[]
 }
 
+/**
+ * v3.17.0：工作区根。
+ * 一个根 = 用户打开的某个 jar / apk / 目录 / 单文件；左侧树按根分组展示。
+ */
+export interface RootItem {
+  id: string
+  path: string
+  name: string
+  /** folder / apk / dex / class / archive / file */
+  kind: string
+  classCount: number
+  fileCount: number
+  singleFile: boolean
+  active: boolean
+}
+
 export interface TabItem {
   /** 唯一 key */
   key: string
@@ -159,6 +175,10 @@ export const useAppStore = defineStore('app', {
     inputPath: '',
     tree: [] as TreeFile[],
     classCount: 0,
+
+    /** v3.17.0：已打开的工作区根（多 jar / 多文件） */
+    roots: [] as RootItem[],
+    activeRootId: '',
 
     /** 标签页 */
     tabs: [] as TabItem[],
@@ -229,6 +249,7 @@ export const useAppStore = defineStore('app', {
           this.inputPath = info.input
           this.classCount = info.classCount || 0
           await this.refreshTree()
+          await this.loadWorkspace()
           await this.loadEngines()
         }
       } catch {
@@ -244,6 +265,7 @@ export const useAppStore = defineStore('app', {
         this.inputPath = path
         this.classCount = r.classCount
         await this.refreshTree()
+        await this.loadWorkspace()
         await this.loadEngines()
         return r
       } catch (e: any) {
@@ -257,6 +279,43 @@ export const useAppStore = defineStore('app', {
       const r = await api.tree()
       this.tree = r.files || []
       this.classCount = r.classCount || 0
+    },
+
+    /** v3.17.0：刷新工作区根列表（多 jar / 多文件）。 */
+    async loadWorkspace() {
+      try {
+        const r = await api.workspaceList()
+        this.roots = r.roots || []
+        this.activeRootId = r.activeId || ''
+      } catch {
+        // 老后端没有 workspace 接口时静默降级为单工程模式
+        this.roots = []
+        this.activeRootId = ''
+      }
+    },
+
+    /** v3.17.0：切换到另一个根（只换指针，秒切，不重新解包）。 */
+    async activateRoot(id: string) {
+      if (!id || id === this.activeRootId) return
+      const r = await api.workspaceActivate(id)
+      this.activeRootId = r.activeId || id
+      this.inputPath = r.input || this.inputPath
+      for (const x of this.roots) x.active = x.id === this.activeRootId
+      await this.refreshTree()
+    },
+
+    /** v3.17.0：关闭某个根；关活动根时后端自动切到下一个。 */
+    async closeRoot(id: string) {
+      const r = await api.workspaceClose(id)
+      this.activeRootId = r.activeId || ''
+      this.inputPath = r.input || ''
+      await this.loadWorkspace()
+      if (this.inputPath) {
+        await this.refreshTree()
+      } else {
+        this.tree = []
+        this.classCount = 0
+      }
     },
 
     /** 载入引擎信息。 */

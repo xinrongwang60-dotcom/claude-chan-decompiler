@@ -256,6 +256,31 @@ export const api = {
 
   projectInfo: () => request<{ input: string; classCount: number; fileCount: number }>('/api/project/info'),
 
+  /** v3.17.0：已打开的工作区根（多 jar / 多文件）。 */
+  workspaceList: () =>
+    request<{ ok: boolean; activeId: string; roots: WorkspaceRoot[] }>('/api/workspace/list'),
+
+  /** v3.17.0：某个根的条目列表（不传 id 取活动根）。 */
+  workspaceTree: (id?: string) =>
+    request<{ ok: boolean; id?: string; path?: string; files: TreeFile[]; classCount: number }>(
+      '/api/workspace/tree',
+      { query: id ? { id } : undefined },
+    ),
+
+  /** v3.17.0：切换活动根。 */
+  workspaceActivate: (id: string) =>
+    request<{ ok: boolean; activeId: string; input: string; classCount: number; fileCount: number }>(
+      '/api/workspace/activate',
+      { method: 'POST', body: { id } },
+    ),
+
+  /** v3.17.0：关闭某个根。 */
+  workspaceClose: (id: string) =>
+    request<{ ok: boolean; activeId: string; input: string }>('/api/workspace/close', {
+      method: 'POST',
+      body: { id },
+    }),
+
   readFile: (rel: string, encoding?: string) =>
     request<{ rel: string; text: string; binary: boolean; decompiled?: boolean; encoding?: string; size?: number; note: string }>(
       '/api/file/read',
@@ -603,4 +628,73 @@ export const api = {
       editorFontSize: number
       theme: string
     }>('/api/config', { method: 'POST', body: cfg }),
+
+  /**
+   * v3.17.0：一键安全审计。
+   * 不传参则审计当前打开的工程；也可指定绝对路径或工程内 rel。
+   */
+  auditRun: (target?: { path?: string; rel?: string }, withMarkdown = true) =>
+    request<AuditReport>('/api/audit/run', {
+      method: 'POST',
+      body: { ...(target || {}), withMarkdown },
+    }),
+
+  /** 把审计报告写到磁盘（Markdown / JSON 文本）。 */
+  auditSave: (out: string, content: string) =>
+    request<{ ok: boolean; path: string; size: number }>('/api/audit/save', {
+      method: 'POST',
+      body: { out, content },
+    }),
+}
+
+/** v3.17.0：工作区根（左侧树的一个顶层节点）。 */
+export interface WorkspaceRoot {
+  id: string
+  path: string
+  name: string
+  kind: string
+  classCount: number
+  fileCount: number
+  singleFile: boolean
+  active: boolean
+}
+
+/** v3.17.0：审计报告结构（与后端 SecurityAudit.Report.toMap 对齐）。 */
+export interface AuditEvidence {
+  cls: string
+  snippet: string
+}
+
+export interface AuditFinding {
+  rule: string
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'info'
+  category: string
+  title: string
+  detail: string
+  remediation: string
+  count: number
+  evidence: AuditEvidence[]
+}
+
+export interface AuditLibrary {
+  name: string
+  prefix: string
+  classes: number
+}
+
+export interface AuditReport {
+  ok: boolean
+  target: string
+  path?: string
+  generatedAt: number
+  durationMs: number
+  elapsedMs?: number
+  stats: { classes: number; strings: number }
+  score: number
+  grade: string
+  summary: Record<string, number>
+  findings: AuditFinding[]
+  libraries: AuditLibrary[]
+  warnings: string[]
+  markdown?: string
 }

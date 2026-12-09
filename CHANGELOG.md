@@ -1,5 +1,42 @@
 # 更新日志
 
+## 3.17.0 一键安全审计 + 多工程工作区 + IDE 插件（wxr 2026-12-09）
+
+本轮把「AI 分析」从问答式推进到 Agent 化，并解决「一次只能开一个包」的老限制。
+
+### 一键安全审计（新增核心能力）
+- 新增 `core/SecurityAudit.java`：14 类规则的结构化审计引擎，输出「规则 ID / 严重度 / 证据 / 修复建议 / 0~100 评分」。
+  - 凭据：PEM 私钥块、AWS / Google / GitHub 密钥特征、JWT、JDBC 口令、`password=` 赋值
+  - 危险调用：命令执行（Runtime / ProcessBuilder）、原生反序列化、动态加载（DexClassLoader / URLClassLoader / defineClass）
+  - 其余：反射、弱加密（DES / ECB / MD5 / SHA-1）、明文 HTTP、路径穿越、WebView 暴露 JS 接口、不安全存储、硬编码内网 IP
+  - 已知风险库识别：fastjson 1.x、Log4j 1.x、Commons Collections、XStream、Shiro、SnakeYAML
+- **报告内所有密钥一律脱敏**（保留前 4 位 + 长度），避免报告被转发时二次泄露；这一条有专门的回归断言守着。
+- CLI 新增 `--audit <输入> [--md] [-o 文件] [--fail-on critical|high|medium|low]`：默认 JSON、`--md` 出 Markdown 报告，`--fail-on` 命中即以退出码 3 结束（可直接卡 CI）。
+- 新增 `POST /api/audit/run`、`POST /api/audit/save`。
+- AI 工具桥与 MCP 各新增 `audit` 工具（MCP 工具数 19 → 20），Agent 可直接调用并拿到可读报告。
+- GUI 新增「安全审计」面板：评分环 + 严重度过滤 + 逐条证据展开 + 修复建议 + 依赖清单，支持复制 Markdown、复制 AI 提示词、导出报告。入口：工具栏盾牌图标 / 工具菜单 / `Ctrl+Shift+A`。
+
+### 多工程工作区（左侧树支持多 jar）
+- `ApiRoutes.Session` 新增工作区层：可同时打开多个 jar / war / apk / dex / 目录 / 单文件，同一路径重复打开自动去重。
+- 新增 `/api/workspace/list|tree|activate|close` 四个接口；切换根只替换指针，不重新解包，秒切。
+- 左侧树按「根」分组：根始终可见并显示类型与类数，活动根展开包结构，其余折叠待命；根行悬停出现关闭按钮，关掉活动根自动切到下一个。
+- 文件树改用 `defineModel` 风格的事件契约与 `computed` 分层，新增「+ 添加」入口直接再开一个包。
+
+### IDE 插件（把能力塞进编辑器）
+- 新增 `plugins/vscode/`：完整可打包扩展（`claudechan-decompiler-3.17.0.vsix`，140KB）。
+  - 资源管理器右键 jar/apk → 一键安全审计 / 反编译到目录 / 在桌面端打开
+  - 审计报告用 WebView 渲染（评分环 + 严重度分布 + 证据 + 修复建议 + 依赖），支持复制 AI 提示词、导出 Markdown、重新扫描
+  - 可选把高危项写入 VS Code「问题」面板（`claudechan.auditFailOn`），与既有检查流程合并
+  - 状态栏显示 CLI 就绪状态，未配置时点击引导选择路径
+- 新增 `plugins/jetbrains/`：IntelliJ IDEA / Android Studio 插件工程（Kotlin + Gradle IntelliJ Platform 1.17）。
+  - 三个 Action：一键安全审计（Swing HTML 报告窗，可复制/导出/重扫）、反编译到目录、在桌面端打开
+  - 自带 60 行 `MiniJson`，刻意不引第三方库——平台对插件可见的库随版本变化，自带解析保证任何版本都能编译
+  - 附 `external-tools/ClaudeChan-tools.xml`：不想编译插件的人 30 秒导入即用
+
+### 回归与门禁
+- 新增 `SecurityAuditTest`（30 项断言）：12 类规则命中、评分与等级、排序、Markdown/JSON 结构、空包健壮性，以及**明文密钥不得出现在报告里**的安全断言。
+- 新增 `WorkspaceTest`（20 项断言）：多根打开 / 去重 / 切换 / 关闭活动根自动接替 / 全关回到未打开 / 关闭不存在的 id 不炸。
+
 ## 3.16.0 开源卫生 + 包体瘦身 + 前端测试（wxr 2026-12-09）
 
 本轮按「产品实用性审计」的结论集中补齐工程与体验短板，不改功能逻辑。

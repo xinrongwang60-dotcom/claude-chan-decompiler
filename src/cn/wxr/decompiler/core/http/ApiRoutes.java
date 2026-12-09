@@ -38,6 +38,7 @@ import cn.wxr.decompiler.core.OfficeEdit;
 import cn.wxr.decompiler.core.OfficeText;
 import cn.wxr.decompiler.core.OfficeValidator;
 import cn.wxr.decompiler.core.Project;
+import cn.wxr.decompiler.core.SecurityAudit;
 import cn.wxr.decompiler.core.TextFile;
 import cn.wxr.decompiler.core.TextLoader;
 import cn.wxr.decompiler.core.UserData;
@@ -65,6 +66,89 @@ public final class ApiRoutes {
         public volatile Project project;
         public volatile NavIndex nav;
         public volatile String inputPath;
+
+        /**
+         * v3.17.0：多工程工作区。
+         * 用户可同时打开多个 jar / apk / 目录 / 单文件，左侧树按根分组展示。
+         * 设计上仍只保留「一个活动工程」（project 字段），所有既有接口语义不变，
+         * 切换根时只做一次指针替换——这是改动面最小、回归风险最低的做法。
+         */
+        public static final class OpenItem {
+            public final String id;
+            /** 规范化绝对路径（去重键） */
+            public final String path;
+            public final Project project;
+
+            OpenItem(String id, String path, Project project) {
+                this.id = id;
+                this.path = path;
+                this.project = project;
+            }
+        }
+
+        public final java.util.List<OpenItem> workspace =
+                new java.util.concurrent.CopyOnWriteArrayList<OpenItem>();
+        public volatile String activeId = "";
+        private final java.util.concurrent.atomic.AtomicInteger seq =
+                new java.util.concurrent.atomic.AtomicInteger(0);
+
+        /** 规范化路径，用于判断"同一个文件是否已打开"。 */
+        public static String canonical(File f) {
+            try {
+                return f.getCanonicalPath();
+            } catch (IOException e) {
+                return f.getAbsolutePath();
+            }
+        }
+
+        /** 加入工作区并设为活动工程；同一路径重复打开时替换旧条目。 */
+        public OpenItem addOpen(File f, Project p) {
+            String cp = canonical(f);
+            for (OpenItem it : workspace) {
+                if (it.path.equals(cp)) {
+                    workspace.remove(it);
+                    break;
+                }
+            }
+            OpenItem item = new OpenItem("w" + seq.incrementAndGet(), cp, p);
+            workspace.add(item);
+            activate(item);
+            return item;
+        }
+
+        /** 切换活动工程：只替换指针，不重新解包。 */
+        public void activate(OpenItem it) {
+            if (it == null) return;
+            nav = null;
+            project = it.project;
+            inputPath = it.path;
+            activeId = it.id;
+        }
+
+        public OpenItem findOpen(String id) {
+            if (id == null) return null;
+            for (OpenItem it : workspace) if (it.id.equals(id)) return it;
+            return null;
+        }
+
+        /**
+         * 关闭某个根。若关的是活动根，则自动切到列表里的下一个；
+         * 全部关完则清空活动工程（前端回到"未打开"状态）。
+         */
+        public void closeOpen(String id) {
+            OpenItem hit = findOpen(id);
+            if (hit == null) return;
+            workspace.remove(hit);
+            if (!hit.id.equals(activeId)) return;
+            nav = null;
+            if (workspace.isEmpty()) {
+                project = null;
+                inputPath = "";
+                activeId = "";
+            } else {
+                activate(workspace.get(workspace.size() - 1));
+            }
+        }
 
         /** v3.8.0 wxr：引擎实例由桥接层自持（core.Config 里没有 engine 字段，
          *  原 Swing 版把引擎放在 MainFrame 字段里，这里独立持有以便 Vue 端切换）。 */
@@ -174,14 +258,13 @@ public final class ApiRoutes {
                 // 硬用它会让搜索/导航在没有 IntelliJ 的机器上直接 500。
                 Engine eng = session.currentEngine();
                 Project p = Project.open(f, eng);
-                session.project = p;
-                session.inputPath = path;
-                session.invalidate();
-                session.nav = null;
+                // v3.17.0：加入工作区（同一路径重复打开会替换旧条目），并设为活动工程
+                Session.OpenItem item = session.addOpen(f, p);
                 // wxr 2026-12-06：最近打开记录（与 Swing 版共用 userdata.json）
                 UserData.addRecent(f.getAbsolutePath());
                 Map<String, Object> r = LocalApiServer.map("ok", true);
-                r.put("input", path);
+                r.put("input", item.path);
+                r.put("id", item.id);
                 r.put("singleFile", p.singleFile);
                 r.put("classCount", p.classCount());
                 r.put("fileCount", p.relFiles().size());
@@ -242,6 +325,154 @@ public final class ApiRoutes {
                 Map<String, Object> r = LocalApiServer.map("ok", true);
                 r.put("files", out);
                 r.put("classCount", p.classCount());
+                return r;
+            }
+        });
+
+        // ============ v3.17.0 多工程工作区 ============
+
+        /** 已打开的全部根（jar / apk / 目录 / 单文件），供左侧树按根分组展示。 */
+        server.get("/api/workspace/list", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                List<Object> roots = new ArrayList<Object>();
+                for (Session.OpenItem it : session.workspace) {
+                    Map<String, Object> m = LocalApiServer.map("id", it.id);
+                    m.put("path", it.path);
+                    m.put("name", baseName(it.path));
+                    m.put("kind", kindOf(new File(it.path)));
+                    m.put("classCount", it.project.classCount());
+                    m.put("fileCount", it.project.relFiles().size());
+                    m.put("singleFile", it.project.singleFile);
+                    m.put("active", it.id.equals(session.activeId));
+                    roots.add(m);
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("activeId", session.activeId);
+                r.put("roots", roots);
+                return r;
+            }
+        });
+
+        /** 取某个根的条目列表（默认取活动根）。切根时前端懒加载，避免一次拉全部树。 */
+        server.get("/api/workspace/tree", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                String id = c.q("id", null);
+                Session.OpenItem it = (id == null || id.isEmpty()) ? session.findOpen(session.activeId) : session.findOpen(id);
+                if (it == null) {
+                    Map<String, Object> r0 = LocalApiServer.map("ok", true);
+                    r0.put("files", new ArrayList<Object>());
+                    r0.put("classCount", 0);
+                    return r0;
+                }
+                Project p = it.project;
+                List<Object> out = new ArrayList<Object>();
+                for (String rel : p.relFiles()) {
+                    Map<String, Object> n = LocalApiServer.map("path", rel);
+                    n.put("name", baseName(rel));
+                    n.put("dir", dirName(rel));
+                    n.put("ext", extOf(rel));
+                    n.put("class", rel.endsWith(".class"));
+                    n.put("size", sizeOf(p, rel));
+                    out.add(n);
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("id", it.id);
+                r.put("path", it.path);
+                r.put("files", out);
+                r.put("classCount", p.classCount());
+                return r;
+            }
+        });
+
+        /** 切换活动根。只替换指针，不重新解包，秒切。 */
+        server.post("/api/workspace/activate", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                String id = str(in.get("id"));
+                Session.OpenItem it = session.findOpen(id);
+                if (it == null) throw new IllegalArgumentException("未找到已打开的根: " + id);
+                session.activate(it);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("activeId", it.id);
+                r.put("input", it.path);
+                r.put("classCount", it.project.classCount());
+                r.put("fileCount", it.project.relFiles().size());
+                return r;
+            }
+        });
+
+        /** 关闭某个根；关活动根时自动切到下一个，全关则回到未打开状态。 */
+        server.post("/api/workspace/close", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                String id = str(in.get("id"));
+                session.closeOpen(id);
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("activeId", session.activeId);
+                r.put("input", session.inputPath == null ? "" : session.inputPath);
+                return r;
+            }
+        });
+
+        // ============ v3.17.0 一键安全审计 ============
+
+        /**
+         * 运行安全审计。
+         * body: { path?: 绝对路径, rel?: 工程内相对路径, withMarkdown?: true }
+         * 都不传则审计当前打开的工程。
+         */
+        server.post("/api/audit/run", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                String path = str(in.get("path"));
+                String rel = str(in.get("rel"));
+                File target;
+                if (path != null && !path.isEmpty()) {
+                    target = new File(path);
+                } else if (rel != null && !rel.isEmpty()) {
+                    Project p = session.require();
+                    target = p.fileInUnpacked(rel);
+                } else {
+                    Project p = session.require();
+                    target = p.input;
+                }
+                if (target == null || !target.exists())
+                    throw new IllegalArgumentException("审计目标不存在: " + target);
+                long t0 = System.currentTimeMillis();
+                SecurityAudit.Report rep = SecurityAudit.run(target);
+                Map<String, Object> r = rep.toMap();
+                r.put("path", target.getAbsolutePath());
+                r.put("elapsedMs", System.currentTimeMillis() - t0);
+                Object wm = in.get("withMarkdown");
+                if (!(wm instanceof Boolean) || ((Boolean) wm).booleanValue()) {
+                    r.put("markdown", rep.toMarkdown());
+                }
+                return r;
+            }
+        });
+
+        /** 导出审计报告到磁盘。body: { out: 目标路径, content: 文本 } */
+        server.post("/api/audit/save", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                String out = str(in.get("out"));
+                String content = str(in.get("content"));
+                if (out == null || out.isEmpty()) throw new IllegalArgumentException("缺少 out");
+                if (content == null) content = "";
+                File f = new File(out);
+                File parent = f.getParentFile();
+                if (parent != null && !parent.exists() && !parent.mkdirs())
+                    throw new IOException("无法创建目录: " + parent);
+                java.io.OutputStreamWriter w = new java.io.OutputStreamWriter(
+                        new java.io.FileOutputStream(f), java.nio.charset.StandardCharsets.UTF_8);
+                try {
+                    w.write(content);
+                } finally {
+                    w.close();
+                }
+                Map<String, Object> r = LocalApiServer.map("ok", true);
+                r.put("path", f.getAbsolutePath());
+                r.put("size", f.length());
                 return r;
             }
         });
@@ -1539,6 +1770,20 @@ public final class ApiRoutes {
         String b = baseName(rel);
         int i = b.lastIndexOf('.');
         return i <= 0 ? "" : b.substring(i + 1);
+    }
+
+    /** v3.17.0：工作区根的类型（决定左侧树用什么图标与默认打开方式）。 */
+    private static String kindOf(File f) {
+        if (f == null) return "file";
+        if (f.isDirectory()) return "folder";
+        String n = f.getName().toLowerCase();
+        if (n.endsWith(".apk") || n.endsWith(".aab")) return "apk";
+        if (n.endsWith(".dex")) return "dex";
+        if (n.endsWith(".class")) return "class";
+        if (n.endsWith(".jar") || n.endsWith(".war") || n.endsWith(".ear")
+                || n.endsWith(".aar") || n.endsWith(".jmod") || n.endsWith(".zip")
+                || n.endsWith(".tar") || n.endsWith(".tgz") || n.endsWith(".gz")) return "archive";
+        return "file";
     }
 
     private static long sizeOf(Project p, String rel) {

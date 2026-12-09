@@ -36,6 +36,7 @@ public final class Cli {
                     || "--bench".equals(a) || "--office".equals(a) || "--text".equals(a)
                     || "--explain".equals(a) || "--entries".equals(a) || "--usage".equals(a)
                     || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)
+                    || "--audit".equals(a)
                     || "--help".equals(a) || "-h".equals(a)
                     || "--tools".equals(a) || "--version".equals(a)) return true;
         }
@@ -68,6 +69,8 @@ public final class Cli {
         int typeFilter = 0;
         boolean regex = false;
         boolean ignoreCase = true;
+        boolean md = false;
+        String failOn = null;
         List<String> pos = new ArrayList<String>();
         try {
             for (int i = 0; i < args.length; i++) {
@@ -77,7 +80,8 @@ public final class Cli {
                         || "--source".equals(a) || "--patch".equals(a) || "--hardening".equals(a)
                         || "--bench".equals(a) || "--office".equals(a) || "--text".equals(a)
                         || "--explain".equals(a) || "--entries".equals(a) || "--usage".equals(a)
-                        || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)) {
+                        || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)
+                        || "--audit".equals(a)) {
                     cmd = a;
                 } else if ("-o".equals(a) || "--out".equals(a)) {
                     out = need(args, ++i, a);
@@ -101,6 +105,10 @@ public final class Cli {
                     ignoreCase = false;
                 } else if ("--refresh".equals(a)) {
                     refresh = true;
+                } else if ("--md".equals(a)) {
+                    md = true;
+                } else if ("--fail-on".equals(a)) {
+                    failOn = need(args, ++i, a);
                 } else if ("--help".equals(a) || "-h".equals(a)) {
                     usage();
                     return 0;
@@ -205,6 +213,11 @@ public final class Cli {
                 try { return aiOut(AiTools.securityHints(new File(pos.get(0))), out); }
                 catch (Exception e) { return failQuiet("hints 失败: " + e.getMessage()); }
             }
+            if ("--audit".equals(cmd)) {
+                if (pos.size() < 1) return fail("--audit 需要 <输入文件>");
+                try { return audit(new File(pos.get(0)), out, md, failOn); }
+                catch (Exception e) { return failQuiet("audit 失败: " + e.getMessage()); }
+            }
             if ("--bytecode".equals(cmd)) {
                 if (pos.size() < 2) return fail("--bytecode 需要 <输入文件> <类名>");
                 try { return aiOut(AiTools.bytecodeView(new File(pos.get(0)), pos.get(1)), out); }
@@ -260,6 +273,43 @@ public final class Cli {
             System.out.println(text);
         }
         return 0;
+    }
+
+    /**
+     * v3.17.0：一键安全审计。
+     * 默认输出 JSON（AI / 脚本友好），--md 输出 Markdown 报告。
+     * --fail-on <critical|high|medium|low> 用于 CI：命中该级别及以上时返回 3，便于卡住发版。
+     */
+    private static int audit(File input, String outPath, boolean md, String failOn) throws Exception {
+        SecurityAudit.Report r = SecurityAudit.run(input);
+        String text = md ? r.toMarkdown() : Json.write(r.toMap());
+        if (outPath != null) {
+            write(new File(outPath), text);
+            System.out.println("AUDIT_OK -> " + outPath
+                    + "  score=" + r.score + " grade=" + r.grade
+                    + "  critical=" + nz(r.summary.get("critical"))
+                    + " high=" + nz(r.summary.get("high"))
+                    + " medium=" + nz(r.summary.get("medium")));
+        } else {
+            System.out.println(text);
+        }
+        if (failOn != null) {
+            String lv = failOn.toLowerCase();
+            int n = 0;
+            if ("critical".equals(lv)) n = nz(r.summary.get("critical"));
+            else if ("high".equals(lv)) n = nz(r.summary.get("critical")) + nz(r.summary.get("high"));
+            else if ("medium".equals(lv)) n = nz(r.summary.get("critical")) + nz(r.summary.get("high")) + nz(r.summary.get("medium"));
+            else n = nz(r.summary.get("critical")) + nz(r.summary.get("high")) + nz(r.summary.get("medium")) + nz(r.summary.get("low"));
+            if (n > 0) {
+                System.err.println("AUDIT_GATE: 命中 " + n + " 处 " + lv + " 及以上问题");
+                return 3;
+            }
+        }
+        return 0;
+    }
+
+    private static int nz(Integer v) {
+        return v == null ? 0 : v.intValue();
     }
 
     private static String need(String[] args, int i, String opt) {
@@ -686,6 +736,9 @@ public final class Cli {
         System.out.println("      字符串引用：关键字出现在哪些类的字符串常量里");
         System.out.println("  --hints <输入> [-o 文件]");
         System.out.println("      安全线索：硬编码 URL/口令字面量/加密 API/反射/动态加载/命令执行");
+        System.out.println("  --audit <输入> [--md] [-o 文件] [--fail-on critical|high|medium|low]");
+        System.out.println("      一键安全审计：14 类规则 + 证据（脱敏）+ 修复建议 + 0~100 评分；");
+        System.out.println("      默认输出 JSON，--md 输出 Markdown 报告；--fail-on 命中即退出码 3（CI 卡门禁用）");
         System.out.println("  --bytecode <输入> <类名> [-o 文件]");
         System.out.println("      字节码视图（javap -p -c，需要 JDK 环境）");
         System.out.println("  ---- 通用 ----");

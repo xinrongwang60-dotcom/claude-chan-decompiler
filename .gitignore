@@ -30,6 +30,18 @@ _test/cn/wxr/decompiler/ui/*
 !_test/cn/wxr/decompiler/core/
 _test/cn/wxr/decompiler/core/*
 !_test/cn/wxr/decompiler/core/*.java
+# v3.17.0：core/http 子包（工作区回归）与审计夹具，同样逐级放行
+!_test/cn/wxr/decompiler/core/http/
+_test/cn/wxr/decompiler/core/http/*
+!_test/cn/wxr/decompiler/core/http/*.java
+!_test/fixtures/
+_test/fixtures/*
+!_test/fixtures/*.jar
+!_test/fixtures/audit-demo-src/
+_test/fixtures/audit-demo-src/*
+!_test/fixtures/audit-demo-src/t/
+_test/fixtures/audit-demo-src/t/*
+!_test/fixtures/audit-demo-src/t/*.java
 
 任务-反编译工具.md
 

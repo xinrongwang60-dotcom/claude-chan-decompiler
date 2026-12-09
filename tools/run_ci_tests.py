@@ -39,6 +39,8 @@ TESTS = [
     ("ApiServer380Test", "lib/cfr-bcv.jar"),
     ("AiService380Test", None),
     ("ConfigPath380Test", None),
+    ("cn.wxr.decompiler.core.SecurityAuditTest", None),
+    ("cn.wxr.decompiler.core.http.WorkspaceTest", None),
 ]
 
 TEST_SOURCES = [
@@ -53,6 +55,8 @@ TEST_SOURCES = [
     "_test/ApiServer380Test.java",
     "_test/AiService380Test.java",
     "_test/ConfigPath380Test.java",
+    "_test/cn/wxr/decompiler/core/SecurityAuditTest.java",
+    "_test/cn/wxr/decompiler/core/http/WorkspaceTest.java",
 ]
 
 lines = []

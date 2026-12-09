@@ -23,6 +23,7 @@ import SettingsDialog from '@/components/SettingsDialog.vue'
 import EnginePanel from '@/components/EnginePanel.vue'
 import HistoryPanel from '@/components/HistoryPanel.vue'
 import PrintDialog from '@/components/PrintDialog.vue'
+import SecurityAudit from '@/components/SecurityAudit.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import { toast } from '@/composables/toast'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -47,6 +48,8 @@ const historyPath = computed(() => {
 const showEngine = ref(false)
 /** v3.11.0：统一打印中心 */
 const showPrint = ref(false)
+/** v3.17.0：一键安全审计面板 */
+const showAudit = ref(false)
 const showRecent = ref(false)
 const recentList = ref<string[]>([])
 const mainRef = ref<HTMLElement | null>(null)
@@ -269,6 +272,20 @@ interface FileStat {
 const statCache = new Map<string, FileStat>()
 const fileStat = ref<FileStat | null>(null)
 let statTimer = 0
+
+/**
+ * v3.17.0：审计目标。
+ * 优先审计「当前标签对应的真实文件」（独立文件 / 压缩包 / 办公文档），
+ * 否则审计当前打开的工程包；都没有则交给后端报错提示。
+ */
+const auditTarget = computed<{ path?: string; rel?: string } | undefined>(() => {
+  const t = store.activeTab
+  if (t?.sourcePath) return { path: t.sourcePath }
+  if (t?.rel && !t.rel.startsWith('doc:') && !t.rel.startsWith('archive:') && !t.rel.startsWith('bin:'))
+    return { rel: t.rel }
+  if (store.inputPath) return { path: store.inputPath }
+  return undefined
+})
 
 function textStamp(s: string): string {
   const n = s.length
@@ -609,6 +626,10 @@ function onGlobalKey(e: KeyboardEvent) {
     if (e.shiftKey) saveAsActive()
     else if (e.altKey) saveAll()
     else saveActive()
+  } else if (ctrl && e.shiftKey && e.key.toLowerCase() === 'a') {
+    // v3.17.0：Ctrl+Shift+A 一键安全审计
+    e.preventDefault()
+    openAudit()
   } else if (ctrl && e.key.toLowerCase() === 'p') {
     // v3.11.0：Ctrl+P 打开应用内打印中心，不再走浏览器默认打印。
     e.preventDefault()
@@ -716,6 +737,9 @@ async function onMenu(cmd: string) {
       break
     case 'decompileRefresh':
       decompileAll(true)
+      break
+    case 'audit':
+      openAudit()
       break
     case 'export':
       doExport()
@@ -1264,6 +1288,15 @@ function openPrint() {
   showPrint.value = true
 }
 
+/** v3.17.0：打开一键安全审计面板（没有目标时给出提示而不是弹空白面板）。 */
+function openAudit() {
+  if (!auditTarget.value) {
+    toast.warning(t('app.toastHint'), '请先打开一个文件或工程，再运行安全审计')
+    return
+  }
+  showAudit.value = true
+}
+
 function quitApp() {
   const w = window as any
   if (w.ccElectron?.quit) w.ccElectron.quit()
@@ -1378,6 +1411,9 @@ async function beforeUnload(e: BeforeUnloadEvent) {
               <el-dropdown-item command="decompileRefresh">
                 <el-icon class="cc-mi"><refresh /></el-icon>{{ $t('app.decompileRefresh') }}
               </el-dropdown-item>
+              <el-dropdown-item command="audit" divided>
+                <el-icon class="cc-mi"><warning /></el-icon>一键安全审计 <small>(Ctrl+Shift+A)</small>
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -1446,6 +1482,15 @@ async function beforeUnload(e: BeforeUnloadEvent) {
           <span class="cc-stat-sep">·</span>
           <span>{{ fmtCount(fileStat.chars) }} 字符</span>
         </div>
+        <el-button
+          size="small"
+          circle
+          class="cc-tb-icon"
+          title="一键安全审计 (Ctrl+Shift+A)"
+          @click="openAudit"
+        >
+          <el-icon><warning /></el-icon>
+        </el-button>
         <el-button size="small" circle class="cc-tb-icon" :title="$t('app.settings')" @click="openSettings('ui')">
           <el-icon><setting /></el-icon>
         </el-button>
@@ -1464,7 +1509,7 @@ async function beforeUnload(e: BeforeUnloadEvent) {
     <div class="cc-body">
       <!-- 左：文件树 -->
       <aside class="cc-left">
-        <FileTree />
+        <FileTree @open-more="pickOpen('file')" />
         <div v-if="showSearch" class="cc-left-panel">
           <SearchPanel @close="showSearch = false" />
         </div>
@@ -1571,6 +1616,7 @@ async function beforeUnload(e: BeforeUnloadEvent) {
 
     <!-- v3.11.0：统一打印中心 -->
     <PrintDialog v-model="showPrint" :tab="store.activeTab" />
+    <SecurityAudit v-model="showAudit" :target="auditTarget" />
 
     <!-- 最近打开（wxr 2026-12-06） -->
     <el-dialog v-model="showRecent" :title="$t('app.recentTitle')" width="560px" top="12vh">

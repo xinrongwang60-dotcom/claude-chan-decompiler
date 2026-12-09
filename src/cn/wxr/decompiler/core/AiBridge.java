@@ -56,6 +56,7 @@ public final class AiBridge {
         sb.append("  api_usage {pattern:com/foo/Bar, limit:20} API 调用点定位（字节码级）\n");
         sb.append("  string_refs {keyword:xxx, limit:20}      字符串常量引用定位\n");
         sb.append("  security_hints {}                        安全线索（硬编码 URL/密钥/反射/命令执行）\n");
+        sb.append("  audit {format:md|json}                   一键安全审计（14 类规则 + 证据 + 评分 + 修复建议）\n");
         sb.append("  bytecode_view {class:com.foo.Bar}        javap -p -c 字节码视图\n");
         sb.append("  apk_info {}                              APK 信息（权限/组件/签名摘要）\n");
         sb.append("  read_file {path:D:\\a\\b.txt, maxKB:100}   读本地文本文件\n");
@@ -116,6 +117,11 @@ public final class AiBridge {
         if ("api_usage".equals(name))       return AiTools.apiUsage(input, argStr(args, "pattern"), limit);
         if ("string_refs".equals(name))     return AiTools.stringRefs(input, kw, limit);
         if ("security_hints".equals(name))  return AiTools.securityHints(input);
+        if ("audit".equals(name)) {
+            SecurityAudit.Report rep = SecurityAudit.run(input);
+            String fmt = argStr(args, "format");
+            return "json".equalsIgnoreCase(fmt) ? Json.write(rep.toMap()) : rep.toMarkdown();
+        }
         if ("bytecode_view".equals(name))   return AiTools.bytecodeView(input, cls);
         if ("apk_info".equals(name))        return ApkInfo.parse(input).brief();
         if ("read_file".equals(name))       return readFile(new File(argStr(args, "path")), argInt(args, "maxKB", 100));

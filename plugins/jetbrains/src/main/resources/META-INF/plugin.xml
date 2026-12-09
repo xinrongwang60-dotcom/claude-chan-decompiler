@@ -1,0 +1,52 @@
+<idea-plugin>
+    <id>com.wxr.claudechan</id>
+    <name>ClaudeChan 反编译工坊</name>
+    <vendor email="2807660832@qq.com" url="https://github.com/xinrongwang60-dotcom/claude-chan-decompiler">wxr</vendor>
+
+    <description><![CDATA[
+    <p>把 ClaudeChan 的反编译与安全审计能力搬进 IntelliJ IDEA / Android Studio / WebStorm。</p>
+    <ul>
+      <li><b>一键安全审计</b>：14 类规则（硬编码私钥 / 云密钥 / JDBC 口令 / 命令执行 / 反序列化 /
+          动态加载 / 反射 / 弱加密 / 明文 HTTP / 路径穿越 / WebView / 不安全存储 / 硬编码 IP / 已知风险库），
+          给出 0~100 评分、逐条证据（敏感值已脱敏）与修复建议。</li>
+      <li><b>反编译到目录</b>：jar / war / ear / aar / apk / dex / class 整包反编译为 .java。</li>
+      <li><b>在桌面端打开</b>：需要完整 GUI 时一键交给 ClaudeChan 桌面端。</li>
+    </ul>
+    <p>插件不重复实现反编译逻辑，全部调用 ClaudeChan CLI，因此与 GUI / MCP / VS Code 行为一致。</p>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService serviceImplementation="com.wxr.claudechan.ClaudeChanConfig"/>
+        <applicationConfigurable
+                instance="com.wxr.claudechan.ClaudeChanConfigurable"
+                id="com.wxr.claudechan.settings"
+                displayName="ClaudeChan"
+                parentId="tools"/>
+    </extensions>
+
+    <actions>
+        <action id="ClaudeChan.Audit"
+                class="com.wxr.claudechan.AuditAction"
+                text="ClaudeChan: 一键安全审计"
+                description="扫描硬编码凭据、危险调用、弱加密等 14 类问题并给出修复建议">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+
+        <action id="ClaudeChan.Decompile"
+                class="com.wxr.claudechan.DecompileAction"
+                text="ClaudeChan: 反编译到目录"
+                description="把 jar/apk/dex 整包反编译为 Java 源码">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+        </action>
+
+        <action id="ClaudeChan.OpenInGui"
+                class="com.wxr.claudechan.OpenInGuiAction"
+                text="ClaudeChan: 在桌面端打开"
+                description="用 ClaudeChan 桌面端打开该包">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>

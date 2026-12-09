@@ -1,0 +1,148 @@
+{
+  "name": "claudechan-decompiler",
+  "displayName": "ClaudeChan 反编译工坊",
+  "description": "在 VS Code 里直接反编译 jar / war / apk / dex，一键安全审计（14 类规则 + 评分 + 修复建议），AI 可读输出",
+  "version": "3.17.0",
+  "publisher": "wxr-tools",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages",
+    "Linters"
+  ],
+  "keywords": [
+    "decompiler",
+    "java",
+    "jar",
+    "apk",
+    "security",
+    "audit",
+    "reverse engineering"
+  ],
+  "activationEvents": [
+    "onCommand:claudechan.audit",
+    "onCommand:claudechan.auditCurrent",
+    "onCommand:claudechan.decompile",
+    "onCommand:claudechan.explain",
+    "onCommand:claudechan.search",
+    "onCommand:claudechan.openGui",
+    "onCommand:claudechan.pickCli"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "claudechan.audit",
+        "title": "一键安全审计",
+        "category": "ClaudeChan"
+      },
+      {
+        "command": "claudechan.auditCurrent",
+        "title": "审计当前文件",
+        "category": "ClaudeChan"
+      },
+      {
+        "command": "claudechan.decompile",
+        "title": "反编译到工作区",
+        "category": "ClaudeChan"
+      },
+      {
+        "command": "claudechan.explain",
+        "title": "解读类 / 入口分析",
+        "category": "ClaudeChan"
+      },
+      {
+        "command": "claudechan.search",
+        "title": "搜索包内代码",
+        "category": "ClaudeChan"
+      },
+      {
+        "command": "claudechan.openGui",
+        "title": "在桌面端打开",
+        "category": "ClaudeChan"
+      },
+      {
+        "command": "claudechan.pickCli",
+        "title": "设置 CLI 路径",
+        "category": "ClaudeChan"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "claudechan.audit",
+          "when": "resourceExtname =~ /\\.(jar|war|ear|aar|apk|dex|zip|class)$/i",
+          "group": "claudechan@1"
+        },
+        {
+          "command": "claudechan.decompile",
+          "when": "resourceExtname =~ /\\.(jar|war|ear|aar|apk|dex|zip|class)$/i",
+          "group": "claudechan@2"
+        },
+        {
+          "command": "claudechan.openGui",
+          "when": "resourceExtname =~ /\\.(jar|war|ear|aar|apk|dex|zip|class)$/i",
+          "group": "claudechan@3"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "claudechan.auditCurrent",
+          "when": "resourceExtname =~ /\\.(jar|war|ear|aar|apk|dex|zip|class)$/i",
+          "group": "claudechan@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "claudechan.auditCurrent",
+          "when": "editorIsOpen"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "ClaudeChan",
+      "properties": {
+        "claudechan.cliPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "ClaudeChan CLI 路径（Windows 一般是 `ClaudeChanCLI.bat`，macOS/Linux 是 `claudechan-cli`）。留空则自动在工作区与常见安装目录里查找。"
+        },
+        "claudechan.guiPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "桌面端可执行文件路径（用于「在桌面端打开」）。留空则按安装目录推断。"
+        },
+        "claudechan.auditFailOn": {
+          "type": "string",
+          "enum": [
+            "off",
+            "critical",
+            "high",
+            "medium"
+          ],
+          "default": "off",
+          "description": "审计结果达到该级别时在问题面板给出错误级诊断（用于把安全审计接进本地检查流程）。"
+        },
+        "claudechan.autoAuditOnOpen": {
+          "type": "boolean",
+          "default": false,
+          "description": "打开 jar/apk 类文件时自动跑一次安全审计（大包会有几秒扫描耗时）。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}

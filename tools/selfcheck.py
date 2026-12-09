@@ -760,6 +760,68 @@ def check_open_source_health(ctx):
                "" if not missing else "缺少 " + ", ".join(missing[:8]))
 
 
+def check_audit_workspace_ide(ctx):
+    """v3.17.0：一键安全审计、多工程工作区、IDE 插件的四端一致性门禁。"""
+    missing = []
+
+    def need(rel, needles):
+        p = os.path.join(BASE, rel)
+        try:
+            with open(p, "r", encoding="utf-8") as fh:
+                t = fh.read()
+            for n in needles:
+                if n not in t:
+                    missing.append("%s 缺 %s" % (rel, n))
+        except Exception as e:
+            missing.append("读 %s 失败: %s" % (rel, e))
+
+    # 1) 审计引擎：14 类规则 id 必须都在（少一条就是功能退化）
+    need("src/cn/wxr/decompiler/core/SecurityAudit.java", [
+        "SECRET_PRIVATE_KEY", "SECRET_CLOUD_KEY", "SECRET_JDBC", "SECRET_ASSIGN",
+        "EXEC_COMMAND", "DESER_OBJECT", "DYN_LOAD", "WEBVIEW_JS",
+        "CRYPTO_WEAK", "NET_HTTP", "PATH_TRAVERSAL", "REFLECT",
+        "NET_IP", "STORAGE_PUBLIC",
+        "toMarkdown", "toMap", "mask(",
+    ])
+
+    # 2) 四端接线：API / CLI / AI 工具桥 / MCP
+    need("src/cn/wxr/decompiler/core/http/ApiRoutes.java", ['"/api/audit/run"', '"/api/audit/save"'])
+    need("src/cn/wxr/decompiler/core/Cli.java", ['"--audit"', '"--fail-on"', '"--md"'])
+    need("src/cn/wxr/decompiler/core/AiBridge.java", ['"audit"'])
+    need("tools/mcp/claude_chan_mcp.py", ['"name": "audit"', "def t_audit"])
+
+    # 3) 多工程工作区
+    need("src/cn/wxr/decompiler/core/http/ApiRoutes.java", [
+        "/api/workspace/list", "/api/workspace/tree",
+        "/api/workspace/activate", "/api/workspace/close",
+        "class OpenItem", "addOpen", "closeOpen",
+    ])
+    need("web/src/api/client.ts", ["workspaceList", "workspaceActivate", "workspaceClose"])
+    need("web/src/stores/app.ts", ["loadWorkspace", "activateRoot", "closeRoot"])
+    need("web/src/components/FileTree.vue", ["isRoot", "rootId", "multi"])
+
+    # 4) 前端审计面板与入口
+    need("web/src/components/SecurityAudit.vue", ["defineModel", "auditRun", "exportReport"])
+    need("web/src/App.vue", ["SecurityAudit", "openAudit"])
+
+    # 5) IDE 插件
+    need("plugins/vscode/package.json", ["claudechan.audit", "claudechan.decompile"])
+    need("plugins/vscode/src/extension.ts", ["--audit", "acquireVsCodeApi", "claudechan.auditCurrent"])
+    need("plugins/jetbrains/src/main/resources/META-INF/plugin.xml", ["ClaudeChan.Audit", "ClaudeChan.Decompile"])
+    need("plugins/jetbrains/src/main/kotlin/com/wxr/claudechan/AuditDialog.kt", ["renderHtml", "renderMarkdown"])
+    need("plugins/jetbrains/external-tools/ClaudeChan-tools.xml", ["--audit"])
+
+    # 6) 回归测试必须存在（改了引擎却没测试，等于裸奔）
+    for rel in ("_test/cn/wxr/decompiler/core/SecurityAuditTest.java",
+                "_test/cn/wxr/decompiler/core/http/WorkspaceTest.java",
+                "_test/fixtures/audit-demo.jar"):
+        if not os.path.exists(os.path.join(BASE, rel)):
+            missing.append("缺少 " + rel)
+
+    ctx.record("门禁", "审计/工作区/IDE 四端一致", not missing,
+               "" if not missing else "缺少 " + ", ".join(missing[:8]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -789,6 +851,7 @@ def step_gates(ctx):
     check_toast_ui(ctx)
     check_archive_left_tree(ctx)
     check_open_source_health(ctx)
+    check_audit_workspace_ide(ctx)
     check_startup_files_runtime(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。

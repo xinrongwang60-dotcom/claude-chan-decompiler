@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ClaudeChan · JetBrains 外部工具（External Tools）配置
+
+  用法（无需编译插件，导入即可用）：
+    Settings → Tools → External Tools → 左侧「+」上方有个「导入」图标
+    （或直接把本文件拖进 IDE 窗口），选择本文件即可。
+
+  导入后请在 Settings → Tools → External Tools 里把每条工具的
+  COMMAND 改成你机器上 ClaudeChanCLI.bat 的真实路径。
+-->
+<toolSet name="ClaudeChan">
+  <tool name="ClaudeChan 安全审计" description="14 类规则扫描，输出 Markdown 报告到控制台" showInMainMenu="true"
+        showInEditor="true" showInProject="true" showInSearchPopup="true" disabled="false" useConsole="true"
+        showConsoleOnStdOut="true" showConsoleOnStdErr="true" synchronizeAfterRun="false">
+    <exec>
+      <option name="COMMAND" value="C:\Users\Administrator\AppData\Local\Programs\ClaudeChan\ClaudeChanCLI.bat" />
+      <option name="PARAMETERS" value="--audit &quot;$FilePath$&quot; --md" />
+      <option name="WORKING_DIRECTORY" value="$ProjectFileDir$" />
+    </exec>
+  </tool>
+
+  <tool name="ClaudeChan 反编译到目录" description="整包反编译为 Java 源码" showInMainMenu="true"
+        showInEditor="false" showInProject="true" showInSearchPopup="false" disabled="false" useConsole="true"
+        showConsoleOnStdOut="true" showConsoleOnStdErr="true" synchronizeAfterRun="true">
+    <exec>
+      <option name="COMMAND" value="C:\Users\Administrator\AppData\Local\Programs\ClaudeChan\ClaudeChanCLI.bat" />
+      <option name="PARAMETERS" value="--decompile &quot;$FilePath$&quot; -o &quot;$FileDir$\$FileNameWithoutExtension$-src&quot;" />
+      <option name="WORKING_DIRECTORY" value="$ProjectFileDir$" />
+    </exec>
+  </tool>
+
+  <tool name="ClaudeChan 依赖分析" description="包依赖 / 类引用 / 入口调用链" showInMainMenu="true"
+        showInEditor="false" showInProject="true" showInSearchPopup="false" disabled="false" useConsole="true"
+        showConsoleOnStdOut="true" showConsoleOnStdErr="true" synchronizeAfterRun="false">
+    <exec>
+      <option name="COMMAND" value="C:\Users\Administrator\AppData\Local\Programs\ClaudeChan\ClaudeChanCLI.bat" />
+      <option name="PARAMETERS" value="--deps &quot;$FilePath$&quot;" />
+      <option name="WORKING_DIRECTORY" value="$ProjectFileDir$" />
+    </exec>
+  </tool>
+</toolSet>

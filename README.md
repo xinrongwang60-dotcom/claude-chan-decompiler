@@ -2,9 +2,9 @@
 
 # Claude 大小姐反编译工坊 | ClaudeChan Decompiler
 
-> 🟢 **当前版本 v3.16.0（2026-12-09）** — Vue 3 + Electron 唯一正式界面。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
+> 🟢 **当前版本 v3.17.0（2026-12-09）** — Vue 3 + Electron 唯一正式界面。修改前请先读 [STABLE.md](STABLE.md)：什么情况下才该动、改之前必须做什么。
 
-![Version](https://img.shields.io/badge/version-3.16.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange) ![Engines](https://img.shields.io/badge/engines-Fernflower%20%7C%20CFR%20%7C%20jadx-teal) ![Formats](https://img.shields.io/badge/formats-jar%20%7C%20apk%20%7C%20dex%20%7C%20zip%20%7C%20office%20%7C%20PDF-orange) ![AI/MCP](https://img.shields.io/badge/AI%2FMCP-15%20tools-purple) ![i18n](https://img.shields.io/badge/i18n-12%20languages-green) ![Bundled%20JRE](https://img.shields.io/badge/bundled%20JRE-included-brightgreen)
+![Version](https://img.shields.io/badge/version-3.17.0-blue) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Java](https://img.shields.io/badge/Java-8%2B-orange) ![Engines](https://img.shields.io/badge/engines-Fernflower%20%7C%20CFR%20%7C%20jadx-teal) ![Formats](https://img.shields.io/badge/formats-jar%20%7C%20apk%20%7C%20dex%20%7C%20zip%20%7C%20office%20%7C%20PDF-orange) ![AI/MCP](https://img.shields.io/badge/AI%2FMCP-20%20tools-purple) ![i18n](https://img.shields.io/badge/i18n-12%20languages-green) ![Bundled%20JRE](https://img.shields.io/badge/bundled%20JRE-included-brightgreen)
 
 **中文优先的 Java / Android 反编译桌面工具 —— 能看、能改、能热修补，还能让 AI 直接操作。**
 
@@ -25,11 +25,42 @@
 
 > 首次打开会显示内置示例工程，点一下就能跑通反编译。
 
-**Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, Gradle export, hot-patch recompile, MCP tools for AI agents, Claude AI desktop, Electron GUI decompiler, developer productivity tool, i18n (12 languages), 中文反编译工具, AI assistant, deobfuscation, office/PDF viewer, hex viewer
+## 一键安全审计（v3.17.0）
+
+打开一个 jar / apk，按 `Ctrl+Shift+A`（或点工具栏盾牌），十几秒拿到一份可交付的报告。
+
+**14 类规则**，每条都给证据与修复建议，最后汇总成 0~100 分：
+
+| 类别 | 检查项 |
+|---|---|
+| 凭据泄露 | PEM 私钥块 · AWS / Google / GitHub 密钥 · JWT · JDBC 口令 · `password=` 赋值 |
+| 危险调用 | 命令执行 · 原生反序列化 · 动态加载（DexClassLoader / URLClassLoader / defineClass） |
+| 加密与传输 | DES / ECB / MD5 / SHA-1 · 明文 `http://` |
+| 文件与组件 | 路径穿越 · WebView 暴露 JS 接口 · 不安全存储 · 硬编码内网 IP |
+| 依赖风险 | fastjson 1.x · Log4j 1.x · Commons Collections · XStream · Shiro · SnakeYAML |
+
+- **报告里所有密钥自动脱敏**（只留前 4 位与长度），转发出去也不会二次泄露。
+- 可导出 Markdown，或一键复制成「AI 提示词」继续让模型深挖。
+- CLI 同样支持，可直接卡 CI：`--audit app.jar --fail-on high`（命中即退出码 3）。
+
+```bash
+ClaudeChanCLI.bat --audit app.jar --md          # Markdown 报告
+ClaudeChanCLI.bat --audit app.jar               # JSON（给脚本 / Agent 用）
+ClaudeChanCLI.bat --audit app.jar --fail-on high # 有高危就失败，适合流水线
+```
+
+### 在 IDE 里用
+
+| 编辑器 | 安装方式 |
+|---|---|
+| VS Code | 装 `plugins/vscode/claudechan-decompiler-3.17.0.vsix`，右键 jar → 一键安全审计 |
+| IntelliJ / Android Studio | 构建 `plugins/jetbrains`（`./gradlew buildPlugin`），或直接导入 `external-tools/ClaudeChan-tools.xml` |
+
+**Keywords / 关键词**: Java decompiler, jar/apk/dex 反编译, Fernflower, CFR, jadx, bytecode viewer, reverse engineering, APK analyzer, security audit, hardcoded secrets, Gradle export, hot-patch recompile, MCP tools for AI agents, Claude AI desktop, Electron GUI decompiler, VS Code extension, IntelliJ plugin, developer productivity tool, i18n (12 languages), 中文反编译工具, AI assistant, deobfuscation, office/PDF viewer, hex viewer
 
 ## English
 
-**ClaudeChan Decompiler** is a Chinese-friendly desktop GUI that decompiles `jar / war / ear / zip / apk / dex / class` into readable Java source (Fernflower / CFR / jadx engines, multi-process parallel). Beyond viewing, it closes the whole workflow: **editable source with syntax highlighting, full-text & in-project search (Notepad++-style find/replace), one-click Gradle project export, hot-patch recompilation back into the jar, ProGuard/R8 mapping retrace, APK signature & manifest inspection, version diff, and automatic file history backups**. It ships a **CodeBuddy-style dockable AI panel** (OpenAI-compatible *and* Anthropic native protocols, presets for DeepSeek / Kimi / OpenAI / Claude / Gemini / Groq / Qwen / GLM / OpenRouter / Ollama, custom endpoints) plus an **MCP server (15 tools) and AI-friendly CLI**, so Claude Code / Codex CLI / Cursor / WorkBuddy / Cline / Gemini CLI can operate the tool directly. Runs on Java 8+; **Windows MSI installer with bundled JRE (no Java needed)**, single exe on Windows, cross-platform zip available. UI in **12 languages**: 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Français / Deutsch / Español / Português / Italiano / Русский / Tiếng Việt.
+**ClaudeChan Decompiler** is a Chinese-friendly desktop GUI that decompiles `jar / war / ear / zip / apk / dex / class` into readable Java source (Fernflower / CFR / jadx engines, multi-process parallel). Beyond viewing, it closes the whole workflow: **editable source with syntax highlighting, full-text & in-project search (Notepad++-style find/replace), one-click Gradle project export, hot-patch recompilation back into the jar, ProGuard/R8 mapping retrace, APK signature & manifest inspection, version diff, and automatic file history backups**. It ships a **CodeBuddy-style dockable AI panel** (OpenAI-compatible *and* Anthropic native protocols, presets for DeepSeek / Kimi / OpenAI / Claude / Gemini / Groq / Qwen / GLM / OpenRouter / Ollama, custom endpoints) plus an **MCP server (20 tools) and AI-friendly CLI**, so Claude Code / Codex CLI / Cursor / WorkBuddy / Cline / Gemini CLI can operate the tool directly. **v3.17.0 adds one-click security audit** (14 rule families: hardcoded secrets, command execution, deserialization, dynamic loading, weak crypto, plaintext HTTP, path traversal, WebView bridges, risky libraries — with masked evidence, remediation advice and a 0–100 score) plus **multi-archive workspace** and **VS Code / JetBrains integrations**. Runs on Java 8+; **Windows MSI installer with bundled JRE (no Java needed)**, single exe on Windows, cross-platform zip available. UI in **12 languages**: 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Français / Deutsch / Español / Português / Italiano / Русский / Tiếng Việt.
 
 If you find it useful, please give it a ⭐ — it helps others discover the project.
 
@@ -128,7 +159,7 @@ If you find it useful, please give it a ⭐ — it helps others discover the pro
 
 ## 下载安装
 
-> 📌 **当前最新版本：v3.16.0**（2026-12-09）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
+> 📌 **当前最新版本：v3.17.0**（2026-12-09）— 固定直链永远指向这一版；已安装的话启动后会自动检查并下载新版，一键安装即可生效
 
 
 
