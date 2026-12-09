@@ -35,7 +35,7 @@ const isArchive = computed(() => !!arc.value)
 const multi = computed(() => !isArchive.value && store.roots.length >= 2)
 
 /** 当前树的节点总数（工程文件数或压缩包条目数） */
-const nodeCount = computed(() => isArchive.value ? (arc.value?.entries.length || 0) : store.tree.length)
+const nodeCount = computed(() => (isArchive.value ? arc.value?.entries.length || 0 : store.tree.length))
 /** v3.13.0：超过该节点数时默认只展开顶层目录，避免大文件夹一次渲染卡死。 */
 const BIG_TREE = 600
 const bigTree = computed(() => nodeCount.value > BIG_TREE)
@@ -179,7 +179,9 @@ const tree = computed<Node[]>(() => {
       count: r.classCount,
       kind: r.kind,
       // 只有活动根铺开包结构；其余折叠待命（点一下就切过去）
-      children: r.active ? buildTree(kw ? projectFiles().filter((f) => f.path.toLowerCase().includes(kw)) : projectFiles()) : [],
+      children: r.active
+        ? buildTree(kw ? projectFiles().filter((f) => f.path.toLowerCase().includes(kw)) : projectFiles())
+        : [],
     }))
   }
   let files = projectFiles()
@@ -196,7 +198,10 @@ function extColor(ext?: string): string {
 /** 收集所有非叶节点 key（展开全部用）。 */
 function allDirKeys(nodes: Node[], out: string[] = []): string[] {
   for (const n of nodes) {
-    if (!n.isLeaf) { out.push(n.key); if (n.children) allDirKeys(n.children, out) }
+    if (!n.isLeaf) {
+      out.push(n.key)
+      if (n.children) allDirKeys(n.children, out)
+    }
   }
   return out
 }
@@ -211,8 +216,9 @@ function applyExpanded(keys: string[]) {
     for (const k in map) {
       const node = map[k]
       if (node.isLeaf) continue
-      if (want.has(k)) { if (!node.expanded) node.expand() }
-      else if (node.expanded) node.collapse()
+      if (want.has(k)) {
+        if (!node.expanded) node.expand()
+      } else if (node.expanded) node.collapse()
     }
   })
 }
@@ -252,8 +258,12 @@ function topKeys(nodes: Node[]): string[] {
 }
 
 /** 展开全部 / 折叠全部（大树展开全部前提示，避免一次渲染上千节点）。 */
-function expandAll() { applyExpanded(activeRootKey().concat(allDirKeys(tree.value))) }
-function collapseAll() { applyExpanded(activeRootKey()) }
+function expandAll() {
+  applyExpanded(activeRootKey().concat(allDirKeys(tree.value)))
+}
+function collapseAll() {
+  applyExpanded(activeRootKey())
+}
 
 /** 点击树节点：根 → 切工程；压缩包条目 → 选中预览；工程文件 → openFile。 */
 function onNodeClick(n: Node) {
@@ -281,9 +291,7 @@ async function closeRoot(id: string) {
 /** 定位当前选中项 / 活动标签。 */
 function revealActive() {
   const t = store.activeTab
-  let rel = isArchive.value
-    ? (arc.value?.selected || '')
-    : (t?.rel || '')
+  let rel = isArchive.value ? arc.value?.selected || '' : t?.rel || ''
   if (rel.startsWith('doc:')) rel = rel.slice(4)
   if (!rel) return
   const parts = rel.split(/[\\/]/)
@@ -308,9 +316,18 @@ function rootKindLabel(kind?: string): string {
 
 // 树数据或过滤条件变化时重算展开集（工程树 / 压缩包树 / 多根都覆盖）
 watch(
-  [() => store.tree.length, () => arc.value?.entries.length, () => arc.value?.chain.length,
-    () => store.roots.length, () => store.activeRootId, filter, isArchive],
-  () => { void nextTick(refreshExpanded) },
+  [
+    () => store.tree.length,
+    () => arc.value?.entries.length,
+    () => arc.value?.chain.length,
+    () => store.roots.length,
+    () => store.activeRootId,
+    filter,
+    isArchive,
+  ],
+  () => {
+    void nextTick(refreshExpanded)
+  },
   { immediate: true },
 )
 </script>
@@ -326,19 +343,21 @@ watch(
       <div v-else-if="multi" class="cc-tree-roots-title">
         <span class="cc-tree-roots-label">{{ t('tree.opened') }}</span>
         <span class="cc-tree-roots-count">{{ store.roots.length }}</span>
-        <el-button
-          size="small"
-          text
-          class="cc-tree-add"
-          :title="t('tree.addTitle')"
-          @click="emit('openMore')"
-        >{{ t('tree.add') }}</el-button>
+        <el-button size="small" text class="cc-tree-add" :title="t('tree.addTitle')" @click="emit('openMore')">
+          {{ t('tree.add') }}
+        </el-button>
       </div>
       <el-input v-model="filter" size="small" :placeholder="$t('tree.filter')" clearable />
       <div class="cc-tree-tools">
-        <el-button size="small" text :title="$t('tree.expandAll')" @click="expandAll">{{ $t('tree.expandAll') }}</el-button>
-        <el-button size="small" text :title="$t('tree.collapseAll')" @click="collapseAll">{{ $t('tree.collapseAll') }}</el-button>
-        <el-button size="small" text :title="$t('tree.reveal')" @click="revealActive">{{ $t('tree.reveal') }}</el-button>
+        <el-button size="small" text :title="$t('tree.expandAll')" @click="expandAll">
+          {{ $t('tree.expandAll') }}
+        </el-button>
+        <el-button size="small" text :title="$t('tree.collapseAll')" @click="collapseAll">
+          {{ $t('tree.collapseAll') }}
+        </el-button>
+        <el-button size="small" text :title="$t('tree.reveal')" @click="revealActive">
+          {{ $t('tree.reveal') }}
+        </el-button>
       </div>
       <div v-if="bigTree && !filter" class="cc-tree-tip">{{ $t('tree.bigHint', { n: nodeCount }) }}</div>
     </div>
@@ -351,7 +370,7 @@ watch(
         node-key="key"
         :props="{ label: 'label', children: 'children' }"
         :default-expanded-keys="expandedKeys"
-        :current-node-key="isArchive ? (arc?.selected || undefined) : undefined"
+        :current-node-key="isArchive ? arc?.selected || undefined : undefined"
         highlight-current
         :expand-on-click-node="true"
         @node-click="onNodeClick"
@@ -368,11 +387,9 @@ watch(
             <span class="cc-root-name" :title="data.label">{{ data.label }}</span>
             <span class="cc-root-kind">{{ rootKindLabel(data.kind) }}</span>
             <span class="cc-root-count">{{ data.count }}</span>
-            <el-icon
-              class="cc-root-close"
-              :title="t('tree.closeRoot')"
-              @click.stop="closeRoot(data.rootId)"
-            ><close /></el-icon>
+            <el-icon class="cc-root-close" :title="t('tree.closeRoot')" @click.stop="closeRoot(data.rootId)">
+              <close />
+            </el-icon>
           </span>
           <!-- 普通文件 / 目录节点 -->
           <span v-else class="cc-tree-node">
@@ -439,7 +456,7 @@ watch(
 }
 .cc-tree-roots-label {
   color: var(--el-text-color-secondary);
-  letter-spacing: .5px;
+  letter-spacing: 0.5px;
 }
 .cc-tree-roots-count {
   padding: 0 6px;
@@ -455,9 +472,22 @@ watch(
   font-size: 11px;
 }
 
-.cc-tree-tools { display: flex; gap: 2px; margin-top: 4px; }
-.cc-tree-tools .el-button { padding: 2px 4px; height: auto; font-size: 11px; }
-.cc-tree-tip { font-size: 10px; color: var(--el-color-warning); margin-top: 4px; line-height: 1.4; }
+.cc-tree-tools {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+}
+.cc-tree-tools .el-button {
+  padding: 2px 4px;
+  height: auto;
+  font-size: 11px;
+}
+.cc-tree-tip {
+  font-size: 10px;
+  color: var(--el-color-warning);
+  margin-top: 4px;
+  line-height: 1.4;
+}
 
 .cc-tree-body {
   flex: 1;
@@ -502,7 +532,9 @@ watch(
   border-radius: 50%;
   flex: none;
   background: var(--el-border-color);
-  transition: background .2s, box-shadow .2s;
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
 }
 .cc-root.active .cc-root-dot {
   background: var(--el-color-success);
@@ -513,7 +545,9 @@ watch(
   font-size: 13px;
   color: var(--el-text-color-secondary);
 }
-.cc-root.active .cc-root-icon { color: var(--el-color-primary); }
+.cc-root.active .cc-root-icon {
+  color: var(--el-color-primary);
+}
 .cc-root-name {
   flex: 1;
   min-width: 0;
@@ -524,7 +558,9 @@ watch(
   font-size: 12.5px;
   color: var(--el-text-color-primary);
 }
-.cc-root.active .cc-root-name { color: var(--el-color-primary); }
+.cc-root.active .cc-root-name {
+  color: var(--el-color-primary);
+}
 .cc-root-kind {
   flex: none;
   font-size: 9px;
@@ -532,7 +568,7 @@ watch(
   border-radius: 3px;
   background: var(--el-fill-color);
   color: var(--el-text-color-secondary);
-  letter-spacing: .3px;
+  letter-spacing: 0.3px;
 }
 .cc-root-count {
   flex: none;
@@ -545,8 +581,14 @@ watch(
   font-size: 11px;
   color: var(--el-text-color-placeholder);
   opacity: 0;
-  transition: opacity .15s, color .15s;
+  transition:
+    opacity 0.15s,
+    color 0.15s;
 }
-.cc-root:hover .cc-root-close { opacity: 1; }
-.cc-root-close:hover { color: var(--el-color-danger); }
+.cc-root:hover .cc-root-close {
+  opacity: 1;
+}
+.cc-root-close:hover {
+  color: var(--el-color-danger);
+}
 </style>

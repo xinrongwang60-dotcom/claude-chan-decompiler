@@ -62,7 +62,9 @@ async function jump(t: NavTarget) {
     try {
       const r = await api.navLine(t.javaRel, t.display)
       line = r.line || 1
-    } catch { /* 行号定位失败就停在第 1 行，不影响打开 */ }
+    } catch {
+      /* 行号定位失败就停在第 1 行，不影响打开 */
+    }
     window.dispatchEvent(new CustomEvent('cc-goto-line', { detail: { line } }))
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
@@ -171,11 +173,7 @@ function back() {
     </div>
 
     <div class="cc-nav-list">
-      <el-empty
-        v-if="!targets.length && !hits.length"
-        description="输入符号名查找"
-        :image-size="50"
-      />
+      <el-empty v-if="!targets.length && !hits.length" description="输入符号名查找" :image-size="50" />
 
       <!-- 目标（方法/类/调用者/继承） -->
       <div v-for="(t, i) in targets" :key="'t' + i" class="cc-nav-row" @click="jump(t)">
@@ -183,12 +181,8 @@ function back() {
         <span class="cc-nav-display">{{ t.display }}</span>
         <span class="cc-nav-rel">{{ t.javaRel }}</span>
         <span class="cc-nav-actions">
-          <el-button v-if="t.sig" size="small" text type="primary" @click.stop="showCallers(t)">
-            调用者
-          </el-button>
-          <el-button v-else size="small" text type="primary" @click.stop="showHierarchy(t)">
-            继承
-          </el-button>
+          <el-button v-if="t.sig" size="small" text type="primary" @click.stop="showCallers(t)">调用者</el-button>
+          <el-button v-else size="small" text type="primary" @click.stop="showHierarchy(t)">继承</el-button>
           <el-button size="small" text type="primary" @click.stop="showRefs(t)">引用</el-button>
         </span>
       </div>

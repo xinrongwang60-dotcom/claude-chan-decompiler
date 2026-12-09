@@ -305,7 +305,13 @@ public final class HistoryStore {
                 if ("-".equals(v.file)) continue;
                 File vf = new File(g.dir, v.file);
                 if (!vf.isFile()) continue;
-                try { if (crcOf(vf) == crc) return g; } catch (Exception ignored) {}
+                try {
+                    if (crcOf(vf) == crc) return g;
+                } catch (Exception ex) {
+                    // v3.17.2：读不出 CRC 只影响这一条候选，不能中断整个查找；
+                    // 但要留痕——否则用户看到"历史版本找不到"时完全无从排查。
+                    Log.debug("history", "跳过无法计算 CRC 的版本: " + vf + " (" + ex + ")");
+                }
             }
         }
         // 3) 同文件名 + 大小最接近（原文件被改过后拖进来）
@@ -364,8 +370,17 @@ public final class HistoryStore {
             File dest = new File(vault, hash8(src.getAbsolutePath()) + "__" + groupCopy.getName());
             if (dest.isFile()) return; // 保险库已有，绝不覆盖
             IoUtil.copyFile(src, dest);
-            try { dest.setWritable(false); } catch (Exception ignored) {}
-        } catch (Exception ignored) {}
+            try {
+                dest.setWritable(false);
+            } catch (Exception ex) {
+                // 只读属性设不上不影响内容完整性，记一条调试即可
+                Log.debug("history", "保险库文件设为只读失败: " + dest + " (" + ex + ")");
+            }
+        } catch (Exception ex) {
+            // v3.17.2：保险库写失败意味着"原版不可变副本"没落盘。
+            // 这是数据安全问题，必须让用户看到，不能静默。
+            Log.warn("history", "写入原版保险库失败: " + src + " (" + ex + ")");
+        }
     }
 
     // ---------- 查询 ----------
@@ -403,10 +418,18 @@ public final class HistoryStore {
                 String[] p = line.split("\\|", -1);
                 if (p.length < 5) continue;
                 long size = 0;
-                try { size = Long.parseLong(p[3]); } catch (Exception ignored) {}
+                try {
+                    size = Long.parseLong(p[3]);
+                } catch (Exception ex) {
+                    // 单行 size 坏了只影响显示的大小，不影响版本可用性
+                    Log.debug("history", "manifest 中 size 无法解析: " + p[3]);
+                }
                 out.add(new Version(p[1], p[2], size, p[4], p[5]));
             }
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            // v3.17.2：这里吞掉异常会让历史面板显示"没有任何版本"，
+            // 用户会误以为历史记录丢了。必须留痕。
+            Log.warn("history", "读取 manifest 失败（历史列表可能不完整）: " + mf + " (" + ex + ")");
         } finally {
             if (r != null) try { r.close(); } catch (Exception ignored) {}
         }

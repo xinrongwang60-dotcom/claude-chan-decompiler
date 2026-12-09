@@ -38,7 +38,9 @@ public final class Cli {
                     || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)
                     || "--audit".equals(a)
                     || "--help".equals(a) || "-h".equals(a)
-                    || "--tools".equals(a) || "--version".equals(a)) return true;
+                    || "--tools".equals(a) || "--version".equals(a)
+                    || "--verbose".equals(a) || "-v".equals(a)
+                    || "--quiet".equals(a) || "-q".equals(a)) return true;
         }
         return false;
     }
@@ -83,6 +85,11 @@ public final class Cli {
                         || "--strings".equals(a) || "--hints".equals(a) || "--bytecode".equals(a)
                         || "--audit".equals(a)) {
                     cmd = a;
+                } else if ("--verbose".equals(a) || "-v".equals(a)) {
+                    // v3.17.2：打开诊断日志（只写 stderr，不影响 stdout 的 JSON 输出）
+                    Log.setLevel(Log.DEBUG);
+                } else if ("--quiet".equals(a) || "-q".equals(a)) {
+                    Log.setLevel(Log.ERROR);
                 } else if ("-o".equals(a) || "--out".equals(a)) {
                     out = need(args, ++i, a);
                 } else if ("--engine".equals(a)) {
@@ -737,6 +744,8 @@ public final class Cli {
         System.out.println("  --hints <输入> [-o 文件]");
         System.out.println("      安全线索：硬编码 URL/口令字面量/加密 API/反射/动态加载/命令执行");
         System.out.println("  --audit <输入> [--md] [-o 文件] [--fail-on critical|high|medium|low]");
+        System.out.println("  --verbose | -v        打开诊断日志（写 stderr，不污染 stdout 的 JSON 输出）");
+        System.out.println("  --quiet   | -q        只输出错误日志");
         System.out.println("      一键安全审计：14 类规则 + 证据（脱敏）+ 修复建议 + 0~100 评分；");
         System.out.println("      默认输出 JSON，--md 输出 Markdown 报告；--fail-on 命中即退出码 3（CI 卡门禁用）");
         System.out.println("  --bytecode <输入> <类名> [-o 文件]");

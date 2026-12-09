@@ -19,13 +19,17 @@ let unsub: (() => void) | null = null
 const ripples = ref<Record<number, { key: number; x: number; y: number }[]>>({})
 let rippleSeq = 0
 
-function sync() { list.value = toast.items.slice() }
+function sync() {
+  list.value = toast.items.slice()
+}
 
 function iconOf(type: ToastType): string {
   return type === 'success' ? '✓' : type === 'error' ? '✕' : type === 'warning' ? '!' : 'i'
 }
 
-function close(id: number) { toast.dismiss(id) }
+function close(id: number) {
+  toast.dismiss(id)
+}
 
 /** 进度条动画结束时关闭该卡片——纯 CSS 驱动，零 JS 定时器。 */
 function onProgressEnd(item: ToastItem, e: AnimationEvent) {
@@ -52,18 +56,27 @@ async function copyDetail(item: ToastItem) {
   try {
     await navigator.clipboard.writeText(item.detail)
     toast.success(t('app.copiedTitle'), item.detail, { duration: 1600 })
-  } catch { /* 复制失败不打扰 */ }
+  } catch {
+    /* 复制失败不打扰 */
+  }
 }
 
 /** 卡片主体点击：有 action 先执行 action，否则可复制时复制详情。 */
 function onCardClick(item: ToastItem, e: MouseEvent) {
   spawnRipple(item, e)
-  if (item.action) { void runAction(item); return }
+  if (item.action) {
+    void runAction(item)
+    return
+  }
   if (item.copyable) void copyDetail(item)
 }
 /** 执行卡片操作按钮并关闭（供主体点击与按钮点击共用）。 */
 async function runAction(item: ToastItem) {
-  try { if (item.action) await item.action.run() } catch { /* 操作失败不崩 UI */ }
+  try {
+    if (item.action) await item.action.run()
+  } catch {
+    /* 操作失败不崩 UI */
+  }
   close(item.id)
 }
 
@@ -87,7 +100,7 @@ onBeforeUnmount(() => {
     >
       <!-- 涟漪层 -->
       <span
-        v-for="r in (ripples[item.id] || [])"
+        v-for="r in ripples[item.id] || []"
         :key="r.key"
         class="toast-ripple"
         :style="{ left: r.x + 'px', top: r.y + 'px' }"
@@ -101,12 +114,10 @@ onBeforeUnmount(() => {
           class="toast-detail"
           :class="{ 'toast-copyable': item.copyable }"
           :title="item.copyable ? t('app.clickToCopy') : item.detail"
-        >{{ item.detail }}</div>
-        <button
-          v-if="item.action"
-          class="toast-action"
-          @click.stop="runAction(item)"
-        >{{ item.action.label }}</button>
+        >
+          {{ item.detail }}
+        </div>
+        <button v-if="item.action" class="toast-action" @click.stop="runAction(item)">{{ item.action.label }}</button>
       </div>
       <button class="toast-close" :aria-label="t('app.toastClose')" @click.stop="close(item.id)">×</button>
       <span
@@ -144,10 +155,14 @@ onBeforeUnmount(() => {
   border-left: 3px solid var(--toast-accent);
   border-radius: 11px;
   background: var(--el-bg-color-overlay);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.18),
+    0 2px 8px rgba(0, 0, 0, 0.08);
   backdrop-filter: blur(8px);
-  transition: transform 0.22s cubic-bezier(0.34, 1.3, 0.64, 1),
-              box-shadow 0.22s ease, border-color 0.22s ease;
+  transition:
+    transform 0.22s cubic-bezier(0.34, 1.3, 0.64, 1),
+    box-shadow 0.22s ease,
+    border-color 0.22s ease;
   will-change: transform;
 }
 
@@ -155,18 +170,31 @@ onBeforeUnmount(() => {
 .toast-card:hover {
   transform: translateY(-3px);
   border-color: var(--toast-accent);
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.24),
-              0 0 0 1px color-mix(in srgb, var(--toast-accent) 30%, transparent),
-              0 2px 10px rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.24),
+    0 0 0 1px color-mix(in srgb, var(--toast-accent) 30%, transparent),
+    0 2px 10px rgba(0, 0, 0, 0.1);
 }
 /* 按下下沉——点击感 */
-.toast-card:active { transform: translateY(-1px) scale(0.985); }
-.toast-clickable { cursor: pointer; }
+.toast-card:active {
+  transform: translateY(-1px) scale(0.985);
+}
+.toast-clickable {
+  cursor: pointer;
+}
 
-.toast-success { --toast-accent: var(--el-color-success); }
-.toast-info { --toast-accent: var(--el-color-primary); }
-.toast-warning { --toast-accent: var(--el-color-warning); }
-.toast-error { --toast-accent: var(--el-color-danger); }
+.toast-success {
+  --toast-accent: var(--el-color-success);
+}
+.toast-info {
+  --toast-accent: var(--el-color-primary);
+}
+.toast-warning {
+  --toast-accent: var(--el-color-warning);
+}
+.toast-error {
+  --toast-accent: var(--el-color-danger);
+}
 
 .toast-icon {
   position: relative;
@@ -188,21 +216,36 @@ onBeforeUnmount(() => {
   animation: toast-pop 0.42s cubic-bezier(0.34, 1.7, 0.64, 1);
   transition: transform 0.22s cubic-bezier(0.34, 1.5, 0.64, 1);
 }
-.toast-card:hover .toast-icon { transform: scale(1.12) rotate(-8deg); }
+.toast-card:hover .toast-icon {
+  transform: scale(1.12) rotate(-8deg);
+}
 
 /* 成功图标打勾描边动画 */
-.toast-icon-success { font-size: 0; }
+.toast-icon-success {
+  font-size: 0;
+}
 .toast-icon-success::after {
   content: '✓';
   font-size: 15px;
   animation: toast-check 0.4s ease 0.12s both;
 }
 @keyframes toast-check {
-  from { opacity: 0; transform: scale(0.5) rotate(-20deg); }
-  to { opacity: 1; transform: scale(1) rotate(0); }
+  from {
+    opacity: 0;
+    transform: scale(0.5) rotate(-20deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
 }
 
-.toast-main { position: relative; z-index: 1; flex: 1; min-width: 0; }
+.toast-main {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+}
 
 .toast-title {
   font-size: 13px;
@@ -224,7 +267,9 @@ onBeforeUnmount(() => {
   overflow: hidden;
   transition: color 0.2s ease;
 }
-.toast-copyable:hover { color: var(--el-color-primary); }
+.toast-copyable:hover {
+  color: var(--el-color-primary);
+}
 
 .toast-action {
   position: relative;
@@ -237,10 +282,18 @@ onBeforeUnmount(() => {
   color: var(--toast-accent);
   background: transparent;
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease,
+    transform 0.15s ease;
 }
-.toast-action:hover { background: var(--toast-accent); color: #fff; }
-.toast-action:active { transform: scale(0.92); }
+.toast-action:hover {
+  background: var(--toast-accent);
+  color: #fff;
+}
+.toast-action:active {
+  transform: scale(0.92);
+}
 
 .toast-close {
   position: relative;
@@ -257,11 +310,23 @@ onBeforeUnmount(() => {
   padding: 0;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.2s ease, color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+  transition:
+    opacity 0.2s ease,
+    color 0.2s ease,
+    background 0.2s ease,
+    transform 0.15s ease;
 }
-.toast-card:hover .toast-close { opacity: 1; }
-.toast-close:hover { color: #fff; background: var(--el-color-danger); transform: rotate(90deg); }
-.toast-close:active { transform: rotate(90deg) scale(0.85); }
+.toast-card:hover .toast-close {
+  opacity: 1;
+}
+.toast-close:hover {
+  color: #fff;
+  background: var(--el-color-danger);
+  transform: rotate(90deg);
+}
+.toast-close:active {
+  transform: rotate(90deg) scale(0.85);
+}
 
 .toast-progress {
   position: absolute;
@@ -277,7 +342,9 @@ onBeforeUnmount(() => {
   animation-timing-function: linear;
   animation-fill-mode: forwards;
 }
-.toast-card:hover .toast-progress { animation-play-state: paused; }
+.toast-card:hover .toast-progress {
+  animation-play-state: paused;
+}
 
 /* 点击涟漪 */
 .toast-ripple {
@@ -293,23 +360,51 @@ onBeforeUnmount(() => {
   animation: toast-ripple 0.6s ease-out forwards;
 }
 @keyframes toast-ripple {
-  from { transform: scale(0.5); opacity: 0.4; }
-  to { transform: scale(26); opacity: 0; }
+  from {
+    transform: scale(0.5);
+    opacity: 0.4;
+  }
+  to {
+    transform: scale(26);
+    opacity: 0;
+  }
 }
 
 /* 进入/离开动画 */
-.toast-enter-active { transition: all 0.45s cubic-bezier(0.21, 1.25, 0.51, 1); }
-.toast-leave-active { transition: all 0.3s cubic-bezier(0.55, 0, 1, 0.45); }
-.toast-enter-from { opacity: 0; transform: translateX(48px) scale(0.88); }
-.toast-leave-to { opacity: 0; transform: translateX(36px) scale(0.92); }
-.toast-move { transition: transform 0.32s cubic-bezier(0.34, 1.2, 0.64, 1); }
+.toast-enter-active {
+  transition: all 0.45s cubic-bezier(0.21, 1.25, 0.51, 1);
+}
+.toast-leave-active {
+  transition: all 0.3s cubic-bezier(0.55, 0, 1, 0.45);
+}
+.toast-enter-from {
+  opacity: 0;
+  transform: translateX(48px) scale(0.88);
+}
+.toast-leave-to {
+  opacity: 0;
+  transform: translateX(36px) scale(0.92);
+}
+.toast-move {
+  transition: transform 0.32s cubic-bezier(0.34, 1.2, 0.64, 1);
+}
 
 @keyframes toast-pop {
-  0% { transform: scale(0.2); opacity: 0; }
-  100% { transform: scale(1); opacity: 1; }
+  0% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 @keyframes toast-shrink {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0); }
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 </style>

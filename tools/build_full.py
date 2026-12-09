@@ -29,7 +29,10 @@ for root, dirs, files in os.walk(os.path.join(BASE, "src")):
     for f in files:
         if f.endswith(".java"):
             srcs.append(os.path.join(root, f).replace("\\", "/"))
-argfile = os.path.join(OUT, "sources.txt")
+# wxr 2026-12-10: argfile 不能放 OUT 里，否则会被 jar cfe 一起打进 jar 根目录；
+# 统一写到 build/sources.txt（run_ci_tests.py / selfcheck.py 也读这个路径）
+argfile = os.path.join(BASE, "build", "sources.txt")
+os.makedirs(os.path.dirname(argfile), exist_ok=True)
 io.open(argfile, "w", encoding="ascii").write("\n".join(srcs))
 
 # 3) javac

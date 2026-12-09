@@ -430,9 +430,8 @@ public class Project {
     /** 判断磁盘上已有的反编译产物能不能直接复用 */
     private boolean reusableCache(Engine e) {
         File tag = new File(workDir, DONE_TAG);
-        boolean dbg = System.getProperty("cc.cache.debug") != null;
         if (!tag.isFile()) {
-            if (dbg) System.err.println("[cache] 无完成标记: " + tag);
+            Log.debug("cache", "无完成标记: " + tag);
             return false;
         }
         String old;
@@ -440,18 +439,18 @@ public class Project {
             old = new String(java.nio.file.Files.readAllBytes(tag.toPath()),
                     StandardCharsets.UTF_8).trim();
         } catch (IOException ex) {
-            if (dbg) System.err.println("[cache] 读标记失败: " + ex);
+            Log.debug("cache", "读标记失败: " + ex);
             return false;
         }
         if (old.isEmpty()) return false;
         String[] parts = old.split("\t");
         if (parts.length != 3) {
-            if (dbg) System.err.println("[cache] 标记格式不对: " + old);
+            Log.debug("cache", "标记格式不对: " + old);
             return false;
         }
         // 引擎 + 参数指纹必须一致（换引擎/改参数后旧产物不可信）
         if (!cacheTag().equals(parts[0])) {
-            if (dbg) System.err.println("[cache] 引擎标签不一致: 标记=" + parts[0] + " 当前=" + cacheTag());
+            Log.debug("cache", "引擎标签不一致: 标记=" + parts[0] + " 当前=" + cacheTag());
             return false;
         }
         int wantClasses, wantJava;
@@ -462,7 +461,7 @@ public class Project {
             return false;
         }
         if (wantClasses != classCount()) {
-            if (dbg) System.err.println("[cache] class 数不一致: 标记=" + wantClasses + " 当前=" + classCount());
+            Log.debug("cache", "class 数不一致: 标记=" + wantClasses + " 当前=" + classCount());
             return false;
         }
         if (wantJava <= 0) return false;
@@ -470,7 +469,7 @@ public class Project {
         List<File> javas = new ArrayList<File>();
         collectJava(decompiledDir, javas);
         if (javas.size() != wantJava) {
-            if (dbg) System.err.println("[cache] java 数不一致: 标记=" + wantJava + " 实际=" + javas.size());
+            Log.debug("cache", "java 数不一致: 标记=" + wantJava + " 实际=" + javas.size());
             return false;
         }
         return true;

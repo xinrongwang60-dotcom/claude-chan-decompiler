@@ -38,10 +38,14 @@ function looksProperties(head: string): boolean {
 
 /** 按文本内容推断 Monaco 语言；识别不出返回 plaintext。 */
 export function sniffLanguage(text: string, name = ''): SniffedLang {
-  const base = String(name || '').split(/[\\/]/).pop() || ''
+  const base =
+    String(name || '')
+      .split(/[\\/]/)
+      .pop() || ''
   // 文件名本身是强信号（Dockerfile / Makefile 常无扩展名）
   if (/^dockerfile$/i.test(base)) return { lang: 'dockerfile', label: 'Dockerfile', confidence: 95 }
-  if (/^makefile$|^gnumakefile$|^cmakelists\.txt$/i.test(base)) return { lang: 'plaintext', label: 'Makefile', confidence: 90 }
+  if (/^makefile$|^gnumakefile$|^cmakelists\.txt$/i.test(base))
+    return { lang: 'plaintext', label: 'Makefile', confidence: 90 }
   if (/^hosts$|^htaccess$/i.test(base)) return { lang: 'ini', label: 'INI / Properties', confidence: 80 }
 
   const t = String(text || '')
@@ -53,63 +57,103 @@ export function sniffLanguage(text: string, name = ''): SniffedLang {
 
   if (low.startsWith('#!')) {
     if (first.includes('python')) return { lang: 'python', label: 'Python', confidence: 98 }
-    if (first.includes('node') || first.includes('/js') || first.includes('deno')) return { lang: 'javascript', label: 'JavaScript', confidence: 98 }
+    if (first.includes('node') || first.includes('/js') || first.includes('deno'))
+      return { lang: 'javascript', label: 'JavaScript', confidence: 98 }
     if (first.includes('ruby')) return { lang: 'ruby', label: 'Ruby', confidence: 98 }
     if (first.includes('perl')) return { lang: 'perl', label: 'Perl', confidence: 98 }
     if (first.includes('php')) return { lang: 'php', label: 'PHP', confidence: 98 }
     if (first.includes('lua')) return { lang: 'lua', label: 'Lua', confidence: 98 }
-    if (first.includes('pwsh') || first.includes('powershell')) return { lang: 'powershell', label: 'PowerShell', confidence: 98 }
+    if (first.includes('pwsh') || first.includes('powershell'))
+      return { lang: 'powershell', label: 'PowerShell', confidence: 98 }
     return { lang: 'shell', label: 'Shell', confidence: 92 }
   }
 
-  if (low.includes('<!doctype html') || low.startsWith('<html')
-      || (low.includes('<html') && low.includes('</html>'))
-      || low.includes('<head>') || low.includes('<body>'))
+  if (
+    low.includes('<!doctype html') ||
+    low.startsWith('<html') ||
+    (low.includes('<html') && low.includes('</html>')) ||
+    low.includes('<head>') ||
+    low.includes('<body>')
+  )
     return { lang: 'html', label: 'HTML', confidence: 92 }
-  if (low.startsWith('<?xml') || low.startsWith('<svg') || low.includes('xmlns:')
-      || low.startsWith('<manifest') || low.startsWith('<project')
-      || low.startsWith('<configuration') || low.startsWith('<beans'))
+  if (
+    low.startsWith('<?xml') ||
+    low.startsWith('<svg') ||
+    low.includes('xmlns:') ||
+    low.startsWith('<manifest') ||
+    low.startsWith('<project') ||
+    low.startsWith('<configuration') ||
+    low.startsWith('<beans')
+  )
     return { lang: 'xml', label: 'XML', confidence: 94 }
 
   if (low.includes('<?php')) return { lang: 'php', label: 'PHP', confidence: 98 }
-  if ((s[0] === '{' || s[0] === '[')
-      && (head.includes('":') || head.includes("':"))
-      && (s.endsWith('}') || s.endsWith(']')))
+  if (
+    (s[0] === '{' || s[0] === '[') &&
+    (head.includes('":') || head.includes("':")) &&
+    (s.endsWith('}') || s.endsWith(']'))
+  )
     return { lang: 'json', label: 'JSON', confidence: 92 }
 
-  if (hit(/^\s*(package\s+\w+\s*$|func\s+\w+\s*\(|import\s+\()/m, head)) return { lang: 'go', label: 'Go', confidence: 85 }
+  if (hit(/^\s*(package\s+\w+\s*$|func\s+\w+\s*\(|import\s+\()/m, head))
+    return { lang: 'go', label: 'Go', confidence: 85 }
   if (hit(/^\s*(fn\s+\w+\s*\(|use\s+std::|let\s+mut\s+)/m, head)) return { lang: 'rust', label: 'Rust', confidence: 85 }
-  if (hit(/^\s*(using\s+[\w.]+\s*;|namespace\s+[\w.]+\s*\{)/m, head)) return { lang: 'csharp', label: 'C#', confidence: 84 }
+  if (hit(/^\s*(using\s+[\w.]+\s*;|namespace\s+[\w.]+\s*\{)/m, head))
+    return { lang: 'csharp', label: 'C#', confidence: 84 }
   if (low.startsWith('#include') || low.startsWith('#define') || hit(/^\s*int\s+main\s*\(/m, head))
     return { lang: 'cpp', label: 'C/C++', confidence: 88 }
 
-  if (hit(/^\s*package\s+[\w.]+\s*;/m, head)
-      || hit(/^\s*(public\s+)?(final\s+|abstract\s+)?(class|interface|enum)\s+\w+/m, head)
-      || low.includes('@override') || low.includes('import java.'))
+  if (
+    hit(/^\s*package\s+[\w.]+\s*;/m, head) ||
+    hit(/^\s*(public\s+)?(final\s+|abstract\s+)?(class|interface|enum)\s+\w+/m, head) ||
+    low.includes('@override') ||
+    low.includes('import java.')
+  )
     return { lang: 'java', label: 'Java', confidence: 90 }
 
-  if (hit(/^\s*(export\s+)?interface\s+\w+/m, head)
-      || hit(/^\s*(export\s+)?type\s+\w+\s*=/m, head)
-      || low.includes('import type') || low.includes(': string'))
+  if (
+    hit(/^\s*(export\s+)?interface\s+\w+/m, head) ||
+    hit(/^\s*(export\s+)?type\s+\w+\s*=/m, head) ||
+    low.includes('import type') ||
+    low.includes(': string')
+  )
     return { lang: 'typescript', label: 'TypeScript', confidence: 76 }
-  if (low.includes('const ') || low.includes('let ') || low.includes('=>')
-      || low.includes('function(') || low.includes('require(') || low.includes('export default'))
+  if (
+    low.includes('const ') ||
+    low.includes('let ') ||
+    low.includes('=>') ||
+    low.includes('function(') ||
+    low.includes('require(') ||
+    low.includes('export default')
+  )
     return { lang: 'javascript', label: 'JavaScript', confidence: 72 }
 
-  if (hit(/^\s*(async\s+)?def\s+\w+\s*\(/m, head)
-      || low.startsWith('import ')
-      || (low.startsWith('from ') && low.includes(' import '))
-      || low.includes('if __name__'))
+  if (
+    hit(/^\s*(async\s+)?def\s+\w+\s*\(/m, head) ||
+    low.startsWith('import ') ||
+    (low.startsWith('from ') && low.includes(' import ')) ||
+    low.includes('if __name__')
+  )
     return { lang: 'python', label: 'Python', confidence: 88 }
 
   if (hit(/^\s*(set\s+-e|export\s+\w+=|if\s+\[|for\s+\w+\s+in\s)/m, head))
     return { lang: 'shell', label: 'Shell', confidence: 75 }
   // v3.10.3：不能只凭开头的 $ 就判 PowerShell——SCSS 的 $var: red; 会被误判
-  if (low.includes('write-host') || low.includes('param(')
-      || low.includes('$_') || low.includes('$env:') || low.includes('get-')
-      || low.includes('set-') || low.includes('new-object'))
+  if (
+    low.includes('write-host') ||
+    low.includes('param(') ||
+    low.includes('$_') ||
+    low.includes('$env:') ||
+    low.includes('get-') ||
+    low.includes('set-') ||
+    low.includes('new-object')
+  )
     return { lang: 'powershell', label: 'PowerShell', confidence: 78 }
-  if (/^\s*(select\s+.+\s+from\s+|insert\s+into\s+|update\s+\w+\s+set\s+|delete\s+from\s+|create\s+(table|view|index)\s+|alter\s+table\s+|drop\s+(table|view)\s+)/i.test(s))
+  if (
+    /^\s*(select\s+.+\s+from\s+|insert\s+into\s+|update\s+\w+\s+set\s+|delete\s+from\s+|create\s+(table|view|index)\s+|alter\s+table\s+|drop\s+(table|view)\s+)/i.test(
+      s,
+    )
+  )
     return { lang: 'sql', label: 'SQL', confidence: 90 }
   // SCSS/LESS 变量语法要在通用 CSS 之前判
   if (low.startsWith('$') && low.includes(':') && /^[^{}]+\{[^{}]*(:|;)[^{}]*\}/.test(s))

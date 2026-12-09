@@ -373,8 +373,10 @@ jobs:
           npm ci --no-audit --no-fund --include=dev
           npm run typecheck
           # v3.16.0：前端单元测试 + lint 纳入 CI 门禁
+          # v3.17.2：补 Prettier 格式门禁，并显式列出测试范围
           npm test
           npm run lint
+          npm run format:check
           npm run build:only
           # 内置精简 JRE：用户免装 JDK
           # jdk.httpserver 必须带上——HTTP 桥接层用 com.sun.net.httpserver，缺了后端直接 NoClassDefFoundError

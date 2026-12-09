@@ -59,8 +59,13 @@ export function lintYaml(text: string, indentWidth?: number): YamlDiagnostic[] {
   let flowSquare = 0
   let flowCurly = 0
 
-  const push = (line: number, column: number, length: number,
-                severity: YamlDiagnostic['severity'], message: string) => {
+  const push = (
+    line: number,
+    column: number,
+    length: number,
+    severity: YamlDiagnostic['severity'],
+    message: string,
+  ) => {
     out.push({ line, column, length: Math.max(1, length), severity, message })
   }
 
@@ -96,16 +101,14 @@ export function lintYaml(text: string, indentWidth?: number): YamlDiagnostic[] {
     if (frames.length) {
       const parent = frames[frames.length - 1].indent
       if (indent > parent + width && !/^\s*-/.test(body)) {
-        push(i, 0, indentText.length, 'warning',
-          `缩进跳跃过大：从 ${parent} 到 ${indent}，建议每次增加 ${width}`)
+        push(i, 0, indentText.length, 'warning', `缩进跳跃过大：从 ${parent} 到 ${indent}，建议每次增加 ${width}`)
       }
     }
 
     // 3) key:value 缺空格（排除 URL、时间、纯数字）
     const colonHit = /^([\w.\-"']+):(\S)/.exec(body)
     if (colonHit && !/^[0-9/:]/.test(colonHit[2])) {
-      push(i, indentText.length + colonHit[1].length, 1, 'warning',
-        '冒号后建议留一个空格，例如 key: value')
+      push(i, indentText.length + colonHit[1].length, 1, 'warning', '冒号后建议留一个空格，例如 key: value')
     }
 
     // 4) 重复 key（同一缩进层级、同一父节点下）
@@ -119,8 +122,7 @@ export function lintYaml(text: string, indentWidth?: number): YamlDiagnostic[] {
       }
       const key = keyHit[1]
       if (frame.keys.has(key)) {
-        push(i, indentText.length, key.length, 'warning',
-          `重复的键「${key}」，YAML 解析时后者会覆盖前者`)
+        push(i, indentText.length, key.length, 'warning', `重复的键「${key}」，YAML 解析时后者会覆盖前者`)
       } else {
         frame.keys.add(key)
       }

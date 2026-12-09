@@ -1,0 +1,7 @@
+# 构建产物与第三方代码不参与格式化
+dist
+release
+node_modules
+runtime_jre
+*.min.js
+*.min.css

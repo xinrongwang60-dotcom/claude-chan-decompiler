@@ -38,6 +38,41 @@ import zipfile
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# ---------------------------------------------------------------- 源码聚合读取
+# v3.17.2 / v3.18.0：App.vue 与 ApiRoutes.java 都已被拆分。
+# 门禁的原意是「这项能力是否还在」，不是「必须写在某个具体文件里」——
+# 拆完还死盯单文件，结果就是十几项全红，门禁退化成噪音。
+# 这里给"已拆分入口"定义聚合组：读它时把同组源文件一并拼进来。
+_SPLIT_GROUPS = {
+    os.path.join("web", "src", "App.vue"):
+        (os.path.join("web", "src", "composables"), ".ts"),
+    os.path.join("src", "cn", "wxr", "decompiler", "core", "http", "ApiRoutes.java"):
+        (os.path.join("src", "cn", "wxr", "decompiler", "core", "http"), ".java"),
+}
+
+
+def read_union(path):
+    """读源码文件；对已拆分的入口文件，返回「入口 + 同组全部源文件」的拼接内容。"""
+    with open(path, "r", encoding="utf-8") as fh:
+        base = fh.read()
+    rel = os.path.relpath(os.path.abspath(path), os.path.abspath(BASE))
+    grp = _SPLIT_GROUPS.get(rel)
+    if not grp:
+        return base
+    folder, ext = grp
+    out = [base]
+    full = os.path.join(BASE, folder)
+    if os.path.isdir(full):
+        for name in sorted(os.listdir(full)):
+            if name.endswith(ext) and not name.endswith(".test.ts"):
+                try:
+                    with open(os.path.join(full, name), "r", encoding="utf-8") as fh2:
+                        out.append(fh2.read())
+                except Exception:
+                    pass
+    return "\n".join(out)
+
+
 # 需要编译并运行的测试类：(源码相对路径, 主类名, 额外参数)
 TESTS = [
     ("_test/HistoryStoreTest.java", "HistoryStoreTest", []),
@@ -64,10 +99,28 @@ TESTS = [
     ("_test/cn/wxr/decompiler/ui/SyntaxStateTest.java", "cn.wxr.decompiler.ui.SyntaxStateTest", []),
     # 真实打开 lib/cfr-bcv.jar 的 HTTP 桥接端到端测试
     ("_test/ApiServer380Test.java", "ApiServer380Test", ["lib/cfr-bcv.jar"]),
+    # v3.17.2：6 个高风险核心类（此前零测试）
+    ("_test/cn/wxr/decompiler/core/MediaTypesTest.java", "cn.wxr.decompiler.core.MediaTypesTest", []),
+    ("_test/cn/wxr/decompiler/core/MappingFileTest.java", "cn.wxr.decompiler.core.MappingFileTest", []),
+    ("_test/cn/wxr/decompiler/core/AxmlDecoderTest.java", "cn.wxr.decompiler.core.AxmlDecoderTest", []),
+    ("_test/cn/wxr/decompiler/core/ArscDecoderTest.java", "cn.wxr.decompiler.core.ArscDecoderTest", []),
+    ("_test/cn/wxr/decompiler/core/ApkInfoTest.java", "cn.wxr.decompiler.core.ApkInfoTest", []),
+    ("_test/cn/wxr/decompiler/core/GradleExporterTest.java", "cn.wxr.decompiler.core.GradleExporterTest", []),
+]
+
+# v3.17.2：测试共用的辅助类（只提供构造数据的工具方法，没有 main）
+TEST_HELPERS = [
+    "_test/cn/wxr/decompiler/core/AxmlFixture.java",
 ]
 
 # CLI 退出码语义矩阵：(说明, 参数列表, 期望退出码)
 # 约定：0 = 成功，非 0 = 失败。AI Agent 与脚本靠这个判断，不能乱。
+# v3.17.2：显式给 JVM 一个小的初始堆。
+# 默认初始堆是物理内存的 1/64，在"32G 内存但被其他服务占满"的机器上
+# 会直接 "Could not reserve enough space for object heap"，自检整体假失败。
+# 固定成小初始堆 + 有上限的最大堆，自检就不再依赖当时的剩余内存。
+JVM_ARGS = ["-Xms32m", "-Xmx768m"]
+
 CLI_CASES = [
     ("--version 正常", ["--version"], 0),
     ("--tools 正常", ["--tools"], 0),
@@ -176,7 +229,7 @@ def check_devfile_maps(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "开发文件映射一致性", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -240,7 +293,7 @@ def check_binary_guard_and_decompile(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "二进制兜底与一键反编译", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -279,7 +332,7 @@ def check_print_center(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "打印中心", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -287,7 +340,7 @@ def check_print_center(ctx):
         "main": ["initPrinting(() => mainWindow)"],
         "preload": ["printPrinters:", "printRender:", "printDo:", "printUrl:",
                     "printSavePdf:", "printSaveUrl:"],
-        "app": ["showPrint", "PrintDialog v-model", "case 'print'", "openPrint()"],
+        "app": ["showPrint", "PrintDialog v-model", "print: () => openPrint()", "openPrint()"],
         "dialog": ["buildPrintPayload", "pageRanges", "marginTop", "printSavePdf"],
         "content": ["buildPrintPayload", "wordHtml", "excelHtml", "pptHtml",
                     "mode: 'pdf'", "cc-print-grid"],
@@ -360,12 +413,12 @@ def check_file_path_actions(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "文件路径操作", False, "读取 %s 失败: %s" % (key, e))
             return
     checks = {
-        "app": ["case 'copyPath':", "case 'openLocation':", "function copyPathOf", "function revealPathOf"],
+        "app": ["copyPath: () => copyActivePath()", "openLocation: () => revealActiveFile()", "function copyPathOf", "function revealPathOf"],
         "main": ["ipcMain.handle('cc-copy-text'", "ipcMain.handle('cc-reveal-file'", "clipboard.writeText", "shell.showItemInFolder"],
         "preload": ["copyText: (text)", "showItemInFolder: (filePath)"],
         "zh": ["copyFullPath:", "openLocation:"],
@@ -391,7 +444,7 @@ def check_frontend_ux(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "前端体验提示", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -425,7 +478,7 @@ def check_auto_update(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "安装包自动更新", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -434,7 +487,7 @@ def check_auto_update(ctx):
         "updater": ["electron-updater", "setFeedURL", "autoDownload = true",
                     "autoInstallOnAppQuit = true", "cc-update-check", "cc-update-install"],
         "preload": ["getUpdateState", "checkUpdates", "installUpdate", "onUpdateEvent"],
-        "app": ["case 'checkUpdate'", "initUpdateBridge", "updateCardVisible",
+        "app": ["checkUpdate: () => checkUpdates(true)", "initUpdateBridge", "updateCardVisible",
                 "installUpdate", "openUpdateRelease"],
         "builder": ["publish: [", "provider: 'github'", "repo: 'claude-chan-decompiler'"],
         "workflow": ["web/release/latest*.yml", "web/release/*.blockmap"],
@@ -465,7 +518,7 @@ def check_version_history(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "版本管理", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -501,7 +554,7 @@ def check_icon_drop_open(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "图标拖放启动", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -539,7 +592,7 @@ def check_binary_viewer(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "二进制查看与逐级浏览", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -579,7 +632,7 @@ def check_external_change(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "外部改动检测与拖放修复", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -616,7 +669,7 @@ def check_toast_ui(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "美观通知UI", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -651,7 +704,7 @@ def check_archive_left_tree(ctx):
     for key, path in files.items():
         try:
             with open(path, "r", encoding="utf-8") as fh:
-                texts[key] = fh.read()
+                texts[key] = read_union(path)
         except Exception as e:
             ctx.record("门禁", "压缩包左侧树", False, "读取 %s 失败: %s" % (key, e))
             return
@@ -690,8 +743,18 @@ def check_open_source_health(ctx):
     if not os.path.isfile(os.path.join(BASE, "CONTRIBUTING.md")):
         missing.append("缺少 CONTRIBUTING.md")
 
-    # 2) 前端测试与 lint 配置 + 脚本
-    for rel in ("web/vitest.config.ts", "web/eslint.config.js", "web/src/utils/fileKind.test.ts"):
+    # 2) 前端测试与 lint/格式化配置 + 脚本
+    # v3.17.2：补 Prettier，并把 store / api 单测纳入门禁（此前只有 fileKind 一个测试文件）
+    for rel in (
+        "web/vitest.config.ts",
+        "web/eslint.config.js",
+        "web/prettier.config.mjs",
+        "web/.prettierignore",
+        "web/src/utils/fileKind.test.ts",
+        "web/src/stores/app.test.ts",
+        "web/src/api/client.test.ts",
+        "web/src/locales/locales.test.ts",
+    ):
         if not os.path.isfile(os.path.join(BASE, rel)):
             missing.append("缺少 " + rel)
     pkg_path = os.path.join(BASE, "web", "package.json")
@@ -700,11 +763,11 @@ def check_open_source_health(ctx):
         with open(pkg_path, "r", encoding="utf-8") as fh:
             pkg = _json.load(fh)
         scripts = pkg.get("scripts", {})
-        for s in ("test", "lint", "typecheck"):
+        for s in ("test", "lint", "typecheck", "format", "format:check"):
             if s not in scripts:
                 missing.append("package.json 缺脚本 " + s)
         dev = pkg.get("devDependencies", {})
-        for d in ("vitest", "eslint"):
+        for d in ("vitest", "eslint", "prettier"):
             if d not in dev:
                 missing.append("缺 devDependency " + d)
     except Exception as e:
@@ -736,8 +799,7 @@ def check_open_source_health(ctx):
     ):
         p = os.path.join(BASE, rel)
         try:
-            with open(p, "r", encoding="utf-8") as fh:
-                t = fh.read()
+            t = read_union(p)
             for n in needles:
                 if n not in t:
                     missing.append("%s 缺 %s" % (rel, n))
@@ -767,8 +829,7 @@ def check_audit_workspace_ide(ctx):
     def need(rel, needles):
         p = os.path.join(BASE, rel)
         try:
-            with open(p, "r", encoding="utf-8") as fh:
-                t = fh.read()
+            t = read_union(p)
             for n in needles:
                 if n not in t:
                     missing.append("%s 缺 %s" % (rel, n))
@@ -822,6 +883,43 @@ def check_audit_workspace_ide(ctx):
                "" if not missing else "缺少 " + ", ".join(missing[:8]))
 
 
+def check_stdout_purity(ctx):
+    """v3.17.2：stdout 是 CLI 的输出契约，库代码不许往里打日志。
+
+    背景：`--audit` 输出 JSON、`--tools` 输出工具清单、`--apk-info` 输出摘要，
+    AI Agent 与 CI 直接解析 stdout。库代码里任何一句 System.out.println 调试
+    都会让 JSON 解析失败，而且这种 bug 只在特定分支触发，人工很难发现。
+
+    规则：只有两个入口文件可以写 stdout —— Cli.java（命令输出）与 Main.java
+    （GUI 入口的 --probe/--apk-info 等探针命令）。其余一律走 core/Log（写 stderr）。
+    """
+    allowed = {
+        os.path.join("src", "cn", "wxr", "decompiler", "core", "Cli.java"),
+        os.path.join("src", "cn", "wxr", "decompiler", "Main.java"),
+        # Log.probe 是唯一被允许在 DEBUG 级别写 stdout 的地方
+        os.path.join("src", "cn", "wxr", "decompiler", "core", "Log.java"),
+    }
+    offenders = []
+    for root, _dirs, files in os.walk(os.path.join(BASE, "src")):
+        for f in files:
+            if not f.endswith(".java"):
+                continue
+            full = os.path.join(root, f)
+            rel = os.path.relpath(full, BASE)
+            if rel in allowed:
+                continue
+            try:
+                with open(full, "r", encoding="utf-8") as fh:
+                    for i, line in enumerate(fh, 1):
+                        if "System.out." in line:
+                            offenders.append("%s:%d" % (rel.replace("\\", "/"), i))
+                            break
+            except Exception:
+                pass
+    ctx.record("门禁", "stdout 纯净（库代码不写 stdout）", not offenders,
+               "" if not offenders else "违规: " + ", ".join(offenders[:6]))
+
+
 def step_gates(ctx):
     print("\n-- 1/5 静态门禁 --")
     for script, name in ((r"tools\check_workflow.py" if os.name == "nt" else "tools/check_workflow.py",
@@ -852,6 +950,7 @@ def step_gates(ctx):
     check_archive_left_tree(ctx)
     check_open_source_health(ctx)
     check_audit_workspace_ide(ctx)
+    check_stdout_purity(ctx)
     check_startup_files_runtime(ctx)
 
     # wxr 2026-12-08：用户明确要求“每次更新同步桌面包，旧包不要残留”。
@@ -987,6 +1086,7 @@ def step_tests(ctx):
     os.makedirs(testout, exist_ok=True)
 
     srcs = [os.path.join(BASE, t[0]) for t in TESTS]
+    srcs += [os.path.join(BASE, h) for h in TEST_HELPERS]
     missing = [s for s in srcs if not os.path.isfile(s)]
     if missing:
         ctx.record("测试", "测试源文件齐全", False, "缺失: " + ", ".join(os.path.basename(m) for m in missing))
@@ -1000,7 +1100,7 @@ def step_tests(ctx):
     sep = ";" if os.name == "nt" else ":"
     cp = build + sep + testout
     for _, main, extra in TESTS:
-        code, out = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-cp", cp, main] + extra)
+        code, out = run([ctx.exe("java")] + JVM_ARGS + ["-Dfile.encoding=UTF-8", "-cp", cp, main] + extra)
         note = ""
         if code != 0:
             tail = [l for l in out.strip().splitlines() if l.strip()][-2:]
@@ -1016,7 +1116,7 @@ def step_cli(ctx):
         return
     for name, args, want in CLI_CASES:
         real = [a.replace("__NOPE__", os.path.join(BASE, "build", "no_such_input")) for a in args]
-        code, out = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar] + real, timeout=300)
+        code, out = run([ctx.exe("java")] + JVM_ARGS + ["-Dfile.encoding=UTF-8", "-jar", jar] + real, timeout=300)
         ok = code == want
         note = "" if ok else "期望退出码 %d，实际 %d" % (want, code)
         ctx.record("CLI", name, ok, note)
@@ -1070,7 +1170,7 @@ def step_integration(ctx):
     #   「javac: 找不到文件: ...涓枃璺緞...」→ PATCH_FAIL compiled=0。
     tmp_cn = os.path.join(proj, "临时 目录")
     os.makedirs(tmp_cn, exist_ok=True)
-    code, out = run([ctx.exe("java"), "-Dfile.encoding=UTF-8",
+    code, out = run([ctx.exe("java")] + JVM_ARGS + ["-Dfile.encoding=UTF-8",
                      "-Djava.io.tmpdir=" + tmp_cn,
                      "-jar", jar,
                      "--patch", src_jar, "--src", "Hello.java", "-o", out_jar],
@@ -1085,10 +1185,10 @@ def step_integration(ctx):
     ctx.record("集成", "中文路径热修补 --patch", ok, note)
 
     # 反编译缓存复用：第一次会全量反编译，第二次必须直接复用（不再出现 Decompiling）
-    code1, out1 = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar,
+    code1, out1 = run([ctx.exe("java")] + JVM_ARGS + ["-Dfile.encoding=UTF-8", "-jar", jar,
                        "--search", src_jar, "greet"], timeout=600,
                       env={"CLAUDECHAN_JAVAC": ctx.exe("javac")})
-    code2, out2 = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar,
+    code2, out2 = run([ctx.exe("java")] + JVM_ARGS + ["-Dfile.encoding=UTF-8", "-jar", jar,
                        "--search", src_jar, "greet"], timeout=600,
                       env={"CLAUDECHAN_JAVAC": ctx.exe("javac")})
     first_cold = "Decompiling" in out1
@@ -1098,7 +1198,7 @@ def step_integration(ctx):
                "" if second_reused else ("第一次未触发全量反编译" if not first_cold else "第二次仍在全量反编译"))
 
     # --refresh 必须能强制重编（用户手动丢弃缓存的唯一入口）
-    code3, out3 = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar,
+    code3, out3 = run([ctx.exe("java")] + JVM_ARGS + ["-Dfile.encoding=UTF-8", "-jar", jar,
                        "--search", src_jar, "greet", "--refresh"], timeout=600,
                       env={"CLAUDECHAN_JAVAC": ctx.exe("javac")})
     ctx.record("集成", "--refresh 强制重编", code3 == 0 and ("Decompiling" in out3),
@@ -1111,7 +1211,7 @@ def step_integration(ctx):
         zf.writestr("word/document.xml",
                     "<w:document xmlns:w='urn:w'><w:body><w:p><w:r><w:t>OFFICE_TEXT_MARK 中文</w:t>"
                     "</w:r></w:p></w:body></w:document>")
-    code4, out4 = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar, "--office", docx],
+    code4, out4 = run([ctx.exe("java")] + JVM_ARGS + ["-Dfile.encoding=UTF-8", "-jar", jar, "--office", docx],
                       timeout=300)
     ctx.record("集成", "Office 文档抽取 --office",
                code4 == 0 and "OFFICE_TEXT_MARK 中文" in out4,
@@ -1120,7 +1220,7 @@ def step_integration(ctx):
     gbk_txt = os.path.join(proj, "中文文本.txt")
     with open(gbk_txt, "wb") as fh:
         fh.write("TEXT_MARK 中文内容".encode("gbk"))
-    code5, out5 = run([ctx.exe("java"), "-Dfile.encoding=UTF-8", "-jar", jar, "--text", gbk_txt],
+    code5, out5 = run([ctx.exe("java")] + JVM_ARGS + ["-Dfile.encoding=UTF-8", "-jar", jar, "--text", gbk_txt],
                       timeout=300)
     ctx.record("集成", "GBK 文本读取 --text", code5 == 0 and "TEXT_MARK 中文内容" in out5,
                "" if code5 == 0 else "退出码 %d" % code5)

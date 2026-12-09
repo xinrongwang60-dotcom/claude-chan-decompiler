@@ -66,49 +66,187 @@ let suppressChange = false
 function langOf(rel: string, text = ''): string {
   const ext = (rel.split('.').pop() || '').toLowerCase()
   const map: Record<string, string> = {
-    java: 'java', jsp: 'html', class: 'plaintext',
-    xml: 'xml', xsl: 'xml', xsd: 'xml', svg: 'xml', pom: 'xml', dtd: 'xml', wsdl: 'xml',
-    tld: 'xml', tag: 'xml', fxml: 'xml', mxml: 'xml',
-    html: 'html', htm: 'html', xhtml: 'html', vue: 'html', svelte: 'html',
-    hbs: 'handlebars', handlebars: 'handlebars',
-    json: 'json', jsonc: 'json', json5: 'json', ipynb: 'json',
-    yml: 'yaml', yaml: 'yaml',
-    properties: 'ini', ini: 'ini', cfg: 'ini', conf: 'ini', toml: 'ini', env: 'ini',
-    editorconfig: 'ini', gitignore: 'ini', gitattributes: 'ini', dockerignore: 'ini',
-    npmrc: 'ini', gitmodules: 'ini', babelrc: 'json', eslintrc: 'json', prettierrc: 'json',
-    sql: 'sql', mysql: 'sql', pgsql: 'sql',
-    js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
-    ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript',
-    css: 'css', scss: 'scss', less: 'less', sass: 'scss',
-    md: 'markdown', markdown: 'markdown', mdx: 'mdx', rst: 'restructuredtext',
-    bat: 'bat', cmd: 'bat', sh: 'shell', bash: 'shell', zsh: 'shell', fish: 'shell',
-    ps1: 'powershell', psm1: 'powershell', awk: 'shell', sed: 'shell',
-    c: 'cpp', h: 'cpp', cpp: 'cpp', hpp: 'cpp', cc: 'cpp', cxx: 'cpp', idl: 'cpp',
-    cs: 'csharp', go: 'go', rs: 'rust', swift: 'swift', kt: 'kotlin', kts: 'kotlin',
-    scala: 'scala', groovy: 'java', gradle: 'java', php: 'php', phtml: 'php',
-    rb: 'ruby', rake: 'ruby', pl: 'perl', pm: 'perl', lua: 'lua', r: 'r', rmd: 'r',
-    clj: 'clojure', cljs: 'clojure', cljc: 'clojure', edn: 'clojure',
-    tcl: 'tcl', dart: 'dart', pas: 'pascal', dpr: 'pascal', vb: 'vb', vbs: 'vb',
-    lisp: 'plaintext', d: 'plaintext',
-    py: 'python', pyw: 'python', pyi: 'python',
-    ex: 'elixir', exs: 'elixir', fs: 'fsharp', fsx: 'fsharp', fsproj: 'xml',
-    jl: 'julia', sol: 'solidity', coffee: 'coffee', gql: 'graphql', graphql: 'graphql',
-    m: 'objective-c', mm: 'objective-c', sv: 'systemverilog', v: 'systemverilog',
-    ftl: 'freemarker2', liquid: 'liquid', pug: 'pug', twig: 'twig', vm: 'plaintext',
-    hcl: 'hcl', tf: 'hcl', tfvars: 'hcl',
-    proto: 'protobuf', thrift: 'protobuf', dockerfile: 'dockerfile',
+    java: 'java',
+    jsp: 'html',
+    class: 'plaintext',
+    xml: 'xml',
+    xsl: 'xml',
+    xsd: 'xml',
+    svg: 'xml',
+    pom: 'xml',
+    dtd: 'xml',
+    wsdl: 'xml',
+    tld: 'xml',
+    tag: 'xml',
+    fxml: 'xml',
+    mxml: 'xml',
+    html: 'html',
+    htm: 'html',
+    xhtml: 'html',
+    vue: 'html',
+    svelte: 'html',
+    hbs: 'handlebars',
+    handlebars: 'handlebars',
+    json: 'json',
+    jsonc: 'json',
+    json5: 'json',
+    ipynb: 'json',
+    yml: 'yaml',
+    yaml: 'yaml',
+    properties: 'ini',
+    ini: 'ini',
+    cfg: 'ini',
+    conf: 'ini',
+    toml: 'ini',
+    env: 'ini',
+    editorconfig: 'ini',
+    gitignore: 'ini',
+    gitattributes: 'ini',
+    dockerignore: 'ini',
+    npmrc: 'ini',
+    gitmodules: 'ini',
+    babelrc: 'json',
+    eslintrc: 'json',
+    prettierrc: 'json',
+    sql: 'sql',
+    mysql: 'sql',
+    pgsql: 'sql',
+    js: 'javascript',
+    jsx: 'javascript',
+    mjs: 'javascript',
+    cjs: 'javascript',
+    ts: 'typescript',
+    tsx: 'typescript',
+    mts: 'typescript',
+    cts: 'typescript',
+    css: 'css',
+    scss: 'scss',
+    less: 'less',
+    sass: 'scss',
+    md: 'markdown',
+    markdown: 'markdown',
+    mdx: 'mdx',
+    rst: 'restructuredtext',
+    bat: 'bat',
+    cmd: 'bat',
+    sh: 'shell',
+    bash: 'shell',
+    zsh: 'shell',
+    fish: 'shell',
+    ps1: 'powershell',
+    psm1: 'powershell',
+    awk: 'shell',
+    sed: 'shell',
+    c: 'cpp',
+    h: 'cpp',
+    cpp: 'cpp',
+    hpp: 'cpp',
+    cc: 'cpp',
+    cxx: 'cpp',
+    idl: 'cpp',
+    cs: 'csharp',
+    go: 'go',
+    rs: 'rust',
+    swift: 'swift',
+    kt: 'kotlin',
+    kts: 'kotlin',
+    scala: 'scala',
+    groovy: 'java',
+    gradle: 'java',
+    php: 'php',
+    phtml: 'php',
+    rb: 'ruby',
+    rake: 'ruby',
+    pl: 'perl',
+    pm: 'perl',
+    lua: 'lua',
+    r: 'r',
+    rmd: 'r',
+    clj: 'clojure',
+    cljs: 'clojure',
+    cljc: 'clojure',
+    edn: 'clojure',
+    tcl: 'tcl',
+    dart: 'dart',
+    pas: 'pascal',
+    dpr: 'pascal',
+    vb: 'vb',
+    vbs: 'vb',
+    lisp: 'plaintext',
+    d: 'plaintext',
+    py: 'python',
+    pyw: 'python',
+    pyi: 'python',
+    ex: 'elixir',
+    exs: 'elixir',
+    fs: 'fsharp',
+    fsx: 'fsharp',
+    fsproj: 'xml',
+    jl: 'julia',
+    sol: 'solidity',
+    coffee: 'coffee',
+    gql: 'graphql',
+    graphql: 'graphql',
+    m: 'objective-c',
+    mm: 'objective-c',
+    sv: 'systemverilog',
+    v: 'systemverilog',
+    ftl: 'freemarker2',
+    liquid: 'liquid',
+    pug: 'pug',
+    twig: 'twig',
+    vm: 'plaintext',
+    hcl: 'hcl',
+    tf: 'hcl',
+    tfvars: 'hcl',
+    proto: 'protobuf',
+    thrift: 'protobuf',
+    dockerfile: 'dockerfile',
     // Monaco 没有这些语言的分词器：显式 plaintext，避免内容嗅探误判成别的语言
-    nix: 'plaintext', zig: 'plaintext', nim: 'plaintext', erl: 'plaintext', hrl: 'plaintext',
-    hs: 'plaintext', lhs: 'plaintext',
-    mk: 'plaintext', make: 'plaintext', mf: 'plaintext', cmake: 'plaintext',
-    diff: 'plaintext', patch: 'plaintext', srt: 'plaintext',
-    f: 'plaintext', f90: 'plaintext', for: 'plaintext', sty: 'plaintext',
-    el: 'plaintext', scm: 'plaintext', as: 'plaintext', nsi: 'plaintext', bbcode: 'plaintext', dfm: 'plaintext',
-    csv: 'plaintext', tsv: 'plaintext', log: 'plaintext', txt: 'plaintext', text: 'plaintext', tex: 'plaintext',
-    asm: 'plaintext', s: 'plaintext', vhdl: 'plaintext',
+    nix: 'plaintext',
+    zig: 'plaintext',
+    nim: 'plaintext',
+    erl: 'plaintext',
+    hrl: 'plaintext',
+    hs: 'plaintext',
+    lhs: 'plaintext',
+    mk: 'plaintext',
+    make: 'plaintext',
+    mf: 'plaintext',
+    cmake: 'plaintext',
+    diff: 'plaintext',
+    patch: 'plaintext',
+    srt: 'plaintext',
+    f: 'plaintext',
+    f90: 'plaintext',
+    for: 'plaintext',
+    sty: 'plaintext',
+    el: 'plaintext',
+    scm: 'plaintext',
+    as: 'plaintext',
+    nsi: 'plaintext',
+    bbcode: 'plaintext',
+    dfm: 'plaintext',
+    csv: 'plaintext',
+    tsv: 'plaintext',
+    log: 'plaintext',
+    txt: 'plaintext',
+    text: 'plaintext',
+    tex: 'plaintext',
+    asm: 'plaintext',
+    s: 'plaintext',
+    vhdl: 'plaintext',
     // 办公文档抽取出来的是纯文本，不套语言高亮
-    doc: 'plaintext', docx: 'plaintext', xls: 'plaintext', xlsx: 'plaintext',
-    ppt: 'plaintext', pptx: 'plaintext', odt: 'plaintext', ods: 'plaintext', odp: 'plaintext', epub: 'plaintext',
+    doc: 'plaintext',
+    docx: 'plaintext',
+    xls: 'plaintext',
+    xlsx: 'plaintext',
+    ppt: 'plaintext',
+    pptx: 'plaintext',
+    odt: 'plaintext',
+    ods: 'plaintext',
+    odp: 'plaintext',
+    epub: 'plaintext',
   }
   // v3.10.3：扩展名映射优先于内容嗅探。
   // .scss 以 $var 开头会被嗅探误判成 PowerShell，.yml 也可能被误判，
@@ -136,76 +274,215 @@ function langOf(rel: string, text = ''): string {
  * 所以路径不能带 esm/vs 前缀。
  */
 const CORE_LANGS = new Set([
-  'java', 'xml', 'html', 'json', 'yaml', 'sql', 'css', 'javascript', 'typescript',
-  'shell', 'ini', 'bat', 'powershell', 'cpp', 'csharp', 'python', 'go', 'rust',
-  'php', 'ruby', 'markdown',
+  'java',
+  'xml',
+  'html',
+  'json',
+  'yaml',
+  'sql',
+  'css',
+  'javascript',
+  'typescript',
+  'shell',
+  'ini',
+  'bat',
+  'powershell',
+  'cpp',
+  'csharp',
+  'python',
+  'go',
+  'rust',
+  'php',
+  'ruby',
+  'markdown',
 ])
 const loadedLangs = new Set<string>()
 
 async function ensureLanguage(lang: string) {
   if (!lang || lang === 'plaintext' || CORE_LANGS.has(lang) || loadedLangs.has(lang)) return
   switch (lang) {
-    case 'abap': await import('@monaco-langs/abap/register.js'); break
-    case 'apex': await import('@monaco-langs/apex/register.js'); break
-    case 'azcli': await import('@monaco-langs/azcli/register.js'); break
-    case 'bicep': await import('@monaco-langs/bicep/register.js'); break
-    case 'cameligo': await import('@monaco-langs/cameligo/register.js'); break
-    case 'clojure': await import('@monaco-langs/clojure/register.js'); break
-    case 'coffee': await import('@monaco-langs/coffee/register.js'); break
-    case 'csp': await import('@monaco-langs/csp/register.js'); break
-    case 'cypher': await import('@monaco-langs/cypher/register.js'); break
-    case 'dart': await import('@monaco-langs/dart/register.js'); break
-    case 'dockerfile': await import('@monaco-langs/dockerfile/register.js'); break
-    case 'ecl': await import('@monaco-langs/ecl/register.js'); break
-    case 'elixir': await import('@monaco-langs/elixir/register.js'); break
-    case 'flow9': await import('@monaco-langs/flow9/register.js'); break
-    case 'freemarker2': await import('@monaco-langs/freemarker2/register.js'); break
-    case 'fsharp': await import('@monaco-langs/fsharp/register.js'); break
-    case 'graphql': await import('@monaco-langs/graphql/register.js'); break
-    case 'handlebars': await import('@monaco-langs/handlebars/register.js'); break
-    case 'hcl': await import('@monaco-langs/hcl/register.js'); break
-    case 'julia': await import('@monaco-langs/julia/register.js'); break
-    case 'kotlin': await import('@monaco-langs/kotlin/register.js'); break
-    case 'less': await import('@monaco-langs/less/register.js'); break
-    case 'lexon': await import('@monaco-langs/lexon/register.js'); break
-    case 'liquid': await import('@monaco-langs/liquid/register.js'); break
-    case 'lua': await import('@monaco-langs/lua/register.js'); break
-    case 'm3': await import('@monaco-langs/m3/register.js'); break
-    case 'mdx': await import('@monaco-langs/mdx/register.js'); break
-    case 'mips': await import('@monaco-langs/mips/register.js'); break
-    case 'msdax': await import('@monaco-langs/msdax/register.js'); break
-    case 'mysql': await import('@monaco-langs/mysql/register.js'); break
-    case 'objective-c': await import('@monaco-langs/objective-c/register.js'); break
-    case 'pascal': await import('@monaco-langs/pascal/register.js'); break
-    case 'pascaligo': await import('@monaco-langs/pascaligo/register.js'); break
-    case 'perl': await import('@monaco-langs/perl/register.js'); break
-    case 'pgsql': await import('@monaco-langs/pgsql/register.js'); break
-    case 'pla': await import('@monaco-langs/pla/register.js'); break
-    case 'postiats': await import('@monaco-langs/postiats/register.js'); break
-    case 'powerquery': await import('@monaco-langs/powerquery/register.js'); break
-    case 'protobuf': await import('@monaco-langs/protobuf/register.js'); break
-    case 'pug': await import('@monaco-langs/pug/register.js'); break
-    case 'qsharp': await import('@monaco-langs/qsharp/register.js'); break
-    case 'r': await import('@monaco-langs/r/register.js'); break
-    case 'razor': await import('@monaco-langs/razor/register.js'); break
-    case 'redis': await import('@monaco-langs/redis/register.js'); break
-    case 'redshift': await import('@monaco-langs/redshift/register.js'); break
-    case 'restructuredtext': await import('@monaco-langs/restructuredtext/register.js'); break
-    case 'scala': await import('@monaco-langs/scala/register.js'); break
-    case 'scheme': await import('@monaco-langs/scheme/register.js'); break
-    case 'scss': await import('@monaco-langs/scss/register.js'); break
-    case 'solidity': await import('@monaco-langs/solidity/register.js'); break
-    case 'sophia': await import('@monaco-langs/sophia/register.js'); break
-    case 'sparql': await import('@monaco-langs/sparql/register.js'); break
-    case 'st': await import('@monaco-langs/st/register.js'); break
-    case 'swift': await import('@monaco-langs/swift/register.js'); break
-    case 'systemverilog': await import('@monaco-langs/systemverilog/register.js'); break
-    case 'tcl': await import('@monaco-langs/tcl/register.js'); break
-    case 'twig': await import('@monaco-langs/twig/register.js'); break
-    case 'typespec': await import('@monaco-langs/typespec/register.js'); break
-    case 'vb': await import('@monaco-langs/vb/register.js'); break
-    case 'wgsl': await import('@monaco-langs/wgsl/register.js'); break
-    default: return // 未知 ID 保持 plaintext，不报错
+    case 'abap':
+      await import('@monaco-langs/abap/register.js')
+      break
+    case 'apex':
+      await import('@monaco-langs/apex/register.js')
+      break
+    case 'azcli':
+      await import('@monaco-langs/azcli/register.js')
+      break
+    case 'bicep':
+      await import('@monaco-langs/bicep/register.js')
+      break
+    case 'cameligo':
+      await import('@monaco-langs/cameligo/register.js')
+      break
+    case 'clojure':
+      await import('@monaco-langs/clojure/register.js')
+      break
+    case 'coffee':
+      await import('@monaco-langs/coffee/register.js')
+      break
+    case 'csp':
+      await import('@monaco-langs/csp/register.js')
+      break
+    case 'cypher':
+      await import('@monaco-langs/cypher/register.js')
+      break
+    case 'dart':
+      await import('@monaco-langs/dart/register.js')
+      break
+    case 'dockerfile':
+      await import('@monaco-langs/dockerfile/register.js')
+      break
+    case 'ecl':
+      await import('@monaco-langs/ecl/register.js')
+      break
+    case 'elixir':
+      await import('@monaco-langs/elixir/register.js')
+      break
+    case 'flow9':
+      await import('@monaco-langs/flow9/register.js')
+      break
+    case 'freemarker2':
+      await import('@monaco-langs/freemarker2/register.js')
+      break
+    case 'fsharp':
+      await import('@monaco-langs/fsharp/register.js')
+      break
+    case 'graphql':
+      await import('@monaco-langs/graphql/register.js')
+      break
+    case 'handlebars':
+      await import('@monaco-langs/handlebars/register.js')
+      break
+    case 'hcl':
+      await import('@monaco-langs/hcl/register.js')
+      break
+    case 'julia':
+      await import('@monaco-langs/julia/register.js')
+      break
+    case 'kotlin':
+      await import('@monaco-langs/kotlin/register.js')
+      break
+    case 'less':
+      await import('@monaco-langs/less/register.js')
+      break
+    case 'lexon':
+      await import('@monaco-langs/lexon/register.js')
+      break
+    case 'liquid':
+      await import('@monaco-langs/liquid/register.js')
+      break
+    case 'lua':
+      await import('@monaco-langs/lua/register.js')
+      break
+    case 'm3':
+      await import('@monaco-langs/m3/register.js')
+      break
+    case 'mdx':
+      await import('@monaco-langs/mdx/register.js')
+      break
+    case 'mips':
+      await import('@monaco-langs/mips/register.js')
+      break
+    case 'msdax':
+      await import('@monaco-langs/msdax/register.js')
+      break
+    case 'mysql':
+      await import('@monaco-langs/mysql/register.js')
+      break
+    case 'objective-c':
+      await import('@monaco-langs/objective-c/register.js')
+      break
+    case 'pascal':
+      await import('@monaco-langs/pascal/register.js')
+      break
+    case 'pascaligo':
+      await import('@monaco-langs/pascaligo/register.js')
+      break
+    case 'perl':
+      await import('@monaco-langs/perl/register.js')
+      break
+    case 'pgsql':
+      await import('@monaco-langs/pgsql/register.js')
+      break
+    case 'pla':
+      await import('@monaco-langs/pla/register.js')
+      break
+    case 'postiats':
+      await import('@monaco-langs/postiats/register.js')
+      break
+    case 'powerquery':
+      await import('@monaco-langs/powerquery/register.js')
+      break
+    case 'protobuf':
+      await import('@monaco-langs/protobuf/register.js')
+      break
+    case 'pug':
+      await import('@monaco-langs/pug/register.js')
+      break
+    case 'qsharp':
+      await import('@monaco-langs/qsharp/register.js')
+      break
+    case 'r':
+      await import('@monaco-langs/r/register.js')
+      break
+    case 'razor':
+      await import('@monaco-langs/razor/register.js')
+      break
+    case 'redis':
+      await import('@monaco-langs/redis/register.js')
+      break
+    case 'redshift':
+      await import('@monaco-langs/redshift/register.js')
+      break
+    case 'restructuredtext':
+      await import('@monaco-langs/restructuredtext/register.js')
+      break
+    case 'scala':
+      await import('@monaco-langs/scala/register.js')
+      break
+    case 'scheme':
+      await import('@monaco-langs/scheme/register.js')
+      break
+    case 'scss':
+      await import('@monaco-langs/scss/register.js')
+      break
+    case 'solidity':
+      await import('@monaco-langs/solidity/register.js')
+      break
+    case 'sophia':
+      await import('@monaco-langs/sophia/register.js')
+      break
+    case 'sparql':
+      await import('@monaco-langs/sparql/register.js')
+      break
+    case 'st':
+      await import('@monaco-langs/st/register.js')
+      break
+    case 'swift':
+      await import('@monaco-langs/swift/register.js')
+      break
+    case 'systemverilog':
+      await import('@monaco-langs/systemverilog/register.js')
+      break
+    case 'tcl':
+      await import('@monaco-langs/tcl/register.js')
+      break
+    case 'twig':
+      await import('@monaco-langs/twig/register.js')
+      break
+    case 'typespec':
+      await import('@monaco-langs/typespec/register.js')
+      break
+    case 'vb':
+      await import('@monaco-langs/vb/register.js')
+      break
+    case 'wgsl':
+      await import('@monaco-langs/wgsl/register.js')
+      break
+    default:
+      return // 未知 ID 保持 plaintext，不报错
   }
   loadedLangs.add(lang)
 }
@@ -367,16 +644,23 @@ function applyYamlDiagnostics(model: any, lang: string) {
   yamlIndent.value = indent
   const diagnostics = lintYaml(text, indent.width)
   yamlProblems.value = diagnostics.filter((d) => d.severity !== 'info').length
-  monaco.editor.setModelMarkers(model, 'cc-yaml', diagnostics.map((d) => ({
-    severity: d.severity === 'error' ? monaco.MarkerSeverity.Error
-      : d.severity === 'warning' ? monaco.MarkerSeverity.Warning
-      : monaco.MarkerSeverity.Info,
-    message: d.message,
-    startLineNumber: d.line + 1,
-    startColumn: d.column + 1,
-    endLineNumber: d.line + 1,
-    endColumn: d.column + d.length + 1,
-  })))
+  monaco.editor.setModelMarkers(
+    model,
+    'cc-yaml',
+    diagnostics.map((d) => ({
+      severity:
+        d.severity === 'error'
+          ? monaco.MarkerSeverity.Error
+          : d.severity === 'warning'
+            ? monaco.MarkerSeverity.Warning
+            : monaco.MarkerSeverity.Info,
+      message: d.message,
+      startLineNumber: d.line + 1,
+      startColumn: d.column + 1,
+      endLineNumber: d.line + 1,
+      endColumn: d.column + d.length + 1,
+    })),
+  )
   // 缩进可视化 + 按文件推断的 tabSize，让「间距」一眼可见
   editor?.updateOptions({
     renderWhitespace: 'all',
@@ -453,28 +737,33 @@ onBeforeUnmount(() => {
   editor = null
 })
 
-watch(() => store.activeTabKey, async () => {
-  if (!editor) await mountEditor()
-  syncToEditor()
-})
+watch(
+  () => store.activeTabKey,
+  async () => {
+    if (!editor) await mountEditor()
+    syncToEditor()
+  },
+)
 
-watch(() => store.theme, (th) => {
-  if (editor && monaco) monaco.editor.setTheme(monacoThemeOf(th))
-})
+watch(
+  () => store.theme,
+  (th) => {
+    if (editor && monaco) monaco.editor.setTheme(monacoThemeOf(th))
+  },
+)
 </script>
 
 <template>
   <div class="cc-editor-wrap">
     <div v-show="!useFallback" ref="host" class="cc-monaco" />
     <div v-if="useFallback" class="cc-fallback">
-      <el-alert type="info" :closable="false" show-icon
-        :title="$t('editor.bigFile')" style="margin: 8px" />
+      <el-alert type="info" :closable="false" show-icon :title="$t('editor.bigFile')" style="margin: 8px" />
       <pre class="cc-fallback-text">{{ store.activeTab?.text }}</pre>
     </div>
     <div v-if="loading" class="cc-loading">{{ $t('editor.loading') }}</div>
     <div v-if="isYaml && yamlIndent && !useFallback" class="cc-yaml-status">
-      YAML · {{ yamlIndent.style === 'tab' ? 'Tab 缩进' : `空格 ×${yamlIndent.width}` }}
-      · {{ yamlProblems ? `${yamlProblems} 处提醒` : '无语法提醒' }}
+      YAML · {{ yamlIndent.style === 'tab' ? 'Tab 缩进' : `空格 ×${yamlIndent.width}` }} ·
+      {{ yamlProblems ? `${yamlProblems} 处提醒` : '无语法提醒' }}
     </div>
   </div>
 </template>

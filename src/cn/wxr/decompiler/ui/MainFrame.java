@@ -4514,11 +4514,11 @@ public class MainFrame extends JFrame {
                                         progressBar.setIndeterminate(false);
                                         try {
                                             GradleExporter.Result r = get();
-                                            System.out.println("GRADLE_OK " + (r.android ? "android" : "java")
+                                            cn.wxr.decompiler.core.Log.debug("gradle", "OK " + (r.android ? "android" : "java")
                                                     + " " + r.javaFiles + " -> " + target);
                                             statusLabel.setText("GRADLE_OK " + r.javaFiles + " -> " + target);
                                         } catch (Exception e) {
-                                            System.out.println("GRADLE_FAIL " + e.getMessage());
+                                            cn.wxr.decompiler.core.Log.debug("gradle", "FAIL " + e.getMessage());
                                             statusLabel.setText("GRADLE_FAIL " + e.getMessage());
                                         } finally {
                                             if (exitAfter) System.exit(0);
@@ -4535,7 +4535,7 @@ public class MainFrame extends JFrame {
                         return;
                     }
                 }
-                System.out.println("GRADLE_FAIL timeout waiting project");
+                cn.wxr.decompiler.core.Log.debug("gradle", "FAIL timeout waiting project");
                 if (exitAfter) System.exit(1);
             }
         }, "dcn-gradle");
@@ -4565,10 +4565,10 @@ public class MainFrame extends JFrame {
                                         progressBar.setIndeterminate(false);
                                         try {
                                             int n = get();
-                                            System.out.println("EXPORT_OK " + n + " -> " + target);
+                                            cn.wxr.decompiler.core.Log.debug("export", "OK " + n + " -> " + target);
                                             statusLabel.setText("EXPORT_OK " + n + " -> " + target);
                                         } catch (Exception e) {
-                                            System.out.println("EXPORT_FAIL " + e.getMessage());
+                                            cn.wxr.decompiler.core.Log.debug("export", "FAIL " + e.getMessage());
                                             statusLabel.setText("EXPORT_FAIL " + e.getMessage());
                                         } finally {
                                             if (exitAfter) System.exit(0);
@@ -4585,7 +4585,7 @@ public class MainFrame extends JFrame {
                         return;
                     }
                 }
-                System.out.println("EXPORT_FAIL timeout waiting project");
+                cn.wxr.decompiler.core.Log.debug("export", "FAIL timeout waiting project");
                 if (exitAfter) System.exit(1);
             }
         }, "dcn-export");

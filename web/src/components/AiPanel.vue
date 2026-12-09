@@ -63,9 +63,7 @@ const streamText = ref('')
 const abortRef = ref<AbortController | null>(null)
 
 const canSend = computed(() => !!input.value.trim() && !sending.value)
-const tokenEstimate = computed(() =>
-  Math.ceil(msgs.value.reduce((n, m) => n + m.content.length, 0) / 2),
-)
+const tokenEstimate = computed(() => Math.ceil(msgs.value.reduce((n, m) => n + m.content.length, 0) / 2))
 const modelHint = computed(() => {
   const c = aiCfg.value
   if (!c) return ''
@@ -80,7 +78,9 @@ async function scrollDown() {
 
 watch(() => msgs.value.length, scrollDown)
 watch(streamText, scrollDown)
-watch(scope, (v) => { if (v === 'tool') fullConfirmed.value = false })
+watch(scope, (v) => {
+  if (v === 'tool') fullConfirmed.value = false
+})
 
 /** 发给模型的历史：去掉工具输出，只带最近 40 条，防止请求体无限膨胀。 */
 function historyPayload() {
@@ -307,10 +307,13 @@ async function loadSession(id: string) {
       ElMessage.error(r.error || label('ai.sessionMissing', '会话不存在'))
       return
     }
-    msgs.value = (r.messages || []).map((m) => ({
-      role: m.role === 'user' || m.role === 'assistant' ? m.role : 'system',
-      content: String(m.content || ''),
-    } as Msg))
+    msgs.value = (r.messages || []).map(
+      (m) =>
+        ({
+          role: m.role === 'user' || m.role === 'assistant' ? m.role : 'system',
+          content: String(m.content || ''),
+        }) as Msg,
+    )
     sessionId.value = r.id
     streamText.value = ''
     await scrollDown()
@@ -381,9 +384,15 @@ onMounted(async () => {
   if (!store.ready) {
     await new Promise<void>((resolve) => {
       const timer = setInterval(() => {
-        if (store.ready) { clearInterval(timer); resolve() }
+        if (store.ready) {
+          clearInterval(timer)
+          resolve()
+        }
       }, 100)
-      setTimeout(() => { clearInterval(timer); resolve() }, 5000)
+      setTimeout(() => {
+        clearInterval(timer)
+        resolve()
+      }, 5000)
     })
   }
   await Promise.all([loadTools(), loadAiConfig(), loadSessions()])
@@ -418,13 +427,7 @@ onMounted(async () => {
     </div>
 
     <div v-if="noKey" class="cc-ai-nokey">
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        :title="$t('ai.noKey')"
-        :description="$t('ai.noKeyDesc')"
-      />
+      <el-alert type="info" :closable="false" show-icon :title="$t('ai.noKey')" :description="$t('ai.noKeyDesc')" />
       <el-button size="small" text type="primary" @click="openSettings">
         {{ label('ai.openSettings', '去设置') }}
       </el-button>
@@ -437,12 +440,17 @@ onMounted(async () => {
         <p class="cc-ai-empty-sub">{{ $t('ai.emptySub') }}</p>
       </div>
       <div v-for="(m, i) in msgs" :key="i" class="cc-ai-msg" :class="'cc-ai-msg-' + m.role">
-        <div class="cc-ai-msg-role">{{ m.role === 'user' ? $t('ai.you') : m.role === 'assistant' ? $t('ai.assistant') : $t('ai.system') }}</div>
+        <div class="cc-ai-msg-role">
+          {{ m.role === 'user' ? $t('ai.you') : m.role === 'assistant' ? $t('ai.assistant') : $t('ai.system') }}
+        </div>
         <div class="cc-ai-msg-text">{{ m.content }}</div>
       </div>
       <div v-if="streamText" class="cc-ai-msg cc-ai-msg-assistant">
         <div class="cc-ai-msg-role">{{ $t('ai.assistant') }}</div>
-        <div class="cc-ai-msg-text cc-ai-stream">{{ streamText }}<span class="cc-ai-cursor">▍</span></div>
+        <div class="cc-ai-msg-text cc-ai-stream">
+          {{ streamText }}
+          <span class="cc-ai-cursor">▍</span>
+        </div>
       </div>
     </div>
 
@@ -588,7 +596,9 @@ onMounted(async () => {
 }
 
 @keyframes cc-ai-blink {
-  50% { opacity: 0; }
+  50% {
+    opacity: 0;
+  }
 }
 
 .cc-ai-foot {

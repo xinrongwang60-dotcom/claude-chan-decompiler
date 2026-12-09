@@ -41,6 +41,15 @@ TESTS = [
     ("ConfigPath380Test", None),
     ("cn.wxr.decompiler.core.SecurityAuditTest", None),
     ("cn.wxr.decompiler.core.http.WorkspaceTest", None),
+    # v3.17.2：6 个高风险核心类的冒烟测试
+    ("cn.wxr.decompiler.core.MediaTypesTest", None),
+    ("cn.wxr.decompiler.core.MappingFileTest", None),
+    ("cn.wxr.decompiler.core.AxmlDecoderTest", None),
+    ("cn.wxr.decompiler.core.ArscDecoderTest", None),
+    ("cn.wxr.decompiler.core.ApkInfoTest", None),
+    ("cn.wxr.decompiler.core.GradleExporterTest", None),
+    # v3.18.0：包内条目原地回写（并入既有 ArchiveBrowserTest）
+    ("cn.wxr.decompiler.core.ArchiveBrowserTest", None),
 ]
 
 TEST_SOURCES = [
@@ -57,6 +66,16 @@ TEST_SOURCES = [
     "_test/ConfigPath380Test.java",
     "_test/cn/wxr/decompiler/core/SecurityAuditTest.java",
     "_test/cn/wxr/decompiler/core/http/WorkspaceTest.java",
+    # v3.17.2
+    "_test/cn/wxr/decompiler/core/AxmlFixture.java",
+    "_test/cn/wxr/decompiler/core/MediaTypesTest.java",
+    "_test/cn/wxr/decompiler/core/MappingFileTest.java",
+    "_test/cn/wxr/decompiler/core/AxmlDecoderTest.java",
+    "_test/cn/wxr/decompiler/core/ArscDecoderTest.java",
+    "_test/cn/wxr/decompiler/core/ApkInfoTest.java",
+    "_test/cn/wxr/decompiler/core/GradleExporterTest.java",
+    # v3.18.0
+    "_test/ArchiveBrowserTest.java",
 ]
 
 lines = []
@@ -111,7 +130,10 @@ def main():
 
     # 2) 逐个跑测试
     for cls, arg in TESTS:
-        cmd = [JAVA, "-Dfile.encoding=UTF-8", "-cp", "build;build/_test", cls]
+        # 与 selfcheck 保持一致：固定小初始堆，避免在内存吃紧的机器上
+        # 因 "Could not reserve enough space for object heap" 假失败
+        cmd = [JAVA, "-Xms32m", "-Xmx768m", "-Dfile.encoding=UTF-8",
+               "-cp", "build;build/_test", cls]
         if arg:
             cmd.append(arg)
         p = subprocess.run(cmd, cwd=BASE, capture_output=True, env=env)

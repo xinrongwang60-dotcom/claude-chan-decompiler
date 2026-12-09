@@ -142,6 +142,15 @@ const config: Configuration = {
     // v3.8.0 wxr：不要在这里单独写 artifactName。
     // 写死会让 nsis 目标也被命名成 .msi，两个产物互相覆盖。
     // 统一交给 win.artifactName 的 ${ext} 决定：nsis→.exe，msi→.msi。
+
+    // v3.17.2 wxr：跳过 WiX 的 ICE 校验（-sval）。
+    // electron-builder 26 把 WiX 从 3.x 升到 4.x，light.exe 的 ICE 自定义动作
+    // 会去连 Windows Installer 服务；在受限令牌/非交互构建环境里必然报
+    // "Error 1719: The Windows Installer Service could not be accessed"，
+    // 导致 msi 目标直接失败（exe 目标不受影响）。
+    // 我们的安装包结构极简（固定目录 + 开始菜单/桌面快捷方式），
+    // ICE 能查出的问题类型这里不存在，因此关掉校验换取可复现的构建。
+    additionalLightArgs: ['-sval'],
   },
 
   // v3.16.0 wxr：体积优化。

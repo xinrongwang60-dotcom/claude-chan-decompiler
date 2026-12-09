@@ -1,5 +1,119 @@
 # 更新日志
 
+## 3.18.0 包内文件可编辑回写 + 归档格式全覆盖（wxr 2026-12-10）
+
+这一轮解决的是一个一直很别扭的断点：**能看不能改**。
+打开一个 jar，看到 `META-INF/MANIFEST.MF` 或 `application.properties` 里有个错字，
+以前只能「解压 → 改 → 重新打包 → 重新打开」，四步做完思路早断了。
+
+### 包内条目可编辑、保存即回写（核心新增）
+- 压缩包浏览模式下，文本条目点「打开到编辑器」即可直接改；**Ctrl+S 保存会原地写回包内**，
+  不再是「只读预览」。
+- 回写实现（`ArchiveBrowser.writeText`）遵守三条硬约束：
+  - **只重写目标条目**，其余条目逐条原样拷贝（保留条目名、时间戳、注释、目录条目），jar 结构不会被搅乱；
+  - **先写 `xxx.ccwrite.tmp`，全部成功才替换原文件**，中途失败不会留下半个包；
+  - 写前自动把原包落一份进版本保险库（幂等），改坏了能一键回滚。
+- 保存后立即同步三处显示：编辑器内容、左侧树条目大小、压缩包预览正文——不会出现「明明存了但大小还是旧的」。
+- 二进制条目（class / 图片 / dll）不硬改，改为「导出到磁盘」交给外部工具，改完再打回来。
+- 压缩包顶部新增「作为工程打开」：从「看资源」一键切到「反编译 / 改代码 / 回写补丁」，
+  不用关标签再去菜单里重新打开同一个包。
+
+### 反编译源码一键回写补丁包
+- 工具菜单新增「回写补丁包」：把改过的 `.java` 用 javac 编译回 `.class`，重打成 `<原名>_patched.jar`。
+- 此前这条能力只在 CLI、Swing 界面和 AI 工具里存在，Vue 界面拿不到——
+  用户在界面上改完源码就断了，看不到任何「把它变成一个能跑的包」的入口。现在补上了。
+- 刻意**不就地覆盖原包**：原包永远是干净的对照物，出问题能立刻退回。
+
+### 归档格式全覆盖（含冷门格式）
+- 归档扩展名清单收成**唯一一份**（`FormatDetect.ZIP_EXTS`），识别、解包、工作区图标三处共用，
+  不再各写一份、加个格式要改三个地方。
+- 新增 **jmod / crx** 的私有头处理：这两种容器在真正的 zip 前面有 4 字节魔数 / Cr24 头，
+  直接交给 `ZipFile` 会读不出来。现在按偏移剥头读取，**回写时把私有头原样写回**，包不会废掉。
+- 新增冷门格式：`aab` / `apks` / `xapk` / `apkm` / `apkx` / `vsix` / `xpi` / `cbz` / `nupkg` / `whl` /
+  `egg` / `hpi` / `jpi` / `kar` / `sar` / `har` / `ipa` / `lpk` / `orx` / `zipx`（累计 **31 种**归档）。
+- 7z / rar / bz2 / xz / zst / cab / iso 明确识别并给出**可执行提示**（"请先用 7-Zip 转成 .zip"），
+  而不是当成"未知文件"糊弄过去。
+
+### 顺手修掉的三个真 bug
+1. **APK 从来没反编译过 dex**：`ArchiveOpener.open` 里 `archive` 分支排在 `dexLike` 之前，
+   而 APK 同时满足两者，于是永远只解出资源就返回——"支持 APK" 一直是残缺的。
+   现在顺序改为 `dex 家族 → gzip/tar → zip 家族 → class → 原样拷贝`。
+2. **压缩包句柄泄漏**：`readText` / `extract` 在「找不到条目」「条目过大」提前抛错时没有关闭 `ZipFile`，
+   读一次不存在的条目就会把包锁住，后续回写全部失败。已改为 `try/finally` 全覆盖。
+3. **jmod 打不开**：`FormatDetect` 认它是归档、`ArchiveBrowser` 也认，但没有偏移处理，
+   `ZipFile` 直接抛异常。同一个格式在两处清单里各写一遍，是这类不一致的根源——已合并为单一清单。
+
+### 门禁适配
+- `App.vue` 与 `ApiRoutes.java` 拆分后，自检里 12 项"某文件必须包含某字符串"的门禁全红了。
+  根因不是功能丢了，而是门禁写死了文件路径。新增 `read_union()`：对已拆分的入口返回
+  「入口 + 同组全部源文件」的聚合内容，门禁回到判断"能力是否还在"。
+
+### 回归
+- 后端 **20 个测试 / 183 条断言 0 失败**（新增包内回写 19 条：只改目标条目、条目集合不变、
+  GBK 编码、失败不留 tmp、二进制拒绝、嵌套包拒绝、jmod 私有头保留、23 种冷门格式识别）。
+- 前端 **95 项单测 0 失败**（新增 6 条：回写走 archiveWrite 而非工程写盘、成功后清脏并同步大小、
+  广播 `cc-archive-changed`、失败保持脏标记、缺归属信息直接报错、普通文件仍走 writeFile）。
+- 自检 **70 项全绿**。
+
+## 3.17.2 仓库卫生清理（wxr 2026-12-10）
+
+功能面不变，只清仓库：把 5 天迭代堆积的构建垃圾全部移出仓库，git 工作区只剩真实源码改动。
+
+- **移出 1.98GB / 7889 个文件**到 `D:\workbuddy-workspace\_cc_cleanup_backup_20261210\`（含 manifest.json，可原样还原；未硬删除）。
+  - `web/release_stale_20261210/`（1.63GB 旧打包备份）、`build/`（18MB 编译输出）、`_release/`（22MB）、`_bak_i18n_380/`、`_wf_selftest_cases/`。
+  - 根目录 191 个临时快照/日志/冗余 cross.zip；`_test/` 下 3532 个反编译产物（`.java` 测试源码全部保留）。
+  - 3 张历史误入库且无人引用的验证截图（`_screen_vue.png` / `_splash_at1s.png` / `_splash_at4s.png`），已 `git rm --cached`。
+- `.gitignore` 增加防复发规则：根目录 `/_*` 调试产物、`_*.png/jpg/log/zip`、`web/release_stale_*/`、`web/builder-debug.yml`。
+- 保留不动：`src/`（97 java）、`_test/`（874 java，含 9 个新增 core 测试）、`web/release/win-unpacked`（桌面入口 exe）、`archive/` 封存包、全部 tracked 源码与 3.17.2 待提交改动。
+
+## 3.17.2 工程健康度：测试网 + 日志收口 + 两处巨型文件拆分（wxr 2026-12-10）
+
+功能面不变，本轮全部投入「让这个仓库能被别人接手、也经得起自己三个月后回看」。
+一句话概括：**把口头约定变成可执行门禁，把两个两千行的巨型文件拆开，把散落的日志收进一个出口。**
+
+### 开源基础（P0）
+- 新增 `LICENSE`（MIT）与 `CONTRIBUTING.md`：此前仓库没有许可证，严格说别人连 fork 都算侵权。
+- 修 `.github/workflows/release.yml` 的 electron-installer job 缺 `GH_TOKEN`——CI 一直在构建桌面包，但**从来没成功上传过**，只能靠本地手动发。改为 `--publish never` 后由独立 step 上传，CI 出包链路才真正打通。
+
+### 测试网（P1）
+- 前端引入 **Vitest + ESLint + Prettier**，并纳入 CI 门禁。
+  - `stores/app.test.ts`（28 项）：关闭标签后的接替、`closeOther/Left/Right/All` 边界、脏标记、`normalizeRel`、getters。
+  - `api/client.test.ts`（23 项）：`apiUrl`/token 注入、`mediaFileUrl` query 拼接、`undefined/null/''` 丢弃、五种错误分支（非 JSON / HTTP≥400 / `ok:false` / 超时 / 外部取消）。
+  - `composables.test.ts`（15 项）：路径拼接与绝对路径识别、字节与计数格式化。
+  - 前端测试 17 → **89 项**全绿；`vue-tsc` 0 error；ESLint 0 error（7 条历史 warning）；Prettier `--check` 全通过。
+- 后端补 6 个高风险核心类的冒烟测试，共 **206 条断言**：
+  `MediaTypes`(52) / `AxmlDecoder`(42) / `ApkInfo`(40) / `MappingFile`(34) / `GradleExporter`(26) / `ArscDecoder`(12)。
+  - APK / AXML / ARSC 的二进制样本全部由测试**现场生成**（`AxmlFixture`），仓库不背体积，边界用例随时可加。
+  - `GradleExporterTest` 自动挑选当前 JVM 上可用的引擎（CFR 优先），避免 CI 上因缺引擎误报。
+
+### 日志收口（P2）
+- 新增 `core/Log.java`：级别 `ERROR/WARN/INFO/DEBUG`，**只写 stderr**，永不污染 stdout。
+  级别来源优先级 `--verbose` > `-Dcc.log.level` > `CC_LOG_LEVEL` > 旧开关 `-Dcc.cache.debug`。
+- CLI 新增 `--verbose` / `-v` / `--quiet` / `-q`，Agent 调用时终于能按需开关诊断信息。
+- `Project` / `MainFrame` 里 12 处死探针（`if (dbg) System.err.println(...)`）改为 `Log.debug`。
+- `HistoryStore` 4 处静默 `catch {}` 补日志，其中 `sealOrigin` 保险库写失败从「完全静默」升到 `warn`——这是数据安全问题，以前坏了没人知道。
+- 新增自检门禁 **「stdout 纯净」**：只允许 `Cli/Main/Log` 三个文件写 stdout，其余源码出现 `System.out.` 直接 FAIL。CLI 的 JSON 输出契约从口头约定变成可执行断言。
+
+### 巨型文件拆分（P2）
+- `ApiRoutes.java` **2018 行 → 214 行门面**：保留 `Session` 与 `register()`，业务段拆成同包 8 个 `Routes` 子类
+  （Project / File / Search / Nav / Engine / Ai / History / Misc），公共工具与 `MediaStream` 收进 `abstract class Routes`。
+  URL 与响应格式**一字未改**，`Session` 仍是嵌套类，`WorkspaceTest` / `ConfigPath380Test` 无需改动。
+- `App.vue` **2284 行 → 1328 行**（script 1414 → 457）：抽出 6 个 composables
+  `useFileOpen`（打开链路）/ `useTabs`（标签与右键菜单）/ `useFileStat`（顶栏统计）/
+  `useUpdater`（自动更新桥接）/ `useExternalChange`（外部改动检测）/ `useShortcuts`（快捷键）。
+  菜单分发从 118 行 `switch` 改成命令表，新增菜单项只加一行。
+
+### 依赖升级
+- **Electron 33.4 → 45.7**（跨 12 个大版本，33 已 EOL 且不再收安全补丁）、electron-builder 25.1 → 26.18、electron-updater 6.3 → 6.8。
+  主进程只用 `BrowserWindow / ipcMain / dialog / shell / clipboard / Menu / webUtils` 这批长期稳定 API，无 `remote`、无废弃 protocol 接口，升级风险可控。
+
+### 顺手修掉的真 bug
+- `stores/app.ts` 的 `closeTabs`：批量关闭时用「旧数组下标」索引「过滤后的新数组」，
+  关掉激活项左侧的标签会**跳过右邻、误选更靠后的标签**。这个 bug 手工点界面点不出来，是单测抓到的。
+
+### 门禁现状
+- 后端自检 **70 项全绿**（含新增 stdout 纯净门禁）；后端回归 **19 个测试 / 152 条断言 0 失败**；前端 **89 项 0 失败**。
+
 ## 3.17.1 新界面国际化 + Vue 3.5 API 现代化（wxr 2026-12-10）
 
 v3.17.0 引入了安全审计面板与多根工作区，但界面文案是硬编码中文——在 12 语言的应用里，英文用户会看到一块纯中文面板。本轮把这块补齐，同时跟进 Vue 3.5 的组合式 API。

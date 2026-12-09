@@ -107,9 +107,18 @@ async function run() {
 async function copyText(text: string): Promise<boolean> {
   const w = window as any
   if (w.ccElectron?.copyText) {
-    try { return !!(await w.ccElectron.copyText(text)) } catch { return false }
+    try {
+      return !!(await w.ccElectron.copyText(text))
+    } catch {
+      return false
+    }
   }
-  try { await navigator.clipboard.writeText(text); return true } catch { return false }
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function copyMarkdown() {
@@ -123,11 +132,12 @@ async function copyMarkdown() {
 async function copyAiPrompt() {
   const r = report.value
   if (!r) return
-  const head = `你是 Java/Android 安全审计专家。下面是对「${r.target}」的静态审计报告`
-    + `（评分 ${r.score}/100，等级 ${r.grade}）。请：\n`
-    + '1) 判断哪些是真实风险、哪些是误报，并说明理由；\n'
-    + '2) 按"可利用性 × 影响面"给出优先修复顺序；\n'
-    + '3) 对高危项给出具体修复代码或配置示例。\n\n'
+  const head =
+    `你是 Java/Android 安全审计专家。下面是对「${r.target}」的静态审计报告` +
+    `（评分 ${r.score}/100，等级 ${r.grade}）。请：\n` +
+    '1) 判断哪些是真实风险、哪些是误报，并说明理由；\n' +
+    '2) 按"可利用性 × 影响面"给出优先修复顺序；\n' +
+    '3) 对高危项给出具体修复代码或配置示例。\n\n'
   const ok = await copyText(head + (r.markdown || ''))
   ElMessage[ok ? 'success' : 'error'](ok ? t('audit.promptCopied') : t('audit.copyFail'))
 }
@@ -159,8 +169,15 @@ async function exportReport() {
 }
 
 // 打开即扫描；换目标也重扫
-watch(visible, (v) => { if (v) void run() })
-watch(() => props.target, () => { if (visible.value) void run() })
+watch(visible, (v) => {
+  if (v) void run()
+})
+watch(
+  () => props.target,
+  () => {
+    if (visible.value) void run()
+  },
+)
 </script>
 
 <template>
@@ -177,7 +194,13 @@ watch(() => props.target, () => { if (visible.value) void run() })
         <span class="cc-audit-title">{{ t('audit.title') }}</span>
         <span v-if="report" class="cc-audit-target" :title="report.path || report.target">{{ report.target }}</span>
         <el-tag v-if="report" size="small" effect="plain" type="info">
-          {{ t('audit.stats', { classes: report.stats.classes, strings: report.stats.strings, ms: report.elapsedMs ?? report.durationMs }) }}
+          {{
+            t('audit.stats', {
+              classes: report.stats.classes,
+              strings: report.stats.strings,
+              ms: report.elapsedMs ?? report.durationMs,
+            })
+          }}
         </el-tag>
       </div>
     </template>
@@ -197,7 +220,9 @@ watch(() => props.target, () => { if (visible.value) void run() })
             <circle class="cc-gauge-track" cx="60" cy="60" :r="R" />
             <circle
               class="cc-gauge-bar"
-              cx="60" cy="60" :r="R"
+              cx="60"
+              cy="60"
+              :r="R"
               :stroke="scoreColor"
               :stroke-dasharray="`${dash} ${CIRC}`"
             />
@@ -226,17 +251,14 @@ watch(() => props.target, () => { if (visible.value) void run() })
         <span class="cc-audit-hint">
           {{ total === 0 ? t('audit.none') : t('audit.hits', { n: total }) }}
         </span>
-        <el-button v-if="sev !== 'all'" size="small" text type="primary" @click="sev = 'all'">{{ t('audit.showAll') }}</el-button>
+        <el-button v-if="sev !== 'all'" size="small" text type="primary" @click="sev = 'all'">
+          {{ t('audit.showAll') }}
+        </el-button>
       </div>
 
       <!-- 发现明细 -->
       <section v-if="filtered.length" class="cc-findings">
-        <article
-          v-for="f in filtered"
-          :key="f.rule"
-          class="cc-finding"
-          :class="'sev-' + f.severity"
-        >
+        <article v-for="f in filtered" :key="f.rule" class="cc-finding" :class="'sev-' + f.severity">
           <header class="cc-f-head" @click="toggle(f.rule)">
             <i class="cc-f-dot" />
             <span class="cc-f-title">{{ f.title }}</span>
@@ -256,7 +278,8 @@ watch(() => props.target, () => { if (visible.value) void run() })
               </div>
             </div>
             <div class="cc-f-fix">
-              <span class="cc-fix-tag">{{ t('audit.fix') }}</span>{{ f.remediation }}
+              <span class="cc-fix-tag">{{ t('audit.fix') }}</span>
+              {{ f.remediation }}
             </div>
           </div>
         </article>
@@ -270,7 +293,8 @@ watch(() => props.target, () => { if (visible.value) void run() })
         <div class="cc-libs-title">{{ t('audit.libs', { n: report.libraries.length }) }}</div>
         <div class="cc-libs-wrap">
           <el-tag v-for="l in topLibs" :key="l.prefix" size="small" effect="plain" class="cc-lib-tag">
-            {{ l.name }} <span class="cc-lib-n">{{ l.classes }}</span>
+            {{ l.name }}
+            <span class="cc-lib-n">{{ l.classes }}</span>
           </el-tag>
         </div>
       </section>
@@ -290,16 +314,20 @@ watch(() => props.target, () => { if (visible.value) void run() })
         <span class="cc-audit-note">{{ t('audit.note') }}</span>
         <div class="cc-audit-actions">
           <el-button size="small" :disabled="loading" @click="run">
-            <el-icon><refresh /></el-icon>{{ t('audit.rescan') }}
+            <el-icon><refresh /></el-icon>
+            {{ t('audit.rescan') }}
           </el-button>
           <el-button size="small" :disabled="!report" @click="copyAiPrompt">
-            <el-icon><magic-stick /></el-icon>{{ t('audit.copyPrompt') }}
+            <el-icon><magic-stick /></el-icon>
+            {{ t('audit.copyPrompt') }}
           </el-button>
           <el-button size="small" :disabled="!report" @click="copyMarkdown">
-            <el-icon><document-copy /></el-icon>{{ t('audit.copyMd') }}
+            <el-icon><document-copy /></el-icon>
+            {{ t('audit.copyMd') }}
           </el-button>
           <el-button size="small" type="primary" :disabled="!report" @click="exportReport">
-            <el-icon><download /></el-icon>{{ t('audit.export') }}
+            <el-icon><download /></el-icon>
+            {{ t('audit.export') }}
           </el-button>
         </div>
       </div>
@@ -344,10 +372,16 @@ watch(() => props.target, () => { if (visible.value) void run() })
   color: var(--el-color-primary);
 }
 @keyframes cc-rotate {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.cc-audit-body { max-height: 66vh; overflow: auto; padding-right: 4px; }
+.cc-audit-body {
+  max-height: 66vh;
+  overflow: auto;
+  padding-right: 4px;
+}
 
 /* ---------- 评分 ---------- */
 .cc-audit-summary {
@@ -359,8 +393,17 @@ watch(() => props.target, () => { if (visible.value) void run() })
   background: var(--el-fill-color-lighter);
   border: 1px solid var(--el-border-color-lighter);
 }
-.cc-gauge-wrap { position: relative; width: 116px; height: 116px; flex: none; }
-.cc-gauge { width: 116px; height: 116px; transform: rotate(-90deg); }
+.cc-gauge-wrap {
+  position: relative;
+  width: 116px;
+  height: 116px;
+  flex: none;
+}
+.cc-gauge {
+  width: 116px;
+  height: 116px;
+  transform: rotate(-90deg);
+}
 .cc-gauge-track {
   fill: none;
   stroke: var(--el-border-color-lighter);
@@ -370,7 +413,9 @@ watch(() => props.target, () => { if (visible.value) void run() })
   fill: none;
   stroke-width: 9;
   stroke-linecap: round;
-  transition: stroke-dasharray .6s cubic-bezier(.22, .61, .36, 1), stroke .3s;
+  transition:
+    stroke-dasharray 0.6s cubic-bezier(0.22, 0.61, 0.36, 1),
+    stroke 0.3s;
 }
 .cc-gauge-text {
   position: absolute;
@@ -381,8 +426,15 @@ watch(() => props.target, () => { if (visible.value) void run() })
   justify-content: center;
   gap: 2px;
 }
-.cc-gauge-text b { font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
-.cc-gauge-text span { font-size: 11px; color: var(--el-text-color-secondary); }
+.cc-gauge-text b {
+  font-size: 30px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cc-gauge-text span {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
 
 .cc-sev-grid {
   flex: 1;
@@ -400,7 +452,10 @@ watch(() => props.target, () => { if (visible.value) void run() })
   border: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
   cursor: pointer;
-  transition: transform .15s, box-shadow .15s, border-color .15s;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    border-color 0.15s;
 }
 .cc-sev-card b {
   font-size: 20px;
@@ -408,14 +463,22 @@ watch(() => props.target, () => { if (visible.value) void run() })
   color: var(--sev);
   font-variant-numeric: tabular-nums;
 }
-.cc-sev-card span { font-size: 11px; color: var(--el-text-color-secondary); }
-.cc-sev-card:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, .08); }
+.cc-sev-card span {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+.cc-sev-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
 .cc-sev-card.active {
   border-color: var(--sev);
   box-shadow: 0 0 0 1px var(--sev) inset;
   background: var(--el-fill-color-light);
 }
-.cc-sev-card.zero { opacity: .55; }
+.cc-sev-card.zero {
+  opacity: 0.55;
+}
 
 .cc-audit-bar {
   display: flex;
@@ -423,10 +486,17 @@ watch(() => props.target, () => { if (visible.value) void run() })
   justify-content: space-between;
   padding: 12px 2px 6px;
 }
-.cc-audit-hint { font-size: 12px; color: var(--el-text-color-secondary); }
+.cc-audit-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
 
 /* ---------- 发现明细 ---------- */
-.cc-findings { display: flex; flex-direction: column; gap: 8px; }
+.cc-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 
 .cc-finding {
   border: 1px solid var(--el-border-color-lighter);
@@ -434,13 +504,25 @@ watch(() => props.target, () => { if (visible.value) void run() })
   border-radius: 8px;
   background: var(--el-bg-color);
   overflow: hidden;
-  transition: border-color .15s, box-shadow .15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
-.cc-finding:hover { box-shadow: 0 2px 10px rgba(0, 0, 0, .06); }
-.cc-finding.sev-critical { border-left-color: var(--el-color-danger); }
-.cc-finding.sev-high { border-left-color: var(--el-color-danger-light-3); }
-.cc-finding.sev-medium { border-left-color: var(--el-color-warning); }
-.cc-finding.sev-low { border-left-color: var(--el-color-info); }
+.cc-finding:hover {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+.cc-finding.sev-critical {
+  border-left-color: var(--el-color-danger);
+}
+.cc-finding.sev-high {
+  border-left-color: var(--el-color-danger-light-3);
+}
+.cc-finding.sev-medium {
+  border-left-color: var(--el-color-warning);
+}
+.cc-finding.sev-low {
+  border-left-color: var(--el-color-info);
+}
 
 .cc-f-head {
   display: flex;
@@ -457,10 +539,21 @@ watch(() => props.target, () => { if (visible.value) void run() })
   flex: none;
   background: var(--el-color-info);
 }
-.sev-critical .cc-f-dot { background: var(--el-color-danger); box-shadow: 0 0 0 3px var(--el-color-danger-light-9); }
-.sev-high .cc-f-dot { background: var(--el-color-danger-light-3); }
-.sev-medium .cc-f-dot { background: var(--el-color-warning); }
-.cc-f-title { font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); }
+.sev-critical .cc-f-dot {
+  background: var(--el-color-danger);
+  box-shadow: 0 0 0 3px var(--el-color-danger-light-9);
+}
+.sev-high .cc-f-dot {
+  background: var(--el-color-danger-light-3);
+}
+.sev-medium .cc-f-dot {
+  background: var(--el-color-warning);
+}
+.cc-f-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
 .cc-f-count {
   font-size: 11px;
   padding: 0 6px;
@@ -483,17 +576,25 @@ watch(() => props.target, () => { if (visible.value) void run() })
   flex: none;
   font-size: 12px;
   color: var(--el-text-color-secondary);
-  transition: transform .2s;
+  transition: transform 0.2s;
 }
-.cc-f-arrow.open { transform: rotate(90deg); }
+.cc-f-arrow.open {
+  transform: rotate(90deg);
+}
 
 .cc-f-body {
   padding: 0 12px 12px 27px;
-  animation: cc-fade .18s ease-out;
+  animation: cc-fade 0.18s ease-out;
 }
 @keyframes cc-fade {
-  from { opacity: 0; transform: translateY(-3px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .cc-f-detail {
   margin: 0 0 8px;
@@ -533,7 +634,11 @@ watch(() => props.target, () => { if (visible.value) void run() })
   color: var(--el-text-color-regular);
   font-family: var(--cc-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
 }
-.cc-ev-more { font-size: 11px; color: var(--el-text-color-secondary); padding-top: 4px; }
+.cc-ev-more {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  padding-top: 4px;
+}
 
 .cc-f-fix {
   font-size: 12px;
@@ -556,12 +661,29 @@ watch(() => props.target, () => { if (visible.value) void run() })
 }
 
 /* ---------- 依赖 ---------- */
-.cc-libs { margin-top: 14px; }
-.cc-libs-title { font-size: 12px; color: var(--el-text-color-secondary); margin-bottom: 6px; }
-.cc-libs-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
-.cc-lib-tag { font-size: 11px; }
-.cc-lib-n { color: var(--el-text-color-secondary); margin-left: 2px; }
-.cc-audit-warn { margin-top: 12px; }
+.cc-libs {
+  margin-top: 14px;
+}
+.cc-libs-title {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 6px;
+}
+.cc-libs-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cc-lib-tag {
+  font-size: 11px;
+}
+.cc-lib-n {
+  color: var(--el-text-color-secondary);
+  margin-left: 2px;
+}
+.cc-audit-warn {
+  margin-top: 12px;
+}
 
 /* ---------- 底部 ---------- */
 .cc-audit-foot {
@@ -570,6 +692,14 @@ watch(() => props.target, () => { if (visible.value) void run() })
   justify-content: space-between;
   gap: 12px;
 }
-.cc-audit-note { font-size: 11px; color: var(--el-text-color-placeholder); text-align: left; }
-.cc-audit-actions { display: flex; gap: 6px; flex: none; }
+.cc-audit-note {
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
+  text-align: left;
+}
+.cc-audit-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
 </style>

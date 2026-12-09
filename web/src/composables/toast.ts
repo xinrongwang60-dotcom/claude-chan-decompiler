@@ -37,7 +37,9 @@ let seq = 0
 /** 最多同时显示几条，避免刷屏 */
 const MAX = 5
 
-function emit() { for (const fn of listeners) fn() }
+function emit() {
+  for (const fn of listeners) fn()
+}
 function subscribe(fn: () => void): () => void {
   listeners.add(fn)
   return () => listeners.delete(fn)
@@ -61,10 +63,16 @@ function push(type: ToastType, title: string, detail?: string, opts?: ToastOptio
 
 function dismiss(id: number) {
   const i = items.findIndex((x) => x.id === id)
-  if (i >= 0) { items.splice(i, 1); emit() }
+  if (i >= 0) {
+    items.splice(i, 1)
+    emit()
+  }
 }
 
-function clear() { items.length = 0; emit() }
+function clear() {
+  items.length = 0
+  emit()
+}
 
 export const toast = {
   items,

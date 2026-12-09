@@ -9,12 +9,7 @@ import { computed, onBeforeUnmount, ref, watch, useTemplateRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import { toast } from '@/composables/toast'
 import type { TabItem } from '@/stores/app'
-import {
-  buildPrintPayload,
-  DEFAULT_PRINT_CONFIG,
-  type PrintConfig,
-  type PrintPayload,
-} from '@/utils/printContent'
+import { buildPrintPayload, DEFAULT_PRINT_CONFIG, type PrintConfig, type PrintPayload } from '@/utils/printContent'
 
 const props = defineProps<{
   tab: TabItem | null | undefined
@@ -45,7 +40,11 @@ let renderSeq = 0
 let previewTimer = 0
 
 const assetsBase = (() => {
-  try { return new URL('./pdfjs/', document.baseURI).href } catch { return './pdfjs/' }
+  try {
+    return new URL('./pdfjs/', document.baseURI).href
+  } catch {
+    return './pdfjs/'
+  }
 })()
 
 function loadScript(src: string): Promise<void> {
@@ -61,13 +60,18 @@ function loadScript(src: string): Promise<void> {
 function ensurePdf(): Promise<any> {
   if (pdfjsLib) return Promise.resolve(pdfjsLib)
   if (loadPromise) return loadPromise
-  loadPromise = loadScript(assetsBase + 'pdf.min.js').then(() => {
-    const w = window as any
-    if (!w.pdfjsLib) throw new Error('pdf.js 未正确初始化')
-    pdfjsLib = w.pdfjsLib
-    pdfjsLib.GlobalWorkerOptions.workerSrc = assetsBase + 'pdf.worker.min.js'
-    return pdfjsLib
-  }).catch((e) => { loadPromise = null; throw e })
+  loadPromise = loadScript(assetsBase + 'pdf.min.js')
+    .then(() => {
+      const w = window as any
+      if (!w.pdfjsLib) throw new Error('pdf.js 未正确初始化')
+      pdfjsLib = w.pdfjsLib
+      pdfjsLib.GlobalWorkerOptions.workerSrc = assetsBase + 'pdf.worker.min.js'
+      return pdfjsLib
+    })
+    .catch((e) => {
+      loadPromise = null
+      throw e
+    })
   return loadPromise
 }
 
@@ -83,9 +87,17 @@ function loadConfig() {
 }
 loadConfig()
 
-watch(config, (v) => {
-  try { localStorage.setItem(CONFIG_KEY, JSON.stringify(v)) } catch { /* ignore */ }
-}, { deep: true })
+watch(
+  config,
+  (v) => {
+    try {
+      localStorage.setItem(CONFIG_KEY, JSON.stringify(v))
+    } catch {
+      /* ignore */
+    }
+  },
+  { deep: true },
+)
 
 watch(visible, (open) => {
   if (!open) {
@@ -99,10 +111,13 @@ watch(visible, (open) => {
   void schedulePreview()
 })
 
-watch(() => props.tab?.key, () => {
-  page.value = 1
-  void schedulePreview()
-})
+watch(
+  () => props.tab?.key,
+  () => {
+    page.value = 1
+    void schedulePreview()
+  },
+)
 
 watch(config, () => void schedulePreview(), { deep: true })
 
@@ -110,7 +125,11 @@ function closeDoc() {
   renderSeq++
   const old = pdfDoc
   pdfDoc = null
-  try { if (old && old.destroy) old.destroy() } catch { /* ignore */ }
+  try {
+    if (old && old.destroy) old.destroy()
+  } catch {
+    /* ignore */
+  }
 }
 
 async function refreshPrinters() {
@@ -238,7 +257,7 @@ function zoom(delta: number) {
   previewScale.value = Math.max(0.4, Math.min(3, Math.round((previewScale.value + delta) * 100) / 100))
 }
 
-const totalLabel = computed(() => pageCount.value ? ` / ${pageCount.value}` : ' / —')
+const totalLabel = computed(() => (pageCount.value ? ` / ${pageCount.value}` : ' / —'))
 
 function close() {
   visible.value = false
@@ -254,9 +273,10 @@ async function doPrint() {
   }
   busy.value = true
   try {
-    const r = p.mode === 'pdf'
-      ? await w.ccElectron.printUrl({ url: p.url, config: config.value, title: p.title })
-      : await w.ccElectron.printDo({ html: p.html, config: config.value, title: p.title })
+    const r =
+      p.mode === 'pdf'
+        ? await w.ccElectron.printUrl({ url: p.url, config: config.value, title: p.title })
+        : await w.ccElectron.printDo({ html: p.html, config: config.value, title: p.title })
     if (!r || !r.ok) throw new Error((r && r.message) || '打印失败')
     toast.success('已发送到打印机')
   } catch (e: any) {
@@ -274,9 +294,10 @@ async function savePdf() {
   if (!p || !w.ccElectron) return
   busy.value = true
   try {
-    const r = p.mode === 'pdf' && w.ccElectron.printSaveUrl
-      ? await w.ccElectron.printSaveUrl({ url: p.url, title: p.title })
-      : await w.ccElectron.printSavePdf({ html: p.html, config: config.value, title: p.title })
+    const r =
+      p.mode === 'pdf' && w.ccElectron.printSaveUrl
+        ? await w.ccElectron.printSaveUrl({ url: p.url, title: p.title })
+        : await w.ccElectron.printSavePdf({ html: p.html, config: config.value, title: p.title })
     if (!r || !r.ok) {
       if (r && r.canceled) return
       throw new Error((r && r.message) || '导出 PDF 失败')
@@ -297,12 +318,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <el-dialog
-    v-model="visible"
-    fullscreen
-    :show-footer="false"
-    class="cc-print-dialog"
-  >
+  <el-dialog v-model="visible" fullscreen :show-footer="false" class="cc-print-dialog">
     <template #header>
       <div class="cc-print-head">
         <strong>打印中心</strong>
@@ -315,13 +331,8 @@ onBeforeUnmount(() => {
         <div class="cc-print-side-scroll">
           <div class="cc-print-section">
             <div class="cc-print-section-title">打印机</div>
-            <el-select v-model="config.printer" size="small" filterable style="width:100%">
-              <el-option
-                v-for="p in printers"
-                :key="p.name"
-                :label="p.displayName || p.name"
-                :value="p.name"
-              />
+            <el-select v-model="config.printer" size="small" filterable style="width: 100%">
+              <el-option v-for="p in printers" :key="p.name" :label="p.displayName || p.name" :value="p.name" />
             </el-select>
             <div class="cc-print-row">
               <el-button size="small" @click="refreshPrinters">刷新打印机</el-button>
@@ -344,7 +355,7 @@ onBeforeUnmount(() => {
           <div class="cc-print-section">
             <div class="cc-print-section-title">页面设置</div>
             <label class="cc-print-field">纸张</label>
-            <el-select v-model="config.paperSize" size="small" style="width:100%">
+            <el-select v-model="config.paperSize" size="small" style="width: 100%">
               <el-option label="A4" value="A4" />
               <el-option label="A5" value="A5" />
               <el-option label="A3" value="A3" />
@@ -373,10 +384,22 @@ onBeforeUnmount(() => {
           <div class="cc-print-section">
             <div class="cc-print-section-title">页边距（mm）</div>
             <div class="cc-print-margins">
-              <label>上 <el-input-number v-model="config.marginTop" :min="0" :max="100" size="small" /></label>
-              <label>下 <el-input-number v-model="config.marginBottom" :min="0" :max="100" size="small" /></label>
-              <label>左 <el-input-number v-model="config.marginLeft" :min="0" :max="100" size="small" /></label>
-              <label>右 <el-input-number v-model="config.marginRight" :min="0" :max="100" size="small" /></label>
+              <label>
+                上
+                <el-input-number v-model="config.marginTop" :min="0" :max="100" size="small" />
+              </label>
+              <label>
+                下
+                <el-input-number v-model="config.marginBottom" :min="0" :max="100" size="small" />
+              </label>
+              <label>
+                左
+                <el-input-number v-model="config.marginLeft" :min="0" :max="100" size="small" />
+              </label>
+              <label>
+                右
+                <el-input-number v-model="config.marginRight" :min="0" :max="100" size="small" />
+              </label>
             </div>
           </div>
 
@@ -385,13 +408,13 @@ onBeforeUnmount(() => {
             <el-checkbox v-model="config.printBackground">打印背景图形</el-checkbox>
             <el-checkbox v-model="config.color">彩色打印（关闭为灰度）</el-checkbox>
             <label class="cc-print-field">双面</label>
-            <el-select v-model="config.duplex" size="small" style="width:100%">
+            <el-select v-model="config.duplex" size="small" style="width: 100%">
               <el-option label="单面" value="simplex" />
               <el-option label="长边翻转" value="longEdge" />
               <el-option label="短边翻转" value="shortEdge" />
             </el-select>
             <label class="cc-print-field">每张纸页数</label>
-            <el-select v-model="config.pagesPerSheet" size="small" style="width:100%">
+            <el-select v-model="config.pagesPerSheet" size="small" style="width: 100%">
               <el-option label="1 页" :value="1" />
               <el-option label="2 页" :value="2" />
               <el-option label="4 页" :value="4" />
@@ -415,7 +438,7 @@ onBeforeUnmount(() => {
           <el-button size="small" @click="zoom(0.1)">＋</el-button>
           <el-button size="small" @click="fitWidth">适合宽度</el-button>
           <span class="cc-print-status">
-            {{ rendering ? '正在生成预览…' : (payload?.mode === 'pdf' ? 'PDF 原文件打印' : '结构化排版打印') }}
+            {{ rendering ? '正在生成预览…' : payload?.mode === 'pdf' ? 'PDF 原文件打印' : '结构化排版打印' }}
           </span>
         </div>
         <div ref="previewRef" class="cc-print-preview">
@@ -437,41 +460,137 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.cc-print-head { display: flex; align-items: baseline; gap: 10px; }
-.cc-print-head-sub { font-size: 12px; color: var(--el-text-color-secondary); }
-.cc-print-layout { display: flex; height: calc(100vh - 110px); min-height: 0; }
+.cc-print-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.cc-print-head-sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.cc-print-layout {
+  display: flex;
+  height: calc(100vh - 110px);
+  min-height: 0;
+}
 .cc-print-side {
-  width: 300px; flex: none; border-right: 1px solid var(--el-border-color-light);
-  background: var(--el-bg-color); overflow: hidden;
+  width: 300px;
+  flex: none;
+  border-right: 1px solid var(--el-border-color-light);
+  background: var(--el-bg-color);
+  overflow: hidden;
 }
-.cc-print-side-scroll { height: 100%; overflow-y: auto; padding: 12px; }
-.cc-print-section { padding: 10px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
-.cc-print-section:last-child { border-bottom: 0; }
-.cc-print-section-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-.cc-print-field { display: block; font-size: 12px; color: var(--el-text-color-regular); margin: 8px 0 4px; }
-.cc-print-row { margin-top: 8px; }
-.cc-print-hint { font-size: 11px; color: var(--el-text-color-secondary); margin-top: 6px; line-height: 1.5; }
-.cc-print-pair { display: flex; gap: 8px; }
-.cc-print-margins { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.cc-print-margins label { font-size: 12px; display: flex; align-items: center; gap: 6px; }
-.cc-print-margins :deep(.el-input-number) { width: 100px; }
-.cc-print-main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--el-fill-color-lighter); }
+.cc-print-side-scroll {
+  height: 100%;
+  overflow-y: auto;
+  padding: 12px;
+}
+.cc-print-section {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.cc-print-section:last-child {
+  border-bottom: 0;
+}
+.cc-print-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.cc-print-field {
+  display: block;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  margin: 8px 0 4px;
+}
+.cc-print-row {
+  margin-top: 8px;
+}
+.cc-print-hint {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  margin-top: 6px;
+  line-height: 1.5;
+}
+.cc-print-pair {
+  display: flex;
+  gap: 8px;
+}
+.cc-print-margins {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.cc-print-margins label {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cc-print-margins :deep(.el-input-number) {
+  width: 100px;
+}
+.cc-print-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--el-fill-color-lighter);
+}
 .cc-print-toolbar {
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-  background: var(--el-bg-color); border-bottom: 1px solid var(--el-border-color-light);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--el-bg-color);
+  border-bottom: 1px solid var(--el-border-color-light);
 }
-.cc-print-page { font-size: 12px; min-width: 60px; text-align: center; }
-.cc-print-sep { width: 1px; height: 18px; background: var(--el-border-color); margin: 0 4px; }
-.cc-print-status { margin-left: auto; font-size: 12px; color: var(--el-text-color-secondary); }
-.cc-print-preview { flex: 1; overflow: auto; padding: 24px; text-align: center; }
+.cc-print-page {
+  font-size: 12px;
+  min-width: 60px;
+  text-align: center;
+}
+.cc-print-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--el-border-color);
+  margin: 0 4px;
+}
+.cc-print-status {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.cc-print-preview {
+  flex: 1;
+  overflow: auto;
+  padding: 24px;
+  text-align: center;
+}
 .cc-print-canvas {
-  display: inline-block; max-width: none; background: #fff;
+  display: inline-block;
+  max-width: none;
+  background: #fff;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
 }
 .cc-print-error {
-  display: inline-block; max-width: 720px; padding: 16px; text-align: left;
-  color: var(--el-color-danger); background: var(--el-bg-color); border-radius: 6px;
+  display: inline-block;
+  max-width: 720px;
+  padding: 16px;
+  text-align: left;
+  color: var(--el-color-danger);
+  background: var(--el-bg-color);
+  border-radius: 6px;
 }
-.cc-print-footer { display: flex; align-items: center; gap: 8px; }
-.cc-print-footer-hint { margin-right: auto; font-size: 12px; color: var(--el-text-color-secondary); }
+.cc-print-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cc-print-footer-hint {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
 </style>

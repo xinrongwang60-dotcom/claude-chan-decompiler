@@ -46,7 +46,10 @@ describe('语言包 zh / en 一致性', () => {
 
   it('每条文案都是非空字符串', () => {
     const bad: string[] = []
-    for (const [name, dict] of [['zh', zh], ['en', en]] as const) {
+    for (const [name, dict] of [
+      ['zh', zh],
+      ['en', en],
+    ] as const) {
       const walk = (o: Dict, p = '') => {
         for (const [k, v] of Object.entries(o)) {
           const key = p ? `${p}.${k}` : k
@@ -77,13 +80,35 @@ describe('语言包 zh / en 一致性', () => {
   it('v3.17.0 新增界面已全部国际化', () => {
     // 审计面板与多根工作区的关键键必须存在，否则就是回退成了硬编码中文
     for (const key of [
-      'audit.title', 'audit.scanning', 'audit.failed', 'audit.grade',
-      'audit.sevCritical', 'audit.sevHigh', 'audit.sevMedium', 'audit.sevLow', 'audit.sevInfo',
-      'audit.hits', 'audit.moreHits', 'audit.fix', 'audit.libs', 'audit.note',
-      'audit.rescan', 'audit.copyPrompt', 'audit.copyMd', 'audit.export',
-      'tree.archiveTag', 'tree.opened', 'tree.add', 'tree.addTitle', 'tree.closeRoot',
-      'tree.kindFolder', 'tree.kindArchive', 'tree.kindApk', 'tree.kindDex',
-      'tree.kindClass', 'tree.kindFile',
+      'audit.title',
+      'audit.scanning',
+      'audit.failed',
+      'audit.grade',
+      'audit.sevCritical',
+      'audit.sevHigh',
+      'audit.sevMedium',
+      'audit.sevLow',
+      'audit.sevInfo',
+      'audit.hits',
+      'audit.moreHits',
+      'audit.fix',
+      'audit.libs',
+      'audit.note',
+      'audit.rescan',
+      'audit.copyPrompt',
+      'audit.copyMd',
+      'audit.export',
+      'tree.archiveTag',
+      'tree.opened',
+      'tree.add',
+      'tree.addTitle',
+      'tree.closeRoot',
+      'tree.kindFolder',
+      'tree.kindArchive',
+      'tree.kindApk',
+      'tree.kindDex',
+      'tree.kindClass',
+      'tree.kindFile',
       'app.menuAudit',
     ]) {
       expect(zhKeys, `zh 缺少 ${key}`).toContain(key)

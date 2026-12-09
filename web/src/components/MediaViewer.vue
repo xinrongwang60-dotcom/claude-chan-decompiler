@@ -29,13 +29,16 @@ const videoClass = computed(() => [
   videoFit.value === 'original' ? 'cc-video-original' : '',
 ])
 
-watch(() => store.activeTabKey, () => {
-  scale.value = 1
-  rotate.value = 0
-  error.value = ''
-  videoFit.value = 'fit'
-  videoTheater.value = false
-})
+watch(
+  () => store.activeTabKey,
+  () => {
+    scale.value = 1
+    rotate.value = 0
+    error.value = ''
+    videoFit.value = 'fit'
+    videoTheater.value = false
+  },
+)
 
 const imgStyle = computed(() => ({
   transform: `scale(${scale.value}) rotate(${rotate.value}deg)`,
@@ -96,14 +99,7 @@ const kindLabel = computed(() => {
         <span class="cc-media-hint">滚轮缩放 · 自动适应窗口</span>
       </div>
       <div class="cc-media-stage" @wheel.prevent="onWheel">
-        <img
-          :key="url"
-          :src="url"
-          :alt="tab.title"
-          :style="imgStyle"
-          class="cc-media-image"
-          @error="onError"
-        />
+        <img :key="url" :src="url" :alt="tab.title" :style="imgStyle" class="cc-media-image" @error="onError" />
       </div>
     </template>
 
@@ -114,7 +110,9 @@ const kindLabel = computed(() => {
         <button :class="{ on: videoFit === 'original' }" @click="videoFit = 'original'">原始尺寸</button>
         <button @click="fullscreen">全屏播放</button>
         <button @click="videoTheater = !videoTheater">{{ videoTheater ? '退出沉浸' : '沉浸模式' }}</button>
-        <span class="cc-media-hint">{{ videoFit === 'cover' ? '画面铺满，可能裁掉边缘' : '支持拖动进度条与倍速' }}</span>
+        <span class="cc-media-hint">
+          {{ videoFit === 'cover' ? '画面铺满，可能裁掉边缘' : '支持拖动进度条与倍速' }}
+        </span>
       </div>
       <div class="cc-media-stage cc-video-stage">
         <video
@@ -128,7 +126,9 @@ const kindLabel = computed(() => {
           playsinline
           @error="onError"
           @dblclick="fullscreen"
-        >当前浏览器不支持视频播放</video>
+        >
+          当前浏览器不支持视频播放
+        </video>
         <button v-if="videoTheater" class="cc-video-exit" title="退出沉浸模式" @click="videoTheater = false">×</button>
       </div>
     </template>
@@ -136,15 +136,9 @@ const kindLabel = computed(() => {
     <div v-else-if="kind === 'audio'" class="cc-media-stage cc-media-center">
       <div class="cc-audio-card">
         <div class="cc-audio-name">{{ tab.title }}</div>
-        <audio
-          :key="url"
-          :src="url"
-          :type="mime"
-          controls
-          preload="metadata"
-          class="cc-media-audio"
-          @error="onError"
-        >当前浏览器不支持音频播放</audio>
+        <audio :key="url" :src="url" :type="mime" controls preload="metadata" class="cc-media-audio" @error="onError">
+          当前浏览器不支持音频播放
+        </audio>
       </div>
     </div>
 
@@ -185,11 +179,14 @@ const kindLabel = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cc-media-meta, .cc-media-note {
+.cc-media-meta,
+.cc-media-note {
   color: var(--el-text-color-secondary);
   white-space: nowrap;
 }
-.cc-media-note { margin-left: auto; }
+.cc-media-note {
+  margin-left: auto;
+}
 .cc-media-link {
   color: var(--el-color-primary);
   text-decoration: none;
@@ -213,7 +210,9 @@ const kindLabel = computed(() => {
   font-size: 12px;
   cursor: pointer;
 }
-.cc-media-tools button:hover { color: var(--el-color-primary); }
+.cc-media-tools button:hover {
+  color: var(--el-color-primary);
+}
 .cc-media-zoom {
   min-width: 44px;
   font-size: 12px;
@@ -239,9 +238,15 @@ const kindLabel = computed(() => {
     linear-gradient(45deg, transparent 75%, var(--el-fill-color-lighter) 75%),
     linear-gradient(-45deg, transparent 75%, var(--el-fill-color-lighter) 75%);
   background-size: 20px 20px;
-  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+  background-position:
+    0 0,
+    0 10px,
+    10px -10px,
+    -10px 0;
 }
-.cc-media-center { align-items: center; }
+.cc-media-center {
+  align-items: center;
+}
 .cc-media-image {
   max-width: 100%;
   max-height: 100%;
@@ -249,7 +254,9 @@ const kindLabel = computed(() => {
   transition: transform 0.12s ease-out;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
 }
-.cc-video-tools { background: var(--el-bg-color-overlay); }
+.cc-video-tools {
+  background: var(--el-bg-color-overlay);
+}
 .cc-video-tools button.on {
   border-color: var(--el-color-primary);
   color: var(--el-color-primary);
@@ -273,7 +280,9 @@ const kindLabel = computed(() => {
   object-fit: contain;
   background: #000;
 }
-.cc-media-video.cc-video-cover { object-fit: cover; }
+.cc-media-video.cc-video-cover {
+  object-fit: cover;
+}
 .cc-media-video.cc-video-original {
   width: auto;
   height: auto;
@@ -295,7 +304,9 @@ const kindLabel = computed(() => {
   line-height: 1;
   cursor: pointer;
 }
-.cc-video-exit:hover { background: rgba(0, 0, 0, 0.72); }
+.cc-video-exit:hover {
+  background: rgba(0, 0, 0, 0.72);
+}
 .cc-audio-card {
   width: min(560px, 100%);
   padding: 24px;
@@ -313,7 +324,9 @@ const kindLabel = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cc-media-audio { width: 100%; }
+.cc-media-audio {
+  width: 100%;
+}
 .cc-media-error {
   flex: none;
   padding: 8px 12px;

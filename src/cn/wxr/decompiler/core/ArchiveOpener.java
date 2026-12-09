@@ -65,12 +65,23 @@ public final class ArchiveOpener {
         FormatDetect.Info info = FormatDetect.detect(input);
         if (!info.supported)
             throw new IOException("暂不支持该格式：" + info.label + "（请先转换为 zip/jar 后再打开）");
-        if (info.archive || FormatDetect.isArchiveExt(n)) {
-            extract(input, unpackedDir, new Total(), prog, cancel);
-            return;
-        }
+        // v3.18.0 修复顺序：以前 archive 分支排在最前，而 APK 同时满足 archive=true，
+        // 于是 APK 只解出了资源、dex 从来没转过 class —— "支持 APK" 一直是残缺的。
+        // 现在的顺序是「dex 家族 → gzip/tar → zip 家族 → class → 原样拷贝」。
         if (info.dexLike) {
             openDexLike(input, n, unpackedDir, prog, cancel);
+            return;
+        }
+        if (info.kind == FormatDetect.Kind.GZIP || n.endsWith(".gz") || n.endsWith(".tgz")) {
+            openGzip(input, n, unpackedDir, prog, cancel);
+            return;
+        }
+        if (info.kind == FormatDetect.Kind.TAR || n.endsWith(".tar")) {
+            untar(input, unpackedDir, prog, cancel);
+            return;
+        }
+        if (info.archive || info.kind == FormatDetect.Kind.ARCHIVE_ZIP) {
+            extract(input, unpackedDir, new Total(), prog, cancel);
             return;
         }
         if (n.endsWith(".class") || info.kind == FormatDetect.Kind.CLASS) {
@@ -80,20 +91,6 @@ public final class ArchiveOpener {
                 return;
             }
             // 解析失败（加密/畸形）：原样放入顶层供十六进制查看
-        }
-        if (info.kind == FormatDetect.Kind.GZIP || FormatDetect.isGzipExt(n)
-                && FormatDetect.isGzipMagic(input)) {
-            openGzip(input, n, unpackedDir, prog, cancel);
-            return;
-        }
-        if (info.kind == FormatDetect.Kind.TAR || n.endsWith(".tar")) {
-            untar(input, unpackedDir, prog, cancel);
-            return;
-        }
-        if (info.kind == FormatDetect.Kind.ARCHIVE_ZIP) {
-            // 扩展名不认识但内容是 zip：按内容识别直接解包
-            extract(input, unpackedDir, new Total(), prog, cancel);
-            return;
         }
         if (prog != null) prog.on("复制文件 " + input.getName(), 1, 1);
         IoUtil.copyFile(input, new File(unpackedDir, input.getName()));
@@ -108,8 +105,8 @@ public final class ArchiveOpener {
                                     Project.Progress prog, AtomicBoolean cancel) throws IOException {
         File tmpJar = File.createTempFile("dcn-dex-", ".jar", unpackedDir.getParentFile());
         try {
-            if (lower.endsWith(".apk")) {
-                // APK：先按 zip 解出资源与原始 dex，供树浏览；再把 dex 转成 class 合并进来
+            if (lower.endsWith(".apk") || lower.endsWith(".aab")) {
+                // APK / AAB：先按 zip 解出资源与原始 dex，供树浏览；再把 dex 转成 class 合并进来
                 if (prog != null) prog.on("解包 APK 资源…", 0, 1);
                 try {
                     extract(input, unpackedDir, new Total(), prog, cancel);

@@ -23,7 +23,11 @@ const loc = computed(() => {
   return { rel: t.rel }
 })
 
-interface HexRow { offset: string; hex: string; ascii: string }
+interface HexRow {
+  offset: string
+  hex: string
+  ascii: string
+}
 interface Header {
   format: string
   label: string
@@ -115,17 +119,20 @@ function switchView(val: string) {
   if (showStrings.value) void loadStrings()
 }
 
-watch(() => store.activeTabKey, () => {
-  header.value = null
-  rows.value = []
-  strings.value = []
-  stringFilter.value = ''
-  offset.value = 0
-  count.value = 0
-  total.value = 0
-  void loadInfo()
-  void loadPage(0)
-})
+watch(
+  () => store.activeTabKey,
+  () => {
+    header.value = null
+    rows.value = []
+    strings.value = []
+    stringFilter.value = ''
+    offset.value = 0
+    count.value = 0
+    total.value = 0
+    void loadInfo()
+    void loadPage(0)
+  },
+)
 
 /** v3.14.0：文件被外部改动并重新加载后，刷新头信息与当前页。 */
 function onReloadBinary() {
@@ -190,21 +197,94 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.cc-bin { display: flex; flex-direction: column; height: 100%; min-height: 0; font-family: var(--el-font-family-monospace, monospace); }
-.cc-bin-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--el-border-color-light); flex: none; flex-wrap: wrap; }
-.cc-bin-badge { font-size: 12px; font-weight: 600; color: var(--el-color-primary); }
-.cc-bin-tag { font-size: 11px; color: var(--el-text-color-secondary); border: 1px solid var(--el-border-color-lighter); border-radius: 3px; padding: 1px 6px; }
-.cc-bin-size { font-size: 11px; color: var(--el-text-color-secondary); margin-left: auto; }
-.cc-bin-nav { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--el-border-color-lighter); flex: none; }
-.cc-bin-pos { font-size: 11px; color: var(--el-text-color-secondary); white-space: nowrap; }
-.cc-bin-jump { width: 150px; }
-.cc-bin-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 10px; font-size: 12px; line-height: 1.5; }
-.cc-bin-row { display: flex; gap: 14px; white-space: pre; }
-.cc-bin-row:hover { background: var(--el-fill-color-light); }
-.cc-bin-off { color: var(--el-text-color-secondary); flex: none; }
-.cc-bin-hex { color: var(--el-text-color-primary); letter-spacing: 1px; }
-.cc-bin-ascii { color: var(--el-color-success); }
-.cc-bin-str { padding: 1px 4px; white-space: pre-wrap; word-break: break-all; }
-.cc-bin-str:hover { background: var(--el-fill-color-light); }
-.cc-bin-empty { padding: 20px; text-align: center; color: var(--el-text-color-secondary); font-size: 12px; }
+.cc-bin {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-family: var(--el-font-family-monospace, monospace);
+}
+.cc-bin-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--el-border-color-light);
+  flex: none;
+  flex-wrap: wrap;
+}
+.cc-bin-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+}
+.cc-bin-tag {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 3px;
+  padding: 1px 6px;
+}
+.cc-bin-size {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  margin-left: auto;
+}
+.cc-bin-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  flex: none;
+}
+.cc-bin-pos {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+.cc-bin-jump {
+  width: 150px;
+}
+.cc-bin-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cc-bin-row {
+  display: flex;
+  gap: 14px;
+  white-space: pre;
+}
+.cc-bin-row:hover {
+  background: var(--el-fill-color-light);
+}
+.cc-bin-off {
+  color: var(--el-text-color-secondary);
+  flex: none;
+}
+.cc-bin-hex {
+  color: var(--el-text-color-primary);
+  letter-spacing: 1px;
+}
+.cc-bin-ascii {
+  color: var(--el-color-success);
+}
+.cc-bin-str {
+  padding: 1px 4px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.cc-bin-str:hover {
+  background: var(--el-fill-color-light);
+}
+.cc-bin-empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
 </style>

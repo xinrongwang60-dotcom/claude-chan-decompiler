@@ -31,13 +31,18 @@ function ensurePdfLib(): Promise<any> {
   if (pdfjsLib) return Promise.resolve(pdfjsLib)
   if (pdfLoadPromise) return pdfLoadPromise
   const base = assetsBase
-  pdfLoadPromise = loadScript(base + 'pdf.min.js').then(() => {
-    const w = window as any
-    if (!w.pdfjsLib) throw new Error('pdf.js 未正确初始化')
-    pdfjsLib = w.pdfjsLib
-    pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'
-    return pdfjsLib
-  }).catch((e) => { pdfLoadPromise = null; throw e })
+  pdfLoadPromise = loadScript(base + 'pdf.min.js')
+    .then(() => {
+      const w = window as any
+      if (!w.pdfjsLib) throw new Error('pdf.js 未正确初始化')
+      pdfjsLib = w.pdfjsLib
+      pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'
+      return pdfjsLib
+    })
+    .catch((e) => {
+      pdfLoadPromise = null
+      throw e
+    })
   return pdfLoadPromise
 }
 
@@ -69,22 +74,31 @@ function fmtSize(n?: number): string {
 }
 
 const assetsBase = (() => {
-  try { return new URL('./pdfjs/', document.baseURI).href } catch { return './pdfjs/' }
+  try {
+    return new URL('./pdfjs/', document.baseURI).href
+  } catch {
+    return './pdfjs/'
+  }
 })()
 
-watch(() => store.activeTabKey, () => {
-  closeDoc()
-  page.value = 1
-  pageCount.value = 0
-  scale.value = 1
-  mode.value = 'page'
-  text.value = ''
-  textLoaded = false
-  error.value = ''
-  if (url.value) void openDoc()
-})
+watch(
+  () => store.activeTabKey,
+  () => {
+    closeDoc()
+    page.value = 1
+    pageCount.value = 0
+    scale.value = 1
+    mode.value = 'page'
+    text.value = ''
+    textLoaded = false
+    error.value = ''
+    if (url.value) void openDoc()
+  },
+)
 
-watch(url, (v) => { if (v) void openDoc() })
+watch(url, (v) => {
+  if (v) void openDoc()
+})
 
 async function openDoc() {
   if (!url.value || url.value === loadedUrl) return
@@ -111,8 +125,7 @@ async function openDoc() {
     await fitWidth()
   } catch (e: any) {
     if (seq !== loadSeq) return
-    error.value = 'PDF 加载失败：' + (e?.message || String(e))
-      + '（文件可能加密、损坏，或不是 PDF）'
+    error.value = 'PDF 加载失败：' + (e?.message || String(e)) + '（文件可能加密、损坏，或不是 PDF）'
   } finally {
     if (seq === loadSeq) loading.value = false
   }
@@ -124,7 +137,11 @@ function closeDoc() {
   const old = doc
   doc = null
   if (old && typeof old.destroy === 'function') {
-    try { old.destroy() } catch { /* 忽略卸载期异常 */ }
+    try {
+      old.destroy()
+    } catch {
+      /* 忽略卸载期异常 */
+    }
   }
 }
 
@@ -155,7 +172,9 @@ async function render() {
   }
 }
 
-watch([page, scale, mode], () => { if (mode.value === 'page') void render() })
+watch([page, scale, mode], () => {
+  if (mode.value === 'page') void render()
+})
 
 async function changePage(n: number) {
   if (!pageCount.value) return
@@ -208,8 +227,11 @@ async function loadText() {
           lines.push(line)
           line = ''
         }
-        line += (item.str || '')
-        if (item.hasEOL) { lines.push(line); line = '' }
+        line += item.str || ''
+        if (item.hasEOL) {
+          lines.push(line)
+          line = ''
+        }
         lastY = y
       }
       if (line) lines.push(line)
@@ -258,12 +280,9 @@ if (url.value) void openDoc()
     <pre v-show="mode === 'text' && !error" class="cc-pdf-text">{{ text || '点击「文本」页提取文字' }}</pre>
 
     <div v-if="pageCount > 1 && mode === 'page'" class="cc-pdf-pages">
-      <button
-        v-for="n in Math.min(pageCount, 200)"
-        :key="n"
-        :class="{ active: n === page }"
-        @click="changePage(n)"
-      >{{ n }}</button>
+      <button v-for="n in Math.min(pageCount, 200)" :key="n" :class="{ active: n === page }" @click="changePage(n)">
+        {{ n }}
+      </button>
       <span v-if="pageCount > 200">… 共 {{ pageCount }} 页</span>
     </div>
   </div>
@@ -271,25 +290,154 @@ if (url.value) void openDoc()
 </template>
 
 <style scoped>
-.cc-pdf { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--el-bg-color); color: var(--el-text-color-primary); }
-.cc-pdf-bar { display: flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 10px; border-bottom: 1px solid var(--el-border-color-lighter); font-size: 12px; flex-wrap: wrap; }
-.cc-pdf-tag { padding: 2px 8px; border-radius: 10px; background: var(--el-color-danger-light-9); color: var(--el-color-danger); font-weight: 600; }
-.cc-pdf-name { max-width: 24%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.cc-pdf-meta { color: var(--el-text-color-secondary); white-space: nowrap; }
-.cc-pdf-btn { padding: 3px 8px; border: 1px solid var(--el-border-color); border-radius: 5px; background: var(--el-bg-color); color: var(--el-text-color-regular); font-size: 12px; cursor: pointer; white-space: nowrap; }
-.cc-pdf-btn:hover:not(:disabled) { color: var(--el-color-primary); border-color: var(--el-color-primary); }
-.cc-pdf-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.cc-pdf-btn.on { color: var(--el-color-primary); border-color: var(--el-color-primary); font-weight: 600; }
-.cc-pdf-zoom { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
-.cc-pdf-link { margin-left: auto; color: var(--el-color-primary); text-decoration: none; white-space: nowrap; }
-.cc-pdf-stage { flex: 1; min-height: 0; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 18px; background: var(--el-fill-color-darker, #525659); }
-.cc-pdf-canvas { display: block; background: #fff; box-shadow: 0 4px 22px rgba(0, 0, 0, 0.35); }
-.cc-pdf-text { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 18px 24px; font-family: var(--el-font-family-monospace, monospace); font-size: 12px; line-height: 1.8; white-space: pre-wrap; word-break: break-word; }
-.cc-pdf-pages { display: flex; align-items: center; gap: 4px; flex: none; max-height: 46px; overflow-x: auto; padding: 6px 10px; border-top: 1px solid var(--el-border-color-lighter); background: var(--el-fill-color-lighter); }
-.cc-pdf-pages button { min-width: 28px; height: 24px; border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-regular); font-size: 11px; cursor: pointer; }
-.cc-pdf-pages button.active { background: var(--el-color-primary); color: #fff; border-color: var(--el-color-primary); }
-.cc-pdf-pages span { color: var(--el-text-color-secondary); font-size: 11px; white-space: nowrap; }
-.cc-pdf-error { flex: none; padding: 8px 12px; background: var(--el-color-danger-light-9); color: var(--el-color-danger); font-size: 12px; }
-.cc-pdf-loading { flex: none; padding: 8px 12px; color: var(--el-text-color-secondary); font-size: 12px; }
-.cc-pdf-idle { height: 100%; display: flex; align-items: center; justify-content: center; color: var(--el-text-color-secondary); font-size: 13px; }
+.cc-pdf {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-primary);
+}
+.cc-pdf-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 36px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.cc-pdf-tag {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  font-weight: 600;
+}
+.cc-pdf-name {
+  max-width: 24%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.cc-pdf-meta {
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+.cc-pdf-btn {
+  padding: 3px 8px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 5px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cc-pdf-btn:hover:not(:disabled) {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+}
+.cc-pdf-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cc-pdf-btn.on {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+  font-weight: 600;
+}
+.cc-pdf-zoom {
+  min-width: 42px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.cc-pdf-link {
+  margin-left: auto;
+  color: var(--el-color-primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.cc-pdf-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 18px;
+  background: var(--el-fill-color-darker, #525659);
+}
+.cc-pdf-canvas {
+  display: block;
+  background: #fff;
+  box-shadow: 0 4px 22px rgba(0, 0, 0, 0.35);
+}
+.cc-pdf-text {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 18px 24px;
+  font-family: var(--el-font-family-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cc-pdf-pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  max-height: 46px;
+  overflow-x: auto;
+  padding: 6px 10px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-lighter);
+}
+.cc-pdf-pages button {
+  min-width: 28px;
+  height: 24px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font-size: 11px;
+  cursor: pointer;
+}
+.cc-pdf-pages button.active {
+  background: var(--el-color-primary);
+  color: #fff;
+  border-color: var(--el-color-primary);
+}
+.cc-pdf-pages span {
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cc-pdf-error {
+  flex: none;
+  padding: 8px 12px;
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  font-size: 12px;
+}
+.cc-pdf-loading {
+  flex: none;
+  padding: 8px 12px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.cc-pdf-idle {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
 </style>

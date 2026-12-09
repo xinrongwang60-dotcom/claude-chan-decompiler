@@ -33,7 +33,8 @@ export default {
     openLocation: 'Open Containing Folder',
     opening: 'Opening: {name}',
     externalChangedTitle: 'File changed externally',
-    externalChanged: '"{name}" was modified on disk by another program. Reload the latest version? Unsaved edits will not be overwritten automatically.',
+    externalChanged:
+      '"{name}" was modified on disk by another program. Reload the latest version? Unsaved edits will not be overwritten automatically.',
     externalChangedReadonly: '"{name}" was modified on disk. Reopen the preview?',
     externalReload: 'Reload',
     externalReopen: 'Reopen',
@@ -85,7 +86,8 @@ export default {
     updateUnsupported: 'Auto update is available in packaged installs only',
     updateFailed: 'Update check failed: {msg}',
     updateErrorTitle: 'Update check failed',
-    updateDirty: 'These files have unsaved changes: {names}. Installing will restart the app and discard them. Continue?',
+    updateDirty:
+      'These files have unsaved changes: {names}. Installing will restart the app and discard them. Continue?',
     find: 'Find',
     replace: 'Replace',
     search: 'Full-text Search',
@@ -109,6 +111,7 @@ export default {
     menuFile: 'File',
     menuTools: 'Tools',
     menuAudit: 'Security Audit',
+    menuPatch: 'Patch back to JAR',
     menuView: 'View',
     menuHelp: 'Help',
     usage: 'Usage Guide',

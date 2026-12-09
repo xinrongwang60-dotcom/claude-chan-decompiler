@@ -16,13 +16,31 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import {
-  ArrowDown, ArrowRight, Close, Search, Setting, FolderOpened, Document, Star,
+  ArrowDown,
+  ArrowRight,
+  Close,
+  Search,
+  Setting,
+  FolderOpened,
+  Document,
+  Star,
   // wxr 2026-12-05：菜单项图标（用户反馈「菜单没有图标不完整」）
-  Menu, EditPen, ZoomIn, Position, Cpu, Download, Clock, Files,
+  Menu,
+  EditPen,
+  ZoomIn,
+  Position,
+  Cpu,
+  Download,
+  Clock,
+  Files,
   // wxr 2026-12-06：视图菜单字号缩放/重置图标
-  ZoomOut, Refresh,
+  ZoomOut,
+  Refresh,
   // wxr 2026-12-06：顶栏主题切换图标
-  Sunny, Moon, MagicStick, SwitchButton,
+  Sunny,
+  Moon,
+  MagicStick,
+  SwitchButton,
   // wxr 2026-12-08：打印中心菜单图标
   Printer,
 } from '@element-plus/icons-vue'

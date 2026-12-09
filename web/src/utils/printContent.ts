@@ -8,8 +8,7 @@
 import { api } from '@/api/client'
 import type { OfficeChart, TabItem } from '@/stores/app'
 
-export type PaperSize =
-  | 'A4' | 'A5' | 'A3' | 'Letter' | 'Legal' | 'Tabloid' | 'Ledger' | 'custom'
+export type PaperSize = 'A4' | 'A5' | 'A3' | 'Letter' | 'Legal' | 'Tabloid' | 'Ledger' | 'custom'
 
 export interface PrintConfig {
   printer: string
@@ -120,10 +119,13 @@ function wordHtml(tab: TabItem): string {
       h += '<div class="cc-print-block">' + chartHtml(b.chart) + '</div>'
     } else {
       const cls = ['cc-print-para', b.type].filter(Boolean).join(' ')
-      h += '<div class="' + escapeHtml(cls) + '">'
-        + (b.label ? '<span class="cc-print-label">' + escapeHtml(b.label) + '</span>' : '')
-        + escapeHtml(b.text || '')
-        + '</div>'
+      h +=
+        '<div class="' +
+        escapeHtml(cls) +
+        '">' +
+        (b.label ? '<span class="cc-print-label">' + escapeHtml(b.label) + '</span>' : '') +
+        escapeHtml(b.text || '') +
+        '</div>'
     }
   }
   if ((doc.attachments || []).length) {
@@ -143,21 +145,30 @@ function excelHtml(tab: TabItem): string {
   let h = ''
   for (const s of doc.sheets || []) {
     h += '<section class="cc-print-sheet">'
-    h += '<h2>' + escapeHtml(s.name || '工作表')
-      + (s.state && s.state !== 'visible' ? ' <small>[' + escapeHtml(s.state) + ']</small>' : '')
-      + '</h2>'
+    h +=
+      '<h2>' +
+      escapeHtml(s.name || '工作表') +
+      (s.state && s.state !== 'visible' ? ' <small>[' + escapeHtml(s.state) + ']</small>' : '') +
+      '</h2>'
     if (s.dimension) h += '<p class="cc-print-meta">区域 ' + escapeHtml(s.dimension) + '</p>'
     if (s.error) h += '<p class="cc-print-warn">' + escapeHtml(s.error) + '</p>'
     h += '<table class="cc-print-grid cc-print-excel"><tbody>'
     ;(s.rows || []).forEach((row, ri) => {
-      h += '<tr>' + row.map((cell, ci) => {
-        const c = s.cells && s.cells[ri] ? s.cells[ri][ci] : null
-        const f = c && c.f ? ' title="=' + escapeHtml(c.f) + '"' : ''
-        return '<td' + f + '>' + (c && c.f ? '<span class="cc-print-fx">fx</span>' : '') + escapeHtml(cell) + '</td>'
-      }).join('') + '</tr>'
+      h +=
+        '<tr>' +
+        row
+          .map((cell, ci) => {
+            const c = s.cells && s.cells[ri] ? s.cells[ri][ci] : null
+            const f = c && c.f ? ' title="=' + escapeHtml(c.f) + '"' : ''
+            return (
+              '<td' + f + '>' + (c && c.f ? '<span class="cc-print-fx">fx</span>' : '') + escapeHtml(cell) + '</td>'
+            )
+          })
+          .join('') +
+        '</tr>'
     })
     h += '</tbody></table>'
-    const imgs = (s.images && s.images.length) ? s.images : (doc.images || [])
+    const imgs = s.images && s.images.length ? s.images : doc.images || []
     for (const img of imgs) h += imageTag(tab, img, '工作表图片')
     h += '</section>'
   }
@@ -177,8 +188,10 @@ function pptHtml(tab: TabItem): string {
     for (const img of s.images || []) h += imageTag(tab, img, '幻灯片图片')
     for (const c of s.charts || []) h += chartHtml(c.chart)
     if ((s.notes || []).length) {
-      h += '<div class="cc-print-notes"><h4>备注</h4>'
-        + (s.notes || []).map((n) => '<p>' + escapeHtml(n) + '</p>').join('') + '</div>'
+      h +=
+        '<div class="cc-print-notes"><h4>备注</h4>' +
+        (s.notes || []).map((n) => '<p>' + escapeHtml(n) + '</p>').join('') +
+        '</div>'
     }
     if (s.error) h += '<p class="cc-print-warn">' + escapeHtml(s.error) + '</p>'
     h += '</section>'
@@ -191,12 +204,18 @@ function chapterHtml(tab: TabItem): string {
   if (!doc) return ''
   let h = ''
   for (const c of doc.chapters || []) {
-    h += '<section class="cc-print-chapter"><h2>' + escapeHtml(c.title) + '</h2>'
-      + (c.lines || []).map((l) => '<p>' + escapeHtml(l) + '</p>').join('') + '</section>'
+    h +=
+      '<section class="cc-print-chapter"><h2>' +
+      escapeHtml(c.title) +
+      '</h2>' +
+      (c.lines || []).map((l) => '<p>' + escapeHtml(l) + '</p>').join('') +
+      '</section>'
   }
   if ((doc.attachments || []).length) {
-    h += '<h3>内嵌文件</h3><ul>'
-      + (doc.attachments || []).map((a) => '<li>' + escapeHtml(a.name) + '</li>').join('') + '</ul>'
+    h +=
+      '<h3>内嵌文件</h3><ul>' +
+      (doc.attachments || []).map((a) => '<li>' + escapeHtml(a.name) + '</li>').join('') +
+      '</ul>'
   }
   return h || '<p>' + escapeHtml(doc.text || '') + '</p>'
 }
@@ -217,8 +236,12 @@ function textHtml(text: string, lang: string): string {
   const lines = cut ? all.slice(0, maxLines) : all
   let h = '<div class="cc-print-code" data-lang="' + escapeHtml(lang || 'text') + '">'
   for (let i = 0; i < lines.length; i++) {
-    h += '<div class="cc-print-line"><span class="cc-print-ln">' + (i + 1)
-      + '</span><span class="cc-print-txt">' + escapeHtml(lines[i]) + '</span></div>'
+    h +=
+      '<div class="cc-print-line"><span class="cc-print-ln">' +
+      (i + 1) +
+      '</span><span class="cc-print-txt">' +
+      escapeHtml(lines[i]) +
+      '</span></div>'
   }
   h += '</div>'
   if (cut) h += '<p class="cc-print-warn">内容超过 ' + maxLines + ' 行，打印预览仅包含前 ' + maxLines + ' 行。</p>'
@@ -232,8 +255,15 @@ function archiveHtml(tab: TabItem): string {
   if (a.chain && a.chain.length) h += '<p class="cc-print-meta">路径：' + escapeHtml(a.chain.join(' / ')) + '</p>'
   h += '<table class="cc-print-grid"><thead><tr><th>名称</th><th>大小</th><th>类型</th></tr></thead><tbody>'
   for (const e of a.entries || []) {
-    h += '<tr><td>' + (e.dir ? '[目录] ' : '') + escapeHtml(e.name)
-      + '</td><td>' + escapeHtml(e.size) + '</td><td>' + escapeHtml(e.kind) + '</td></tr>'
+    h +=
+      '<tr><td>' +
+      (e.dir ? '[目录] ' : '') +
+      escapeHtml(e.name) +
+      '</td><td>' +
+      escapeHtml(e.size) +
+      '</td><td>' +
+      escapeHtml(e.kind) +
+      '</td></tr>'
   }
   h += '</tbody></table>'
   if (a.truncated) h += '<p class="cc-print-warn">条目过多，仅列出前 ' + a.total + ' 项。</p>'
@@ -242,14 +272,26 @@ function archiveHtml(tab: TabItem): string {
 
 function mediaHtml(tab: TabItem): string {
   if (tab.kind === 'image') {
-    return '<div class="cc-print-media">'
-      + (tab.mediaUrl ? '<img class="cc-print-image" src="' + escapeHtml(tab.mediaUrl) + '" alt="' + escapeHtml(tab.title) + '" />' : '')
-      + '</div>'
+    return (
+      '<div class="cc-print-media">' +
+      (tab.mediaUrl
+        ? '<img class="cc-print-image" src="' + escapeHtml(tab.mediaUrl) + '" alt="' + escapeHtml(tab.title) + '" />'
+        : '') +
+      '</div>'
+    )
   }
-  return '<div class="cc-print-info"><h2>' + escapeHtml(tab.title) + '</h2>'
-    + '<p>该格式以播放 / 流式预览为主，打印时输出文件信息卡片。</p>'
-    + '<p>路径：' + escapeHtml(tab.sourcePath || tabPath(tab)) + '</p>'
-    + '<p>类型：' + escapeHtml(tab.mime || tab.kind) + '</p></div>'
+  return (
+    '<div class="cc-print-info"><h2>' +
+    escapeHtml(tab.title) +
+    '</h2>' +
+    '<p>该格式以播放 / 流式预览为主，打印时输出文件信息卡片。</p>' +
+    '<p>路径：' +
+    escapeHtml(tab.sourcePath || tabPath(tab)) +
+    '</p>' +
+    '<p>类型：' +
+    escapeHtml(tab.mime || tab.kind) +
+    '</p></div>'
+  )
 }
 
 function tabPath(tab: TabItem): string {
@@ -273,12 +315,24 @@ export function buildPrintPayload(tab: TabItem, config: PrintConfig): PrintPaylo
     return { mode: 'pdf', html: '', title, url: tab.mediaUrl }
   }
   const gray = config.color ? '' : 'cc-print-gray'
-  const html = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8" />'
-    + '<title>' + escapeHtml(title) + '</title>'
-    + '<style>' + printCss() + '</style></head>'
-    + '<body class="' + gray + '"><header class="cc-print-doc-head"><h1>' + escapeHtml(title)
-    + '</h1><p class="cc-print-meta">' + escapeHtml(tabPath(tab)) + '</p></header>'
-    + '<main class="cc-print-body">' + bodyOf(tab) + '</main></body></html>'
+  const html =
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8" />' +
+    '<title>' +
+    escapeHtml(title) +
+    '</title>' +
+    '<style>' +
+    printCss() +
+    '</style></head>' +
+    '<body class="' +
+    gray +
+    '"><header class="cc-print-doc-head"><h1>' +
+    escapeHtml(title) +
+    '</h1><p class="cc-print-meta">' +
+    escapeHtml(tabPath(tab)) +
+    '</p></header>' +
+    '<main class="cc-print-body">' +
+    bodyOf(tab) +
+    '</main></body></html>'
   return { mode: 'html', html, title, url: '' }
 }
 

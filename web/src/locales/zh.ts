@@ -111,6 +111,7 @@ export default {
     menuFile: '文件',
     menuTools: '工具',
     menuAudit: '一键安全审计',
+    menuPatch: '回写补丁包',
     menuView: '视图',
     menuHelp: '帮助',
     usage: '操作说明',

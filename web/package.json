@@ -1,6 +1,6 @@
 {
   "name": "claudechan-web",
-  "version": "3.17.1",
+  "version": "3.18.0",
   "private": true,
   "description": "Claude 大小姐反编译工坊 · Vue 3 前端（v3.8.0 重写）",
   "author": "wxr <2807660832@qq.com>",
@@ -17,6 +17,8 @@
     "test:cov": "vitest run --coverage",
     "lint": "eslint src --ext .ts,.vue",
     "lint:fix": "eslint src --ext .ts,.vue --fix",
+    "format": "prettier --write \"src/**/*.{ts,vue}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,vue}\"",
     "electron:dev": "electron .",
     "electron:build": "vite build && electron-builder --config electron-builder.config.ts",
     "electron:pack": "vite build && electron-builder --dir --config electron-builder.config.ts"
@@ -27,8 +29,8 @@
     "@eslint/js": "^9.39.5",
     "@vitejs/plugin-vue": "^5.2.1",
     "@vitest/coverage-v8": "^2.1.9",
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "element-plus": "^2.8.8",
     "eslint": "^9.39.4",
     "eslint-plugin-vue": "^9.33.0",
@@ -36,6 +38,7 @@
     "monaco-editor": "^0.58.0",
     "pdfjs-dist": "^3.11.174",
     "pinia": "^2.2.6",
+    "prettier": "^3.10.2",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.75.0",
     "vite": "^6.0.5",
@@ -45,6 +48,6 @@
     "vue-tsc": "^2.1.10"
   },
   "dependencies": {
-    "electron-updater": "^6.3.9"
+    "electron-updater": "^6.8.11"
   }
 }

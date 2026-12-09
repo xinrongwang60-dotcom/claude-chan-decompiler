@@ -31,7 +31,11 @@ const showPreview = ref(false)
 const hasPath = computed(() => !!props.path)
 
 async function loadCurrent() {
-  if (!props.path) { view.value = null; versions.value = []; return }
+  if (!props.path) {
+    view.value = null
+    versions.value = []
+    return
+  }
   loading.value = true
   try {
     const r = await api.historyVersions(props.path)
@@ -86,13 +90,16 @@ async function preview(v: HistoryVersion) {
 /** 还原版本。原版不可变——还原的是把它写回源文件，不是改动历史本身。 */
 async function restore(v: HistoryVersion) {
   if (!selectedGroup.value) return
-  if (v.file === '-') { toast.warning('该条目只是操作记录，没有可还原内容'); return }
+  if (v.file === '-') {
+    toast.warning('该条目只是操作记录，没有可还原内容')
+    return
+  }
   try {
-    await ElMessageBox.confirm(
-      `把「${v.label} · ${v.ts}」还原到原文件？当前内容会先自动留存一个版本。`,
-      '还原版本',
-      { type: 'warning', confirmButtonText: '还原', cancelButtonText: '取消' },
-    )
+    await ElMessageBox.confirm(`把「${v.label} · ${v.ts}」还原到原文件？当前内容会先自动留存一个版本。`, '还原版本', {
+      type: 'warning',
+      confirmButtonText: '还原',
+      cancelButtonText: '取消',
+    })
     const r = await api.historyRestore(selectedGroup.value, v.ts)
     toast.success('已还原：' + r.source)
     await load()
@@ -105,8 +112,11 @@ async function restore(v: HistoryVersion) {
 async function wipe() {
   if (!selectedGroup.value) return
   try {
-    await ElMessageBox.confirm('清空该文件的版本历史？原版会永久保留在不可变保险库中。', '清空历史',
-      { type: 'warning', confirmButtonText: '清空', cancelButtonText: '取消' })
+    await ElMessageBox.confirm('清空该文件的版本历史？原版会永久保留在不可变保险库中。', '清空历史', {
+      type: 'warning',
+      confirmButtonText: '清空',
+      cancelButtonText: '取消',
+    })
     await api.historyWipe(selectedGroup.value)
     toast.success('已清空（原版保留）')
     await load()
@@ -115,8 +125,15 @@ async function wipe() {
   }
 }
 
-watch(() => props.path, () => { if (mode.value === 'current') void loadCurrent() })
-watch(mode, () => { void load() })
+watch(
+  () => props.path,
+  () => {
+    if (mode.value === 'current') void loadCurrent()
+  },
+)
+watch(mode, () => {
+  void load()
+})
 onMounted(load)
 
 function fmtSize(n: number): string {
@@ -174,8 +191,12 @@ function fmtSize(n: number): string {
               <span v-if="v.note">{{ v.note }}</span>
             </div>
             <div class="cc-ver-actions">
-              <el-button v-if="v.file !== '-'" size="small" text @click="preview(v)">{{ $t('history.preview') }}</el-button>
-              <el-button v-if="v.file !== '-'" size="small" text type="primary" @click="restore(v)">{{ $t('history.restore') }}</el-button>
+              <el-button v-if="v.file !== '-'" size="small" text @click="preview(v)">
+                {{ $t('history.preview') }}
+              </el-button>
+              <el-button v-if="v.file !== '-'" size="small" text type="primary" @click="restore(v)">
+                {{ $t('history.restore') }}
+              </el-button>
             </div>
           </div>
           <el-button class="cc-history-wipe" size="small" text @click="wipe">{{ $t('history.clear') }}</el-button>
@@ -200,8 +221,12 @@ function fmtSize(n: number): string {
               <span class="cc-ver-ts">{{ v.ts }}</span>
             </div>
             <div class="cc-ver-actions">
-              <el-button v-if="v.file !== '-'" size="small" text @click="preview(v)">{{ $t('history.preview') }}</el-button>
-              <el-button v-if="v.file !== '-'" size="small" text type="primary" @click="restore(v)">{{ $t('history.restore') }}</el-button>
+              <el-button v-if="v.file !== '-'" size="small" text @click="preview(v)">
+                {{ $t('history.preview') }}
+              </el-button>
+              <el-button v-if="v.file !== '-'" size="small" text type="primary" @click="restore(v)">
+                {{ $t('history.restore') }}
+              </el-button>
             </div>
           </div>
         </div>
@@ -215,29 +240,137 @@ function fmtSize(n: number): string {
 </template>
 
 <style scoped>
-.cc-history { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.cc-panel-head { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--el-border-color-light); flex: none; }
-.cc-panel-title { font-weight: 500; font-size: 13px; margin-right: auto; }
-.cc-history-tabs { display: flex; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--el-border-color-lighter); flex: none; }
-.cc-history-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; }
-.cc-history-empty { padding: 24px 12px; text-align: center; color: var(--el-text-color-secondary); font-size: 12px; }
-.cc-history-mark { font-size: 22px; margin-bottom: 6px; }
-.cc-history-sub { font-size: 11px; opacity: 0.75; }
-.cc-history-src { font-size: 11px; color: var(--el-text-color-secondary); padding: 4px 10px; word-break: break-all; font-family: var(--el-font-family-monospace, monospace); }
-.cc-history-hint { font-size: 11px; color: var(--el-color-warning); padding: 2px 10px 6px; }
-.cc-history-wipe { margin: 6px 10px; color: var(--el-color-danger); }
-.cc-grp { padding: 5px 10px; cursor: pointer; border-bottom: 1px solid var(--el-border-color-lighter); }
-.cc-grp:hover { background: var(--el-fill-color-light); }
-.cc-grp-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cc-grp-count { font-size: 10px; color: var(--el-text-color-secondary); }
-.cc-grp-detail { border-top: 1px solid var(--el-border-color); margin-top: 4px; }
-.cc-ver { padding: 5px 10px; border-bottom: 1px solid var(--el-border-color-lighter); }
-.cc-ver-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.cc-ver-label { font-size: 12px; font-weight: 500; }
-.cc-ver-lock { font-size: 10px; color: var(--el-color-success); }
-.cc-ver-ts { font-size: 10px; color: var(--el-text-color-secondary); margin-left: auto; font-family: var(--el-font-family-monospace, monospace); }
-.cc-ver-meta { display: flex; gap: 8px; font-size: 10px; color: var(--el-text-color-secondary); margin-top: 2px; }
-.cc-ver-actions { display: flex; gap: 2px; margin-top: 2px; }
-.cc-ver-actions .el-button { padding: 2px 4px; height: auto; font-size: 11px; }
-.cc-ver-code { max-height: 60vh; overflow: auto; font-size: 12px; font-family: var(--el-font-family-monospace, monospace); white-space: pre-wrap; word-break: break-all; }
+.cc-history {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.cc-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--el-border-color-light);
+  flex: none;
+}
+.cc-panel-title {
+  font-weight: 500;
+  font-size: 13px;
+  margin-right: auto;
+}
+.cc-history-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  flex: none;
+}
+.cc-history-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 0;
+}
+.cc-history-empty {
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.cc-history-mark {
+  font-size: 22px;
+  margin-bottom: 6px;
+}
+.cc-history-sub {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.cc-history-src {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  padding: 4px 10px;
+  word-break: break-all;
+  font-family: var(--el-font-family-monospace, monospace);
+}
+.cc-history-hint {
+  font-size: 11px;
+  color: var(--el-color-warning);
+  padding: 2px 10px 6px;
+}
+.cc-history-wipe {
+  margin: 6px 10px;
+  color: var(--el-color-danger);
+}
+.cc-grp {
+  padding: 5px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.cc-grp:hover {
+  background: var(--el-fill-color-light);
+}
+.cc-grp-name {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cc-grp-count {
+  font-size: 10px;
+  color: var(--el-text-color-secondary);
+}
+.cc-grp-detail {
+  border-top: 1px solid var(--el-border-color);
+  margin-top: 4px;
+}
+.cc-ver {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.cc-ver-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cc-ver-label {
+  font-size: 12px;
+  font-weight: 500;
+}
+.cc-ver-lock {
+  font-size: 10px;
+  color: var(--el-color-success);
+}
+.cc-ver-ts {
+  font-size: 10px;
+  color: var(--el-text-color-secondary);
+  margin-left: auto;
+  font-family: var(--el-font-family-monospace, monospace);
+}
+.cc-ver-meta {
+  display: flex;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--el-text-color-secondary);
+  margin-top: 2px;
+}
+.cc-ver-actions {
+  display: flex;
+  gap: 2px;
+  margin-top: 2px;
+}
+.cc-ver-actions .el-button {
+  padding: 2px 4px;
+  height: auto;
+  font-size: 11px;
+}
+.cc-ver-code {
+  max-height: 60vh;
+  overflow: auto;
+  font-size: 12px;
+  font-family: var(--el-font-family-monospace, monospace);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
 </style>

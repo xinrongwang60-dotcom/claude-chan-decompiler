@@ -149,6 +149,12 @@ export interface TabItem {
   mediaUrl?: string
   /** 压缩包浏览状态 */
   archive?: ArchiveViewData
+  /**
+   * v3.18.0：压缩包内条目标签的归属信息（打开它的那个包 + 逐级 chain + 条目名）。
+   * 单独存一份而不是从 rel 里解析——rel 用 `!` 分隔，而 Windows 路径与条目名都可能含 `!`，
+   * 解析必然出错；结构化的三个字段才是唯一可靠来源。
+   */
+  archiveOrigin?: { path: string; chain: string[]; entry: string }
   /** v3.10.2：按内容嗅探到的 Monaco 语言 ID（无扩展名文件靠它高亮） */
   detectedLang?: string
   /** 按内容嗅探到的可读标签 */
@@ -545,7 +551,7 @@ export const useAppStore = defineStore('app', {
       t.archive.selected = undefined
     },
 
-    /** 压缩包内文本文件：读成独立标签（缓存副本，写回不会影响原压缩包）。 */
+    /** 压缩包内文本文件：读成独立标签（v3.18.0 起可直接编辑并原地回写）。 */
     async openArchiveText(key: string, entry: string) {
       const t = this.tabs.find((x) => x.key === key)
       if (!t?.archive) return
@@ -562,6 +568,7 @@ export const useAppStore = defineStore('app', {
         sizeBytes: r.size,
         kind: 'text',
         mime: 'text/plain',
+        archiveOrigin: { path: t.archive.path, chain: t.archive.chain.slice(), entry },
       }
       this.tabs.push(tab)
       this.activeTabKey = tab.key
@@ -585,6 +592,7 @@ export const useAppStore = defineStore('app', {
         sizeBytes: r.size,
         kind: 'office',
         office: r as unknown as OfficeViewData,
+        archiveOrigin: { path: t.archive.path, chain: t.archive.chain.slice(), entry },
       }
       this.tabs.push(tab)
       this.activeTabKey = tab.key
@@ -594,8 +602,7 @@ export const useAppStore = defineStore('app', {
     /** v3.10.0：XLSX 单元格写回后，用分析结果刷新当前标签，不重复打开新标签。 */
     async editOfficeCell(key: string, sheet: string, ref: string, value: string, formula: boolean) {
       const t = this.tabs.find((x) => x.key === key)
-      if (!t || t.kind !== 'office' || !t.sourcePath)
-        throw new Error('当前不是可编辑的办公文档')
+      if (!t || t.kind !== 'office' || !t.sourcePath) throw new Error('当前不是可编辑的办公文档')
       const r = await api.editDocumentCell(t.sourcePath, sheet, ref, value, formula)
       const fresh = await api.analyzeDocument(t.sourcePath)
       t.office = fresh as unknown as OfficeViewData
@@ -677,15 +684,26 @@ export const useAppStore = defineStore('app', {
       if (!keys.length) return
       const drop = new Set(keys)
       const active = this.activeTabKey
-      const activeIdx = this.tabs.findIndex((t) => t.key === active)
-      this.tabs = this.tabs.filter((t) => !drop.has(t.key))
+      const old = this.tabs
+      const activeIdx = old.findIndex((t) => t.key === active)
+      this.tabs = old.filter((t) => !drop.has(t.key))
       if (!drop.has(active)) return
       if (!this.tabs.length) {
         this.activeTabKey = ''
         return
       }
-      const idx = Math.max(0, Math.min(activeIdx, this.tabs.length - 1))
-      this.activeTabKey = this.tabs[idx].key
+      // v3.17.2 修复：此前用「旧数组下标」直接索引「过滤后的新数组」，
+      // 批量关闭（含激活项左侧的标签）时会跳过右邻、误选更靠后的标签。
+      // 正确语义是「原激活项右侧第一个仍存活的标签」，右侧没有才退回最后一个。
+      let next = ''
+      for (let i = activeIdx + 1; i < old.length; i++) {
+        if (!drop.has(old[i].key)) {
+          next = old[i].key
+          break
+        }
+      }
+      if (!next) next = this.tabs[this.tabs.length - 1].key
+      this.activeTabKey = next
     },
 
     /** 关闭除指定标签外的其他标签。 */
@@ -729,8 +747,22 @@ export const useAppStore = defineStore('app', {
       if (t.kind === 'office') throw new Error('办公文档为只读预览，请用原软件修改')
       if (t.kind === 'image' || t.kind === 'audio' || t.kind === 'video' || t.kind === 'pdf')
         throw new Error('媒体 / PDF 文件为只读预览')
-      if (t.rel.startsWith('archive:'))
-        throw new Error('压缩包内文件为只读预览；如需编辑请先解压到磁盘')
+      // v3.18.0：压缩包内文本条目改为**原地回写**，保存即生效。
+      // 以前这里直接抛「只读预览」，用户改一行 META-INF 配置也只能解压重打包。
+      if (t.archiveOrigin) {
+        const o = t.archiveOrigin
+        const r = await api.archiveWrite(o.path, o.chain, o.entry, t.text, t.encoding)
+        t.dirty = false
+        t.sizeBytes = r.size
+        // 通知左侧树与压缩包预览：条目大小变了，别继续显示旧值
+        window.dispatchEvent(
+          new CustomEvent('cc-archive-changed', {
+            detail: { path: o.path, entry: o.entry, size: r.size },
+          }),
+        )
+        return
+      }
+      if (t.rel.startsWith('archive:')) throw new Error('压缩包内文件缺少归属信息，请重新打开后再编辑')
       await api.writeFile(t.rel, t.text, t.encoding)
       t.dirty = false
       // v3.13.1：保存后刷新基线，避免自己的写回被误判成「外部改动」。
@@ -749,8 +781,9 @@ export const useAppStore = defineStore('app', {
         }
       }
       if (failed.length) {
-        throw new Error(failed.length + ' 个文件保存失败：\n' + failed.slice(0, 5).join('\n')
-          + (failed.length > 5 ? '\n…' : ''))
+        throw new Error(
+          failed.length + ' 个文件保存失败：\n' + failed.slice(0, 5).join('\n') + (failed.length > 5 ? '\n…' : ''),
+        )
       }
     },
 
@@ -777,7 +810,9 @@ export const useAppStore = defineStore('app', {
         const st = await api.statFile(loc)
         t.diskMtime = st.mtime
         t.diskSize = st.size
-      } catch { /* 取不到指纹就跳过检测，不影响编辑 */ }
+      } catch {
+        /* 取不到指纹就跳过检测，不影响编辑 */
+      }
     },
 
     /** v3.13.1：磁盘指纹刷新动作——把当前内容重新写回基线（保存后调用）。 */
@@ -788,7 +823,9 @@ export const useAppStore = defineStore('app', {
         const st = await api.statFile(loc)
         t.diskMtime = st.mtime
         t.diskSize = st.size
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     },
 
     /**
@@ -798,11 +835,16 @@ export const useAppStore = defineStore('app', {
     async checkDiskChanged(t: TabItem): Promise<boolean> {
       const loc = tabDiskLoc(t)
       if (!loc) return false
-      if (t.diskMtime == null) { await this.attachDiskStat(t); return false }
+      if (t.diskMtime == null) {
+        await this.attachDiskStat(t)
+        return false
+      }
       try {
         const st = await api.statFile(loc)
         return st.mtime !== t.diskMtime || st.size !== t.diskSize
-      } catch { return false }
+      } catch {
+        return false
+      }
     },
 
     /**
@@ -827,7 +869,9 @@ export const useAppStore = defineStore('app', {
           window.dispatchEvent(new Event('cc-reload-binary'))
         }
         return true
-      } catch { return false }
+      } catch {
+        return false
+      }
     },
 
     /** 切换 AI 面板。 */

@@ -31,18 +31,15 @@ const tab = ref<(typeof TABS)[number]>('ui')
 const helpRef = useTemplateRef<HTMLElement>('helpRef')
 
 /** 外部（帮助菜单/齿轮）打开时定位到指定页签。 */
-watch(
-  visible,
-  (v) => {
-    if (!v) return
-    const t = props.initialTab || 'ui'
-    tab.value = (TABS as readonly string[]).includes(t) ? (t as (typeof TABS)[number]) : 'ui'
-    // 操作说明页每次从顶部开始，避免沿用上次滚动位置
-    if (tab.value === 'help') {
-      nextTick(() => helpRef.value?.scrollTo({ top: 0 }))
-    }
-  },
-)
+watch(visible, (v) => {
+  if (!v) return
+  const t = props.initialTab || 'ui'
+  tab.value = (TABS as readonly string[]).includes(t) ? (t as (typeof TABS)[number]) : 'ui'
+  // 操作说明页每次从顶部开始，避免沿用上次滚动位置
+  if (tab.value === 'help') {
+    nextTick(() => helpRef.value?.scrollTo({ top: 0 }))
+  }
+})
 
 /** 界面设置 */
 const fontSize = ref(13)
@@ -61,11 +58,36 @@ const aiScope = ref('tool')
 const aiCtxLimit = ref(350000)
 /** wxr 2026-12-06：常用模型一键填充（地址/协议/模型名一起带出）。 */
 const MODEL_PRESETS = [
-  { label: 'Claude Fable 5.2（Anthropic）', model: 'claude-fable-5-2', baseUrl: 'https://api.anthropic.com', proto: 'anthropic' },
-  { label: 'Claude Opus 5.5（Anthropic）', model: 'claude-opus-5-5', baseUrl: 'https://api.anthropic.com', proto: 'anthropic' },
-  { label: 'Claude Sonnet 5.5（推荐）', model: 'claude-sonnet-5-5', baseUrl: 'https://api.anthropic.com', proto: 'anthropic' },
-  { label: 'Claude Haiku 5.5（轻量）', model: 'claude-haiku-5-5', baseUrl: 'https://api.anthropic.com', proto: 'anthropic' },
-  { label: 'DeepSeek Chat（OpenAI 兼容）', model: 'deepseek-chat', baseUrl: 'https://api.deepseek.com/v1', proto: 'openai' },
+  {
+    label: 'Claude Fable 5.2（Anthropic）',
+    model: 'claude-fable-5-2',
+    baseUrl: 'https://api.anthropic.com',
+    proto: 'anthropic',
+  },
+  {
+    label: 'Claude Opus 5.5（Anthropic）',
+    model: 'claude-opus-5-5',
+    baseUrl: 'https://api.anthropic.com',
+    proto: 'anthropic',
+  },
+  {
+    label: 'Claude Sonnet 5.5（推荐）',
+    model: 'claude-sonnet-5-5',
+    baseUrl: 'https://api.anthropic.com',
+    proto: 'anthropic',
+  },
+  {
+    label: 'Claude Haiku 5.5（轻量）',
+    model: 'claude-haiku-5-5',
+    baseUrl: 'https://api.anthropic.com',
+    proto: 'anthropic',
+  },
+  {
+    label: 'DeepSeek Chat（OpenAI 兼容）',
+    model: 'deepseek-chat',
+    baseUrl: 'https://api.deepseek.com/v1',
+    proto: 'openai',
+  },
 ]
 const presetKey = ref('')
 
@@ -224,7 +246,12 @@ async function onLangChange(code: string) {
       <el-tab-pane label="AI 助手" name="ai">
         <el-form label-width="110px" class="cc-form">
           <el-form-item label="常用模型">
-            <el-select v-model="presetKey" placeholder="选择后自动填充地址/协议/模型" style="width: 320px" @change="applyPreset">
+            <el-select
+              v-model="presetKey"
+              placeholder="选择后自动填充地址/协议/模型"
+              style="width: 320px"
+              @change="applyPreset"
+            >
               <el-option v-for="p in MODEL_PRESETS" :key="p.model" :label="p.label" :value="p.model" />
             </el-select>
           </el-form-item>
@@ -258,13 +285,7 @@ async function onLangChange(code: string) {
             </el-radio-group>
           </el-form-item>
           <el-form-item label="上下文上限">
-            <el-input-number
-              v-model="aiCtxLimit"
-              :min="20000"
-              :max="2000000"
-              :step="50000"
-              controls-position="right"
-            />
+            <el-input-number v-model="aiCtxLimit" :min="20000" :max="2000000" :step="50000" controls-position="right" />
             <span class="cc-ai-hint">字符数；超出后自动丢弃较早消息，防止长聊拖慢响应</span>
           </el-form-item>
           <el-form-item>
@@ -333,7 +354,9 @@ async function onLangChange(code: string) {
               <li>视图 → 历史面板：列出编辑过的文件，点击可重新打开。</li>
               <li>右侧「AI 助手」：在设置 → AI 助手里填 API 地址、Key、模型后即可对话。</li>
               <li>权限「仅本工具 / 完全访问」控制 AI 能调用的操作范围；Ctrl+Enter 发送。</li>
-              <li>MCP 接入：tools/mcp/claude_chan_mcp.py（19 个工具，协议 2025-06-18），配置见 tools/mcp/README.md。</li>
+              <li>
+                MCP 接入：tools/mcp/claude_chan_mcp.py（19 个工具，协议 2025-06-18），配置见 tools/mcp/README.md。
+              </li>
             </ul>
           </section>
           <section>
@@ -347,15 +370,42 @@ async function onLangChange(code: string) {
           <section>
             <h4>8. 快捷键</h4>
             <div class="cc-keys">
-              <span><b>Ctrl+F</b> 查找</span>
-              <span><b>Ctrl+H</b> 替换</span>
-              <span><b>Ctrl+G</b> 跳行</span>
-              <span><b>F12</b> 代码导航</span>
-              <span><b>Ctrl+S</b> 保存</span>
-              <span><b>Ctrl+Alt+S</b> 保存全部</span>
-              <span><b>Ctrl+Shift+S</b> 另存为</span>
-              <span><b>Ctrl+W</b> 关闭当前</span>
-              <span><b>Ctrl+Enter</b> 发送 AI 消息</span>
+              <span>
+                <b>Ctrl+F</b>
+                查找
+              </span>
+              <span>
+                <b>Ctrl+H</b>
+                替换
+              </span>
+              <span>
+                <b>Ctrl+G</b>
+                跳行
+              </span>
+              <span>
+                <b>F12</b>
+                代码导航
+              </span>
+              <span>
+                <b>Ctrl+S</b>
+                保存
+              </span>
+              <span>
+                <b>Ctrl+Alt+S</b>
+                保存全部
+              </span>
+              <span>
+                <b>Ctrl+Shift+S</b>
+                另存为
+              </span>
+              <span>
+                <b>Ctrl+W</b>
+                关闭当前
+              </span>
+              <span>
+                <b>Ctrl+Enter</b>
+                发送 AI 消息
+              </span>
             </div>
           </section>
         </div>
@@ -368,7 +418,8 @@ async function onLangChange(code: string) {
           <h3>Claude 大小姐反编译工坊</h3>
           <p class="cc-about-ver">v{{ store.version }}</p>
           <p class="cc-about-desc">
-            拖入 class / jar / apk 即可反编译查看与编辑。<br />
+            拖入 class / jar / apk 即可反编译查看与编辑。
+            <br />
             支持 Fernflower / CFR / jadx 三引擎、AI 助手、代码导航、文件历史备份。
           </p>
           <div class="cc-about-links">

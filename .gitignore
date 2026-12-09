@@ -84,3 +84,20 @@ build_prev_*/
 
 # 发版产物：cross.zip 由 CI / 本地打包生成，不入库（wxr 2026-12-09）
 /*-cross.zip
+
+# wxr 2026-12-10：仓库卫生清理后的防复发规则
+# 根目录所有下划线开头的调试产物（快照/截图/日志/临时码），一律不入库。
+# 测试源码在 _test/ 下已用白名单放行，不受这里的 _* 影响；
+# 打包运行所需的 electron/ 图标在 icons/（已入库），也不受影响。
+/_*
+!/.gitignore
+# 注意：/_* 会连 _test/ 目录一起忽略，必须显式放行，否则新增测试文件会静默不入库、
+# CI 编译时才会报 file not found。_test 内部的白名单规则见文件开头。
+!/_test/
+_*.png
+_*.jpg
+_*.log
+_*.zip
+# 打包前的旧 release 备份目录（stale），只保留一份当前 web/release
+web/release_stale_*/
+web/builder-debug.yml

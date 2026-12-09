@@ -90,8 +90,7 @@ export function getToken(): string {
  * 所以把 token 放进 query——后端 /api/* 已同时接受 header 与 query token。
  */
 export function mediaFileUrl(path: string): string {
-  return apiUrl('/api/media/file?path=' + encodeURIComponent(path)
-    + '&token=' + encodeURIComponent(getToken()))
+  return apiUrl('/api/media/file?path=' + encodeURIComponent(path) + '&token=' + encodeURIComponent(getToken()))
 }
 /**
  * v3.8.0 wxr：统一请求封装。
@@ -101,9 +100,18 @@ export function mediaFileUrl(path: string): string {
 const SHORT_TIMEOUT_MS = 30000
 const LONG_TIMEOUT_MS = 600000
 const LONG_PATHS = [
-  '/api/project/open', '/api/project/decompile', '/api/project/export', '/api/search', '/api/search/references',
-  '/api/file/read', '/api/file/write', '/api/file/save-as',
-  '/api/document/read', '/api/document/analyze', '/api/document/write', '/api/ai/chat',
+  '/api/project/open',
+  '/api/project/decompile',
+  '/api/project/export',
+  '/api/search',
+  '/api/search/references',
+  '/api/file/read',
+  '/api/file/write',
+  '/api/file/save-as',
+  '/api/document/read',
+  '/api/document/analyze',
+  '/api/document/write',
+  '/api/ai/chat',
 ]
 
 export async function request<T = any>(
@@ -123,10 +131,14 @@ export async function request<T = any>(
     body = JSON.stringify(options.body)
   }
 
-  const timeoutMs = options.timeoutMs ?? (LONG_PATHS.some((p) => path.startsWith(p)) ? LONG_TIMEOUT_MS : SHORT_TIMEOUT_MS)
+  const timeoutMs =
+    options.timeoutMs ?? (LONG_PATHS.some((p) => path.startsWith(p)) ? LONG_TIMEOUT_MS : SHORT_TIMEOUT_MS)
   const ctrl = new AbortController()
   let userAborted = false
-  const onExternalAbort = () => { userAborted = true; ctrl.abort() }
+  const onExternalAbort = () => {
+    userAborted = true
+    ctrl.abort()
+  }
   if (options.signal) {
     if (options.signal.aborted) onExternalAbort()
     else options.signal.addEventListener('abort', onExternalAbort, { once: true })
@@ -142,7 +154,8 @@ export async function request<T = any>(
     text = await res.text()
   } catch (e: any) {
     if (userAborted) throw new Error('已取消')
-    if (ctrl.signal.aborted) throw new Error(`请求超时（${Math.round(timeoutMs / 1000)} 秒）：${path}。后端可能正在反编译大包。`)
+    if (ctrl.signal.aborted)
+      throw new Error(`请求超时（${Math.round(timeoutMs / 1000)} 秒）：${path}。后端可能正在反编译大包。`)
     throw new Error(`无法连接本地服务：${e?.message || e}（${path}）`)
   } finally {
     clearTimeout(timer)
@@ -189,10 +202,17 @@ export async function bootstrap(): Promise<{ token: string; version: string }> {
   if (w.ccElectron && !injected.token) {
     await new Promise<void>((resolve) => {
       let done = false
-      const finish = () => { if (!done) { done = true; resolve() } }
+      const finish = () => {
+        if (!done) {
+          done = true
+          resolve()
+        }
+      }
       try {
         ;(w.ccElectron as any).onBackendReady?.(finish)
-      } catch { /* 老版本 preload 没这个方法 */ }
+      } catch {
+        /* 老版本 preload 没这个方法 */
+      }
       setTimeout(finish, 30000)
     })
     // 后端就绪后 preload 的同步值仍是旧的，这里用事件带过来的信息
@@ -236,10 +256,10 @@ export const api = {
   ping: () => request<{ ok: boolean; version: string }>('/api/ping'),
 
   openProject: (path: string) =>
-    request<{ ok: boolean; classCount: number; fileCount: number; elapsedMs: number }>(
-      '/api/project/open',
-      { method: 'POST', body: { path } },
-    ),
+    request<{ ok: boolean; classCount: number; fileCount: number; elapsedMs: number }>('/api/project/open', {
+      method: 'POST',
+      body: { path },
+    }),
 
   /** v3.11.1：一键全量反编译当前工程（jar/war/zip/apk 等）。 */
   decompileProject: (refresh = false) =>
@@ -257,15 +277,13 @@ export const api = {
   projectInfo: () => request<{ input: string; classCount: number; fileCount: number }>('/api/project/info'),
 
   /** v3.17.0：已打开的工作区根（多 jar / 多文件）。 */
-  workspaceList: () =>
-    request<{ ok: boolean; activeId: string; roots: WorkspaceRoot[] }>('/api/workspace/list'),
+  workspaceList: () => request<{ ok: boolean; activeId: string; roots: WorkspaceRoot[] }>('/api/workspace/list'),
 
   /** v3.17.0：某个根的条目列表（不传 id 取活动根）。 */
   workspaceTree: (id?: string) =>
-    request<{ ok: boolean; id?: string; path?: string; files: TreeFile[]; classCount: number }>(
-      '/api/workspace/tree',
-      { query: id ? { id } : undefined },
-    ),
+    request<{ ok: boolean; id?: string; path?: string; files: TreeFile[]; classCount: number }>('/api/workspace/tree', {
+      query: id ? { id } : undefined,
+    }),
 
   /** v3.17.0：切换活动根。 */
   workspaceActivate: (id: string) =>
@@ -282,27 +300,30 @@ export const api = {
     }),
 
   readFile: (rel: string, encoding?: string) =>
-    request<{ rel: string; text: string; binary: boolean; decompiled?: boolean; encoding?: string; size?: number; note: string }>(
-      '/api/file/read',
-      { query: encoding ? { rel, encoding } : { rel } },
-    ),
+    request<{
+      rel: string
+      text: string
+      binary: boolean
+      decompiled?: boolean
+      encoding?: string
+      size?: number
+      note: string
+    }>('/api/file/read', { query: encoding ? { rel, encoding } : { rel } }),
 
   /** v3.10.2：按内容嗅探文件类型（只读头部 64KB），用于无扩展名文件分流。 */
   /** v3.13.1：读取磁盘指纹（mtime/size），检测文件是否在外部被改动。 */
-  statFile: (loc: { path?: string; rel?: string }) =>
-    request<FileStat>('/api/file/stat', { query: loc }),
+  statFile: (loc: { path?: string; rel?: string }) => request<FileStat>('/api/file/stat', { query: loc }),
 
-  sniffFile: (path: string) =>
-    request<SniffResult>('/api/file/sniff', { query: { path } }),
+  sniffFile: (path: string) => request<SniffResult>('/api/file/sniff', { query: { path } }),
 
   /** v3.13.0：按工程内 rel 嗅探文件真实类型（文件夹树按类型打开）。 */
-  sniffRel: (rel: string) =>
-    request<SniffResult>('/api/file/sniff', { query: { rel } }),
+  sniffRel: (rel: string) => request<SniffResult>('/api/file/sniff', { query: { rel } }),
 
   /** v3.13.0：原生二进制文件头信息（支持绝对路径或工程内 rel）。 */
   binaryInfo: (loc: { path?: string; rel?: string }) =>
     request<{ ok: boolean; format: string; label: string; arch: string; detail: string; size: number }>(
-      '/api/binary/info', { query: loc },
+      '/api/binary/info',
+      { query: loc },
     ),
 
   /** v3.13.0：分页读取十六进制（offset 自动对齐 16 字节，单页上限 8192 字节）。 */
@@ -338,23 +359,30 @@ export const api = {
 
   /** v3.10.4：办公文档结构校验（写回前后都能主动调用）。 */
   validateDocument: (path: string) =>
-    request<{ ok: boolean; path: string; valid: boolean; problems: string[] }>(
-      '/api/document/validate', { query: { path } },
-    ),
+    request<{ ok: boolean; path: string; valid: boolean; problems: string[] }>('/api/document/validate', {
+      query: { path },
+    }),
 
   /** v3.9.0：办公文档结构化解析（Word 段落/表格、Excel 工作表、PPT 幻灯片）。 */
   analyzeDocument: (path: string) =>
-    request<import('@/stores/app').OfficeViewData & {
-      ok: boolean
-      size?: number
-      name?: string
-    }>('/api/document/analyze', { method: 'POST', body: { path } }),
+    request<
+      import('@/stores/app').OfficeViewData & {
+        ok: boolean
+        size?: number
+        name?: string
+      }
+    >('/api/document/analyze', { method: 'POST', body: { path } }),
 
   /** v3.10.1：OOXML 内嵌图片 / 图表 / 附件的流式 URL。 */
   officePartUrl: (path: string, part: string) =>
-    apiUrl('/api/office/part?path=' + encodeURIComponent(path)
-      + '&part=' + encodeURIComponent(part)
-      + '&token=' + encodeURIComponent(getToken())),
+    apiUrl(
+      '/api/office/part?path=' +
+        encodeURIComponent(path) +
+        '&part=' +
+        encodeURIComponent(part) +
+        '&token=' +
+        encodeURIComponent(getToken()),
+    ),
 
   /** v3.10.0：压缩包树形浏览；chain 为逐级进入的嵌套包条目。 */
   archiveTree: (path: string, chain: string[] = []) =>
@@ -369,21 +397,61 @@ export const api = {
     }>('/api/archive/tree', { method: 'POST', body: { path, chain } }),
 
   archiveRead: (path: string, chain: string[], entry: string) =>
-    request<{ ok: boolean; text: string; encoding: string; size: number; name: string }>(
-      '/api/archive/read', { method: 'POST', body: { path, chain, entry } },
-    ),
+    request<{ ok: boolean; text: string; encoding: string; size: number; name: string }>('/api/archive/read', {
+      method: 'POST',
+      body: { path, chain, entry },
+    }),
 
   archiveAnalyze: (path: string, chain: string[], entry: string) =>
     request<import('@/stores/app').OfficeViewData & { ok: boolean; size?: number; name?: string }>(
-      '/api/archive/analyze', { method: 'POST', body: { path, chain, entry } },
+      '/api/archive/analyze',
+      { method: 'POST', body: { path, chain, entry } },
     ),
+
+  /** v3.18.0：压缩包内文本条目原地回写（其余条目原样保留）。 */
+  archiveWrite: (path: string, chain: string[], entry: string, text: string, encoding?: string) =>
+    request<{
+      ok: boolean
+      entry: string
+      size: number
+      encoding: string
+      totalEntries: number
+      path: string
+      mtime: number
+    }>('/api/archive/write', { method: 'POST', body: { path, chain, entry, text, encoding } }),
+
+  /** v3.18.0：把包内条目导出到磁盘（二进制条目用外部工具改，或做备份）。 */
+  archiveExport: (path: string, chain: string[], entry: string, dest: string) =>
+    request<{ ok: boolean; dest: string; size: number }>('/api/archive/export', {
+      method: 'POST',
+      body: { path, chain, entry, dest },
+    }),
+
+  /** v3.18.0：热修补回写——把改过的 .java 编译回 .class 并重打成补丁包。 */
+  patchProject: (rels?: string[], out?: string) =>
+    request<{
+      ok: boolean
+      success: boolean
+      out: string
+      size: number
+      replaced: string[]
+      errors: string[]
+      elapsedMs: number
+      message: string
+    }>('/api/project/patch', { method: 'POST', body: { rels, out } }),
 
   /** v3.10.0：压缩包内媒体的 Range 流式 URL（与 mediaFileUrl 同机制）。 */
   archiveFileUrl: (path: string, chain: string[], entry: string) =>
-    apiUrl('/api/archive/file?path=' + encodeURIComponent(path)
-      + '&chain=' + encodeURIComponent(JSON.stringify(chain))
-      + '&entry=' + encodeURIComponent(entry)
-      + '&token=' + encodeURIComponent(getToken())),
+    apiUrl(
+      '/api/archive/file?path=' +
+        encodeURIComponent(path) +
+        '&chain=' +
+        encodeURIComponent(JSON.stringify(chain)) +
+        '&entry=' +
+        encodeURIComponent(entry) +
+        '&token=' +
+        encodeURIComponent(getToken()),
+    ),
 
   /** v3.10.0：基础 XLSX 单元格写回（值 / 公式），其余 OOXML 部件原样保留。 */
   editDocumentCell: (path: string, sheet: string, ref: string, value: string, formula: boolean) =>
@@ -395,13 +463,15 @@ export const api = {
       validated?: boolean
       backup?: string
     }>('/api/document/edit-cell', {
-      method: 'POST', body: { path, sheet, ref, value, formula },
+      method: 'POST',
+      body: { path, sheet, ref, value, formula },
     }),
 
   /** v3.9.0：媒体元信息；真正的字节流走 mediaFileUrl（支持 Range）。 */
   mediaInfo: (path: string) =>
     request<{ ok: boolean; name: string; kind: 'image' | 'audio' | 'video' | 'pdf'; mime: string; size: number }>(
-      '/api/media/info', { query: { path } },
+      '/api/media/info',
+      { query: { path } },
     ),
 
   writeFile: (rel: string, text: string, encoding?: string) => {
@@ -430,7 +500,13 @@ export const api = {
 
   search: (q: string, opts: { ignoreCase?: boolean; regex?: boolean; type?: number; fuzzy?: boolean } = {}) =>
     request<{ hits: SearchHit[]; count: number }>('/api/search', {
-      query: { q, ignoreCase: opts.ignoreCase ?? true, regex: opts.regex ?? false, type: opts.type ?? 0, fuzzy: opts.fuzzy ?? false },
+      query: {
+        q,
+        ignoreCase: opts.ignoreCase ?? true,
+        regex: opts.regex ?? false,
+        type: opts.type ?? 0,
+        fuzzy: opts.fuzzy ?? false,
+      },
     }),
 
   references: (word: string, kind = 0) =>
@@ -445,11 +521,9 @@ export const api = {
   navCallers: (internal: string, sig?: string) =>
     request<{ targets: NavTarget[] }>('/api/nav/callers', { query: { internal, sig } }),
 
-  navHierarchy: (internal: string) =>
-    request<{ targets: NavTarget[] }>('/api/nav/hierarchy', { query: { internal } }),
+  navHierarchy: (internal: string) => request<{ targets: NavTarget[] }>('/api/nav/hierarchy', { query: { internal } }),
 
-  navLine: (rel: string, method: string) =>
-    request<{ line: number }>('/api/nav/line', { query: { rel, method } }),
+  navLine: (rel: string, method: string) => request<{ line: number }>('/api/nav/line', { query: { rel, method } }),
 
   engines: () =>
     request<{
@@ -458,8 +532,7 @@ export const api = {
       engines: { name: string; available: boolean; reason: string }[]
     }>('/api/engine/list'),
 
-  useEngine: (engine: string) =>
-    request<{ engine: string }>('/api/engine/use', { method: 'POST', body: { engine } }),
+  useEngine: (engine: string) => request<{ engine: string }>('/api/engine/use', { method: 'POST', body: { engine } }),
 
   /** 读引擎参数。 */
   engineOptions: () =>
@@ -540,14 +613,14 @@ export const api = {
     scope?: string
     apiKey?: string
     ctxLimit?: number
-  }) => request<{ ok: boolean; hasKey: boolean; keyMask: string; ctxLimit?: number }>('/api/ai/config', {
-    method: 'POST',
-    body: cfg,
-  }),
+  }) =>
+    request<{ ok: boolean; hasKey: boolean; keyMask: string; ctxLimit?: number }>('/api/ai/config', {
+      method: 'POST',
+      body: cfg,
+    }),
 
   /** AI 会话列表 / 读取 / 保存 / 删除（落盘在后端 chats 目录）。 */
-  aiSessions: () =>
-    request<{ sessions: { id: string; title: string }[] }>('/api/ai/sessions'),
+  aiSessions: () => request<{ sessions: { id: string; title: string }[] }>('/api/ai/sessions'),
 
   aiSession: (id: string) =>
     request<{
@@ -558,11 +631,7 @@ export const api = {
       error?: string
     }>('/api/ai/session', { query: { id } }),
 
-  aiSaveSession: (payload: {
-    id?: string
-    title?: string
-    messages: { role: string; content: string }[]
-  }) =>
+  aiSaveSession: (payload: { id?: string; title?: string; messages: { role: string; content: string }[] }) =>
     request<{ ok: boolean; id: string }>('/api/ai/session', {
       method: 'POST',
       body: payload,
@@ -579,23 +648,22 @@ export const api = {
   editedFiles: () => request<{ edited: { rel: string }[] }>('/api/history/list'),
 
   // ===== v3.12.0 文件版本历史 =====
-  historyOpen: (path: string) =>
-    request<HistoryView>('/api/history/open', { method: 'POST', body: { path } }),
+  historyOpen: (path: string) => request<HistoryView>('/api/history/open', { method: 'POST', body: { path } }),
 
-  historyVersions: (path: string) =>
-    request<HistoryView>('/api/history/versions', { query: { path } }),
+  historyVersions: (path: string) => request<HistoryView>('/api/history/versions', { query: { path } }),
 
-  historyGroups: () =>
-    request<{ ok: boolean; groups: HistoryGroup[] }>('/api/history/groups'),
+  historyGroups: () => request<{ ok: boolean; groups: HistoryGroup[] }>('/api/history/groups'),
 
   historySession: (path: string, text: string, note?: string) =>
     request<{ ok: boolean; committed: boolean; ts: string }>('/api/history/session', {
-      method: 'POST', body: { path, text, note: note || '' },
+      method: 'POST',
+      body: { path, text, note: note || '' },
     }),
 
   historyRestore: (group: string, ts: string) =>
     request<{ ok: boolean; source: string }>('/api/history/restore', {
-      method: 'POST', body: { group, ts },
+      method: 'POST',
+      body: { group, ts },
     }),
 
   historyContent: (group: string, file: string) =>
@@ -605,20 +673,15 @@ export const api = {
 
   historyWipe: (group?: string) =>
     request<{ ok: boolean; freed: number }>('/api/history/wipe', {
-      method: 'POST', body: group ? { group } : {},
+      method: 'POST',
+      body: group ? { group } : {},
     }),
 
   config: () =>
     request<{ version: string; lang: string; fontSize: number; scale: number; theme: string }>('/api/config'),
 
   /** 写界面配置（字号 / 缩放 / 主题 / 语言）。 */
-  setConfig: (cfg: {
-    fontSize?: number
-    scale?: number
-    editorFontSize?: number
-    theme?: string
-    lang?: string
-  }) =>
+  setConfig: (cfg: { fontSize?: number; scale?: number; editorFontSize?: number; theme?: string; lang?: string }) =>
     request<{
       ok: boolean
       version: string

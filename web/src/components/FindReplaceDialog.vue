@@ -25,7 +25,6 @@ const visible = defineModel<boolean>({ required: true })
 
 const store = useAppStore()
 
-
 /** 范围：当前文件 / 全部文件 / 工程全文 */
 const scope = ref<'current' | 'files' | 'project'>('current')
 const query = ref('')
@@ -40,11 +39,14 @@ const useRegex = computed(() => matchType.value === 'regex')
 const hits = ref<{ rel: string; line: number; text: string }[]>([])
 const running = ref(false)
 
-watch(() => props.mode, (m) => {
-  // 打开时预填选中文本
-  const sel = window.getSelection?.()?.toString()?.trim()
-  if (sel && sel.length < 200) query.value = sel
-})
+watch(
+  () => props.mode,
+  (m) => {
+    // 打开时预填选中文本
+    const sel = window.getSelection?.()?.toString()?.trim()
+    if (sel && sel.length < 200) query.value = sel
+  },
+)
 
 /** 在当前标签文本里查找。行号用增量扫描，避免每个命中都 slice+split 造成 O(n²)。 */
 interface LocalHit {
@@ -73,7 +75,10 @@ function findInCurrent(): LocalHit[] {
   while ((m = re.exec(text)) !== null) {
     if (m.index === re.lastIndex) re.lastIndex++
     for (let i = scanned; i < m.index; i++) {
-      if (text.charCodeAt(i) === 10) { line++; lineStart = i + 1 }
+      if (text.charCodeAt(i) === 10) {
+        line++
+        lineStart = i + 1
+      }
     }
     scanned = m.index
     let lineEnd = text.indexOf('\n', m.index)
@@ -208,12 +213,7 @@ async function jumpTo(h: { rel: string; line: number }) {
     <div v-if="hits.length" class="cc-find-hits">
       <div class="cc-find-hits-title">{{ hits.length }} {{ $t('find.hits') }}</div>
       <el-scrollbar height="180px">
-        <div
-          v-for="(h, i) in hits"
-          :key="i"
-          class="cc-hit-row"
-          @click="jumpTo(h)"
-        >
+        <div v-for="(h, i) in hits" :key="i" class="cc-hit-row" @click="jumpTo(h)">
           <span class="cc-hit-rel">{{ h.rel }}</span>
           <span class="cc-hit-line">{{ h.line }}</span>
           <span class="cc-hit-text">{{ h.text.trim() }}</span>

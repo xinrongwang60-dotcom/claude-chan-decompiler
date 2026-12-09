@@ -30,15 +30,18 @@ const asFormula = ref(false)
 const saving = ref(false)
 const validating = ref(false)
 
-watch(() => store.activeTabKey, () => {
-  sheetIdx.value = 0
-  slideIdx.value = 0
-  chapterIdx.value = 0
-  excelLimit.value = 200
-  selected.value = null
-  cellInput.value = ''
-  asFormula.value = false
-})
+watch(
+  () => store.activeTabKey,
+  () => {
+    sheetIdx.value = 0
+    slideIdx.value = 0
+    chapterIdx.value = 0
+    excelLimit.value = 200
+    selected.value = null
+    cellInput.value = ''
+    asFormula.value = false
+  },
+)
 
 watch([sheetIdx, () => store.activeTabKey], () => {
   selected.value = null
@@ -89,7 +92,12 @@ const mergedMap = computed(() => {
   return m
 })
 
-interface GridCell { text: string; cell: OfficeCell | null; rowspan: number; colspan: number }
+interface GridCell {
+  text: string
+  cell: OfficeCell | null
+  rowspan: number
+  colspan: number
+}
 const gridRows = computed<GridCell[][]>(() =>
   visibleRows.value.map((row, ri) =>
     columns.value.map((_, ci) => {
@@ -118,7 +126,7 @@ const editable = computed(() => {
 })
 
 function selectCell(r: number, c: number, cell: OfficeCell | null) {
-  selected.value = { r, c, ref: (cell && cell.ref) || (colName(c) + (r + 1)) }
+  selected.value = { r, c, ref: (cell && cell.ref) || colName(c) + (r + 1) }
   cellInput.value = cell?.f || cell?.v || ''
   asFormula.value = !!cell?.f
 }
@@ -217,13 +225,10 @@ function fmtSize(n?: number): string {
 
     <div v-if="doc.attachments && doc.attachments.length" class="cc-office-attach">
       <span class="cc-attach-title">内嵌附件（{{ doc.attachments.length }}）</span>
-      <a
-        v-for="(a, i) in doc.attachments"
-        :key="i"
-        :href="partUrl(a.path)"
-        :title="a.path"
-        download
-      >{{ a.name }} <small>{{ fmtSize(a.size) }}</small></a>
+      <a v-for="(a, i) in doc.attachments" :key="i" :href="partUrl(a.path)" :title="a.path" download>
+        {{ a.name }}
+        <small>{{ fmtSize(a.size) }}</small>
+      </a>
     </div>
 
     <!-- Word -->
@@ -269,7 +274,7 @@ function fmtSize(n?: number): string {
           :class="{ active: i === sheetIdx }"
           @click="sheetIdx = i"
         >
-          <span>{{ s.name || ('Sheet ' + (i + 1)) }}</span>
+          <span>{{ s.name || 'Sheet ' + (i + 1) }}</span>
           <span v-if="s.state && s.state !== 'visible'" class="cc-sheet-hidden">{{ s.state }}</span>
         </button>
       </div>
@@ -286,7 +291,8 @@ function fmtSize(n?: number): string {
               @keyup.enter="saveCell"
             />
             <label v-if="editable" class="cc-formula-mode" title="勾选后按公式写入并触发重算">
-              <input v-model="asFormula" type="checkbox" /> 公式
+              <input v-model="asFormula" type="checkbox" />
+              公式
             </label>
             <button v-if="editable && selected" class="cc-formula-save" :disabled="saving" @click="saveCell">
               {{ saving ? '写入中…' : '写入' }}
@@ -320,10 +326,11 @@ function fmtSize(n?: number): string {
                       }"
                       :rowspan="gc.rowspan"
                       :colspan="gc.colspan"
-                      :title="gc.cell?.f ? ('=' + gc.cell.f) : (gc.cell?.ref || '')"
+                      :title="gc.cell?.f ? '=' + gc.cell.f : gc.cell?.ref || ''"
                       @click="selectCell(ri, ci, gc.cell)"
                     >
-                      <span v-if="gc.cell?.f" class="cc-fx-mark">fx</span>{{ gc.text }}
+                      <span v-if="gc.cell?.f" class="cc-fx-mark">fx</span>
+                      {{ gc.text }}
                     </td>
                   </template>
                 </tr>
@@ -337,7 +344,7 @@ function fmtSize(n?: number): string {
           >
             <div class="cc-block-label">工作表图片</div>
             <template
-              v-for="(img, i) in ((sheet.images && sheet.images.length) ? sheet.images : (doc.images || []))"
+              v-for="(img, i) in sheet.images && sheet.images.length ? sheet.images : doc.images || []"
               :key="'xi' + i"
             >
               <img v-if="partUrl(img)" :src="partUrl(img)" alt="工作表图片" class="cc-office-image" />
@@ -363,7 +370,9 @@ function fmtSize(n?: number): string {
           class="cc-side-item"
           :class="{ active: i === slideIdx }"
           @click="slideIdx = i"
-        >第 {{ s.index || i + 1 }} 页</button>
+        >
+          第 {{ s.index || i + 1 }} 页
+        </button>
       </div>
       <div class="cc-ppt-main">
         <div v-if="slide" class="cc-slide">
@@ -401,7 +410,9 @@ function fmtSize(n?: number): string {
           :class="{ active: i === chapterIdx }"
           @click="chapterIdx = i"
           :title="c.title"
-        >{{ c.title }}</button>
+        >
+          {{ c.title }}
+        </button>
       </div>
       <div class="cc-ppt-main">
         <div v-if="chapter" class="cc-slide">
@@ -453,18 +464,33 @@ function fmtSize(n?: number): string {
   white-space: nowrap;
   max-width: 40%;
 }
-.cc-office-size, .cc-office-note {
+.cc-office-size,
+.cc-office-note {
   color: var(--el-text-color-secondary);
   white-space: nowrap;
 }
-.cc-office-note { margin-left: auto; }
-.cc-office-validate {
-  margin-left: 8px; padding: 2px 9px; border: 1px solid var(--el-border-color);
-  border-radius: 5px; background: var(--el-bg-color); color: var(--el-text-color-regular);
-  font-size: 12px; cursor: pointer; white-space: nowrap;
+.cc-office-note {
+  margin-left: auto;
 }
-.cc-office-validate:hover:not(:disabled) { color: var(--el-color-primary); border-color: var(--el-color-primary); }
-.cc-office-validate:disabled { opacity: 0.5; cursor: not-allowed; }
+.cc-office-validate {
+  margin-left: 8px;
+  padding: 2px 9px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 5px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cc-office-validate:hover:not(:disabled) {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+}
+.cc-office-validate:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .cc-office-warn {
   flex: none;
   padding: 6px 12px;
@@ -484,9 +510,17 @@ function fmtSize(n?: number): string {
   background: var(--el-fill-color-lighter);
   font-size: 12px;
 }
-.cc-attach-title { color: var(--el-text-color-secondary); font-weight: 600; }
-.cc-office-attach a { color: var(--el-color-primary); text-decoration: none; }
-.cc-office-attach small { color: var(--el-text-color-secondary); }
+.cc-attach-title {
+  color: var(--el-text-color-secondary);
+  font-weight: 600;
+}
+.cc-office-attach a {
+  color: var(--el-color-primary);
+  text-decoration: none;
+}
+.cc-office-attach small {
+  color: var(--el-text-color-secondary);
+}
 .cc-office-image {
   display: block;
   max-width: min(100%, 720px);
@@ -497,8 +531,13 @@ function fmtSize(n?: number): string {
   background: #fff;
   object-fit: contain;
 }
-.cc-office-hint { color: var(--el-text-color-secondary); font-size: 12px; }
-.cc-slide-rich { margin: 14px 0; }
+.cc-office-hint {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.cc-slide-rich {
+  margin: 14px 0;
+}
 .cc-office-body {
   flex: 1;
   min-height: 0;
@@ -507,7 +546,9 @@ function fmtSize(n?: number): string {
 .cc-word {
   padding: 18px 24px 40px;
 }
-.cc-office-block { margin-bottom: 14px; }
+.cc-office-block {
+  margin-bottom: 14px;
+}
 .cc-block-label {
   display: inline-block;
   margin-bottom: 4px;
@@ -533,11 +574,13 @@ function fmtSize(n?: number): string {
   border-left: 3px solid var(--el-color-primary-light-5);
   background: var(--el-fill-color-lighter);
 }
-.cc-excel, .cc-ppt {
+.cc-excel,
+.cc-ppt {
   display: flex;
   overflow: hidden;
 }
-.cc-excel-side, .cc-ppt-side {
+.cc-excel-side,
+.cc-ppt-side {
   width: 180px;
   flex: none;
   padding: 8px;
@@ -566,13 +609,18 @@ function fmtSize(n?: number): string {
   white-space: nowrap;
   cursor: pointer;
 }
-.cc-side-item:hover { background: var(--el-fill-color); }
+.cc-side-item:hover {
+  background: var(--el-fill-color);
+}
 .cc-side-item.active {
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
   font-weight: 600;
 }
-.cc-side-item span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.cc-side-item span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .cc-sheet-hidden {
   float: right;
   margin-left: 6px;
@@ -621,7 +669,9 @@ function fmtSize(n?: number): string {
   font-size: 12px;
   outline: none;
 }
-.cc-formula-input:focus { border-color: var(--el-color-primary); }
+.cc-formula-input:focus {
+  border-color: var(--el-color-primary);
+}
 .cc-formula-mode {
   display: flex;
   align-items: center;
@@ -630,7 +680,8 @@ function fmtSize(n?: number): string {
   color: var(--el-text-color-regular);
   white-space: nowrap;
 }
-.cc-formula-save, .cc-formula-readonly {
+.cc-formula-save,
+.cc-formula-readonly {
   padding: 3px 10px;
   border: 1px solid var(--el-color-primary);
   border-radius: 5px;
@@ -640,7 +691,10 @@ function fmtSize(n?: number): string {
   white-space: nowrap;
   cursor: pointer;
 }
-.cc-formula-save:disabled { opacity: 0.55; cursor: not-allowed; }
+.cc-formula-save:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .cc-formula-readonly {
   border-color: var(--el-border-color-light);
   background: var(--el-fill-color);
@@ -664,22 +718,34 @@ function fmtSize(n?: number): string {
   font-family: Georgia, serif;
   font-style: italic;
 }
-.cc-cell-formula { background: var(--el-color-primary-light-9); }
-.cc-cell-selected { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
-.cc-cell-merged { font-weight: 600; }
-.cc-excel-main, .cc-ppt-main {
+.cc-cell-formula {
+  background: var(--el-color-primary-light-9);
+}
+.cc-cell-selected {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+.cc-cell-merged {
+  font-weight: 600;
+}
+.cc-excel-main,
+.cc-ppt-main {
   flex: 1;
   min-width: 0;
   overflow: auto;
   padding: 10px 12px 24px;
 }
-.cc-table-scroll { overflow: auto; max-width: 100%; }
+.cc-table-scroll {
+  overflow: auto;
+  max-width: 100%;
+}
 .cc-grid {
   border-collapse: collapse;
   font-size: 12px;
   white-space: nowrap;
 }
-.cc-grid th, .cc-grid td {
+.cc-grid th,
+.cc-grid td {
   padding: 5px 9px;
   border: 1px solid var(--el-border-color-lighter);
   text-align: left;
@@ -691,7 +757,11 @@ function fmtSize(n?: number): string {
   color: var(--el-text-color-regular);
   font-weight: 600;
 }
-.cc-grid-excel td { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.cc-grid-excel td {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .cc-row-no {
   min-width: 42px;
   color: var(--el-text-color-placeholder);
@@ -753,13 +823,16 @@ function fmtSize(n?: number): string {
   color: var(--el-color-danger);
   font-size: 12px;
 }
-.cc-office-empty, .cc-office-idle {
+.cc-office-empty,
+.cc-office-idle {
   padding: 32px;
   text-align: center;
   color: var(--el-text-color-secondary);
   font-size: 13px;
 }
-.cc-office-idle { height: 100%; }
+.cc-office-idle {
+  height: 100%;
+}
 .cc-fallback pre {
   margin: 0;
   padding: 16px;
