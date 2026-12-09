@@ -370,6 +370,10 @@ public class ApiServer380Test {
             zo2.putNextEntry(new java.util.zip.ZipEntry("a.txt"));
             zo2.write("ARCHIVE_API_MARK".getBytes("UTF-8"));
             zo2.closeEntry();
+            // v3.18.0 wxr：多放一个二进制条目，验证回写只动目标条目、且拒绝改二进制
+            zo2.putNextEntry(new java.util.zip.ZipEntry("b.bin"));
+            zo2.write(new byte[]{0x00, 0x01, 0x02, 0x03});
+            zo2.closeEntry();
             zo2.close();
             try {
                 String ap = jsonEsc(zipf.getAbsolutePath());
@@ -391,6 +395,36 @@ public class ApiServer380Test {
                 Object[] ar = req("GET", aurl, null, "Range", "bytes=0-3");
                 check("压缩包内媒体 Range 206", ((Integer) ar[0]) == 206 && "ARCH".equals(ar[1]),
                         "code=" + ar[0] + " body=" + ar[1]);
+
+                // v3.18.0 wxr：包内回写接口。界面上 Ctrl+S 保存压缩包内条目走的就是这条，
+                // 前面那些只验证了「能读」，这里补「能改且改得对」。
+                r = req("POST", "/api/archive/write", token,
+                        "{\"path\":\"" + ap + "\",\"chain\":[],\"entry\":\"a.txt\","
+                                + "\"text\":\"WRITTEN_VIA_HTTP\"}");
+                body = String.valueOf(r[1]);
+                check("压缩包内文本回写", ((Integer) r[0]) == 200 && body.contains("\"size\""),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+
+                r = req("POST", "/api/archive/read", token,
+                        "{\"path\":\"" + ap + "\",\"chain\":[],\"entry\":\"a.txt\"}");
+                body = String.valueOf(r[1]);
+                check("回写后读到新内容", ((Integer) r[0]) == 200 && body.contains("WRITTEN_VIA_HTTP")
+                                && !body.contains("ARCHIVE_API_MARK"),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
+
+                // 二进制条目不能硬改，否则 class / 图片会被写成文本而彻底损坏
+                r = req("POST", "/api/archive/write", token,
+                        "{\"path\":\"" + ap + "\",\"chain\":[],\"entry\":\"b.bin\",\"text\":\"X\"}");
+                check("二进制条目拒绝回写", ((Integer) r[0]) >= 400,
+                        "code=" + r[0] + " body=" + String.valueOf(r[1]).substring(0,
+                                Math.min(160, String.valueOf(r[1]).length())));
+
+                r = req("POST", "/api/archive/tree", token,
+                        "{\"path\":\"" + ap + "\",\"chain\":[]}");
+                body = String.valueOf(r[1]);
+                check("回写后条目集合不变", ((Integer) r[0]) == 200
+                                && body.contains("a.txt") && body.contains("b.bin"),
+                        "code=" + r[0] + " body=" + body.substring(0, Math.min(200, body.length())));
             } finally {
                 zipf.delete();
             }
