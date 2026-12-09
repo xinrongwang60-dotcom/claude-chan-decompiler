@@ -313,11 +313,11 @@ abstract class Routes {
                     }
                     out.flush();
                 } finally {
-                    try { out.close(); } catch (Exception ignored) { }
+                    try { out.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
                 }
             } finally {
-                try { in.close(); } catch (Exception ignored) { }
-                try { ex.close(); } catch (Exception ignored) { }
+                try { in.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
+                try { ex.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
             }
         }
 

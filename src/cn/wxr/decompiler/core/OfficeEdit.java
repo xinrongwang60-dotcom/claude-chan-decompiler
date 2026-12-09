@@ -112,8 +112,8 @@ public final class OfficeEdit {
                     out.closeEntry();
                 }
             } finally {
-                try { out.close(); } catch (IOException ignored) { }
-                try { in.close(); } catch (IOException ignored) { }
+                try { out.close(); } catch (IOException ignored) { /* 关闭失败无需处理 */ }
+                try { in.close(); } catch (IOException ignored) { /* 关闭失败无需处理 */ }
             }
             // 关键：先用同一套校验器检查产物，通过后才允许覆盖原文件。
             // 这样即使 patch 逻辑有漏，也不会把用户文件改坏。

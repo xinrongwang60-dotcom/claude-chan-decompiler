@@ -1741,7 +1741,7 @@ public class MainFrame extends JFrame {
             }
             protected void done() {
                 String text = null;
-                try { text = get(); } catch (Exception ignored) { }
+                try { text = get(); } catch (Exception ignored) { /* 超时或取消按无结果处理 */ }
                 if (text == null) {
                     statusLabel.setText("OFFICE_FAIL " + (err == null ? "未知错误" : err));
                     JOptionPane.showMessageDialog(MainFrame.this,
@@ -1773,7 +1773,7 @@ public class MainFrame extends JFrame {
             }
             protected void done() {
                 String text = null;
-                try { text = get(); } catch (Exception ignored) { }
+                try { text = get(); } catch (Exception ignored) { /* 超时或取消按无结果处理 */ }
                 if (text == null) {
                     statusLabel.setText("OPEN_FAIL " + (err == null ? "未知错误" : err));
                     JOptionPane.showMessageDialog(MainFrame.this, "无法读取文本文件：" + err,
@@ -1821,7 +1821,7 @@ public class MainFrame extends JFrame {
             return;
         }
         // v2.9.5 文件历史备份：首次打开留原版（后台），防改坏无底可回
-        try { cn.wxr.decompiler.core.HistoryStore.onOpen(f); } catch (Exception ignored) {}
+        try { cn.wxr.decompiler.core.HistoryStore.onOpen(f); } catch (Exception ignored) { /* 版本保险库失败不阻断操作 */ }
         final int seq = openSeq.incrementAndGet();
         statusLabel.setText(I18n.t("MainFrame.s161") + f.getName() + " …");
         progressBar.setIndeterminate(true);
@@ -2610,7 +2610,7 @@ public class MainFrame extends JFrame {
             c.historyBudgetMB = Math.max(10, Integer.parseInt(budgetF.getText().trim()));
             c.historyExpireDays = Math.max(0, Integer.parseInt(expF.getText().trim()));
             c.historyThrottleSec = Math.max(0, Integer.parseInt(thrF.getText().trim()));
-            try { c.save(); } catch (Exception ignored) {}
+            try { c.save(); } catch (Exception ignored) { /* 保存失败不阻断主流程 */ }
             statusLabel.setText(I18n.t("MainFrame.s649")); // 备份设置已保存
             cn.wxr.decompiler.core.HistoryStore.cleanupAsync();
         } catch (Exception ex) {
@@ -2704,7 +2704,7 @@ public class MainFrame extends JFrame {
             // v2.9.5 文件历史备份：写回前留一版旧内容；项目缓存内文件已有 EditTool 快照，跳过防重复
             boolean inProjectCache = project != null && relUnderStrict(project.workDir, target) != null;
             if (target.isFile() && !inProjectCache) {
-                try { cn.wxr.decompiler.core.HistoryStore.beforeWrite(target); } catch (Exception ignored) {}
+                try { cn.wxr.decompiler.core.HistoryStore.beforeWrite(target); } catch (Exception ignored) { /* 版本保险库失败不阻断操作 */ }
             }
             File parent = target.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs())
@@ -3246,7 +3246,7 @@ public class MainFrame extends JFrame {
                     statusLabel.setText(I18n.t("MainFrame.s271") + r.outJar.getAbsolutePath());
                     // v2.9.5 历史记录：补丁产物位置写进源文件的历史 manifest，方便回溯
                     try { cn.wxr.decompiler.core.HistoryStore.record(p.input,
-                            "record", I18n.t("MainFrame.s272") + r.outJar.getName()); } catch (Exception ignored) {}
+                            "record", I18n.t("MainFrame.s272") + r.outJar.getName()); } catch (Exception ignored) { /* 版本保险库失败不阻断回写 */ }
                 } catch (java.util.concurrent.CancellationException ce) {
                     statusLabel.setText(I18n.t("MainFrame.s273"));
                 } catch (Exception ex) {

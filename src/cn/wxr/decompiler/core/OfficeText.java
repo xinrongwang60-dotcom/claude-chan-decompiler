@@ -95,7 +95,7 @@ public final class OfficeText {
             if (e.equals("epub")) return epub(zf);
             throw new IOException("不支持的文档格式: ." + e);
         } finally {
-            try { zf.close(); } catch (IOException ignored) { }
+            try { zf.close(); } catch (IOException ignored) { /* 关闭失败无需处理 */ }
         }
     }
 
@@ -144,7 +144,7 @@ public final class OfficeText {
             r.put("text", finish(sb));
             return r;
         } finally {
-            try { zf.close(); } catch (IOException ignored) { }
+            try { zf.close(); } catch (IOException ignored) { /* 关闭失败无需处理 */ }
         }
     }
 
@@ -266,7 +266,7 @@ public final class OfficeText {
                         flushText();
                         try {
                             blocks.add(map("type", "chart", "chart", chartData(zf, part), "src", part));
-                        } catch (IOException ignored) { }
+                        } catch (IOException ignored) { /* 图表数据解析失败就跳过该图表，不影响其余内容 */ }
                     }
                 }
             }
@@ -529,7 +529,7 @@ public final class OfficeText {
                     String v = val.toString();
                     String t = type[0];
                     if ("s".equals(t)) {
-                        try { v = shared.get(Integer.parseInt(v.trim())); } catch (Exception ignored) { }
+                        try { v = shared.get(Integer.parseInt(v.trim())); } catch (Exception ignored) { /* 非法数字按缺省值处理 */ }
                     } else if ("b".equals(t)) v = "1".equals(v) ? "TRUE" : "FALSE";
                     String shown = v.replace('\t', ' ').replace('\n', ' ');
                     int col = colOf(ref[0], cur.size());
@@ -679,7 +679,7 @@ public final class OfficeText {
                 if (p == null) continue;
                 try {
                     charts.add(map("src", p, "chart", chartData(zf, p)));
-                } catch (IOException ignored) { }
+                } catch (IOException ignored) { /* 图表数据解析失败就跳过该图表，不影响其余内容 */ }
                 if (charts.size() >= 32) break;
             }
             if (!charts.isEmpty()) slide.put("charts", charts);
@@ -1056,7 +1056,7 @@ public final class OfficeText {
             else if (name.equals("c")) {
                 String v = val.toString();
                 if ("s".equals(type)) {
-                    try { v = shared.get(Integer.parseInt(v.trim())); } catch (Exception ignored) { }
+                    try { v = shared.get(Integer.parseInt(v.trim())); } catch (Exception ignored) { /* 非法数字按缺省值处理 */ }
                 } else if ("b".equals(type)) v = "1".equals(v) ? "TRUE" : "FALSE";
                 int col = colOf(ref, cells.size());
                 if (col >= MAX_COLS) { truncated = true; return; }
@@ -1433,7 +1433,7 @@ public final class OfficeText {
             f.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, Boolean.FALSE);
             f.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
             f.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
-        } catch (IllegalArgumentException ignored) { }
+        } catch (IllegalArgumentException ignored) { /* 属性不支持时保持默认值 */ }
         XMLStreamReader r;
         try {
             r = f.createXMLStreamReader(in);
@@ -1458,7 +1458,7 @@ public final class OfficeText {
         } catch (Exception e) {
             throw new IOException("XML 解析失败: " + e.getMessage(), e);
         } finally {
-            try { r.close(); } catch (Exception ignored) { }
+            try { r.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
         }
     }
 
@@ -1490,7 +1490,7 @@ public final class OfficeText {
 
     private static void close(InputStream in) {
         if (in == null) return;
-        try { in.close(); } catch (IOException ignored) { }
+        try { in.close(); } catch (IOException ignored) { /* 关闭失败无需处理 */ }
     }
 
     private static List<String> sortedNames(ZipFile zf, String regex) {

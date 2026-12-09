@@ -83,7 +83,7 @@ public class Main {
             else if ("--deps-dlg".equals(a)) o.depsDlg = true;
             else if ("--gradle-export".equals(a) && i + 1 < args.length) o.gradleDir = args[++i];
             else if ("--click-theme".equals(a) && i + 1 < args.length) {
-                try { o.themeClick = Integer.parseInt(args[++i]); } catch (Exception ignored) { }
+                try { o.themeClick = Integer.parseInt(args[++i]); } catch (Exception ignored) { /* 非法数字按缺省值处理 */ }
             }
             else if ("--theme".equals(a) && i + 1 < args.length) o.theme = args[++i];
             else if ("--switch-theme".equals(a) && i + 1 < args.length) o.switchTheme = args[++i];
@@ -100,7 +100,7 @@ public class Main {
                 o.mappingLookupWord = args[++i];
             }
             else if ("--tab".equals(a) && i + 1 < args.length) {
-                try { o.tab = Integer.parseInt(args[++i]); } catch (Exception ignored) { }
+                try { o.tab = Integer.parseInt(args[++i]); } catch (Exception ignored) { /* 非法数字按缺省值处理 */ }
             }
             else if ("--demo".equals(a)) o.demo = true;
             else if ("--dark".equals(a)) o.dark = true;
@@ -112,12 +112,12 @@ public class Main {
             else if ("--menu-shot".equals(a)) o.menuShot = true;
             else if ("--combo-shot".equals(a)) o.comboShot = true;
             else if ("--menu-index".equals(a) && i + 1 < args.length) {
-                try { o.menuIndex = Integer.parseInt(args[++i]); } catch (Exception ignored) { }
+                try { o.menuIndex = Integer.parseInt(args[++i]); } catch (Exception ignored) { /* 非法数字按缺省值处理 */ }
             }
             else if ("--exit-after-shot".equals(a)) o.exitAfterShot = true;
             else if ("--serve".equals(a)) o.serve = true;
             else if (a.startsWith("--port=")) {
-                try { o.servePort = Integer.parseInt(a.substring(7).trim()); } catch (Exception ignored) { }
+                try { o.servePort = Integer.parseInt(a.substring(7).trim()); } catch (Exception ignored) { /* 非法数字按缺省值处理 */ }
             }
             else {
                 String low = a.toLowerCase();

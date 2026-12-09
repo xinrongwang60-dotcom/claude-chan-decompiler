@@ -67,64 +67,16 @@ jobs:
           cp ClaudeChanCLI.bat dist/
           chmod +x dist/ClaudeChan.sh
 
+      # wxr 2026-12-10：不再在 workflow 里手写测试清单。
+      # 之前是「javac 一长串 + java 一长串」，加了新测试忘了同步这里，
+      # 结果 6 个核心类测试（GradleExporter/ApkInfo/ArscDecoder/AxmlDecoder/
+      # MappingFile/MediaTypes）本地全绿、CI 从来没跑过。
+      # 统一由 tools/run_ci_tests.py 提供唯一清单，本地与 CI 走同一份。
       - name: Run core tests (gate)
         run: |
           set -euxo pipefail
-          mkdir -p build/_test
-          javac -encoding UTF-8 -source 1.8 -target 1.8 -nowarn -cp build -d build/_test \
-            _test/HistoryStoreTest.java _test/FormatDetectTest.java _test/I18nTest.java \
-            _test/cn/wxr/decompiler/ui/SyntaxSniffTest.java _test/cn/wxr/decompiler/core/EngineOptionsTest.java \
-            _test/cn/wxr/decompiler/core/ConfigWhitelistTest.java \
-            _test/HexTextTest.java \
-            _test/NavIndex370Test.java \
-            _test/UpdateChecker370Test.java \
-            _test/ApiServer380Test.java \
-            _test/AiService380Test.java \
-            _test/ConfigPath380Test.java \
-            _test/ChildHeap390Test.java \
-            _test/OfficeTextTest.java \
-            _test/OfficeFormulaTest.java \
-            _test/OfficeMixedContentTest.java \
-            _test/ArchiveBrowserTest.java \
-            _test/ContentSniffTest.java \
-            _test/cn/wxr/decompiler/ui/DevFileCompatTest.java \
-            _test/OfficeStressTest.java \
-            _test/cn/wxr/decompiler/ui/SyntaxStateTest.java
-          java -Dfile.encoding=UTF-8 -cp build:build/_test HistoryStoreTest
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.FormatDetectTest
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.I18nTest
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.SyntaxSniffTest
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.EngineOptionsTest
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.ConfigWhitelistTest
-          java -Dfile.encoding=UTF-8 -cp build:build/_test HexTextTest
-          java -Dfile.encoding=UTF-8 -cp build:build/_test NavIndex370Test
-          java -Dfile.encoding=UTF-8 -cp build:build/_test UpdateChecker370Test
-          # v3.8.0 wxr：HTTP 桥接层端到端测试（真实打开 lib/cfr-bcv.jar）
-          java -Dfile.encoding=UTF-8 -cp build:build/_test ApiServer380Test lib/cfr-bcv.jar
-          # v3.8.0 wxr：AI 编排与 AI 配置接口测试
-          java -Dfile.encoding=UTF-8 -cp build:build/_test AiService380Test
-          # wxr 2026-12-04：跨平台路径 + 引擎回退回归（CI 上 Linux 无 IntelliJ，专治这个 500）
-          java -Dfile.encoding=UTF-8 -cp build:build/_test ConfigPath380Test
-          # wxr 2026-12-07：并行子进程堆上限分配回归（防 OOM 崩溃与堆上限被改坏）
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.ChildHeap390Test
-          # wxr 2026-12-08：Office 文档抽取 + Notepad++ 式语言识别回归
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.OfficeTextTest
-          # wxr 2026-12-08：Excel 公式/合并单元格/写回归 + 压缩包树形浏览回归
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.OfficeFormulaTest
-          # wxr 2026-12-08：图文混排 / 重复图片 / 页眉图片 / Excel 插图回归
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.OfficeMixedContentTest
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.ArchiveBrowserTest
-          # wxr 2026-12-08：无扩展名文件按内容识别（代码/XML/JSON/二进制）回归
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.ContentSniffTest
-          # wxr 2026-12-08：开发/配置文件五端映射一致性回归
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.DevFileCompatTest
-          # wxr 2026-12-08：2 万行大表 + 损坏可选部件的流式/容错回归
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.core.OfficeStressTest
-          java -Dfile.encoding=UTF-8 -cp build:build/_test cn.wxr.decompiler.ui.SyntaxStateTest
-          echo "core tests passed"
+          python3 tools/run_ci_tests.py
 
-      # v3.8.0 wxr：Vue 前端类型检查 + 构建门禁
-      # 前端编译不过就不允许发版（此前只测 Java 侧，前端崩了没人拦）
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -132,11 +84,17 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Build Vue frontend (gate)
+      # wxr 2026-12-10：前端门禁真正落地。此前 CI 只跑 typecheck + build，
+      # ESLint / Prettier / Vitest 三项配置齐全却从没在 CI 里跑过——
+      # 等于「写了测试但没人执行」，坏代码照样能发版。
+      - name: Frontend gate (lint / format / unit tests / typecheck / build)
         working-directory: web
         run: |
           set -euxo pipefail
           npm ci --no-audit --no-fund
+          npm run lint
+          npm run format:check
+          npm run test
           npm run typecheck
           npm run build:only
 

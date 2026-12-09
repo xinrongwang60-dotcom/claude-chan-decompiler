@@ -168,7 +168,7 @@ public class CfrEngine implements Engine {
     public void destroy() {
         synchronized (running) {
             for (Process p : running) {
-                try { p.destroy(); } catch (Throwable ignored) {}
+                try { p.destroy(); } catch (Throwable ignored) { /* 进程可能已自行退出 */ }
             }
         }
     }

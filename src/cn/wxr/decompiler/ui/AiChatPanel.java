@@ -583,7 +583,7 @@ public class AiChatPanel extends JPanel {
         chat.setText("");
         reloadSessions();
         Config.get().aiLastChat = "";
-        try { Config.get().save(); } catch (Exception ignored) {}
+        try { Config.get().save(); } catch (Exception ignored) { /* 保存失败不阻断主流程 */ }
         status(I18n.t("AiChatDialog.s45")); // 会话已删除
     }
 
@@ -606,7 +606,7 @@ public class AiChatPanel extends JPanel {
                 String id = AiChatStore.save(s);
                 if (!id.isEmpty() && !id.equals(Config.get().aiLastChat)) {
                     Config.get().aiLastChat = id;
-                    try { Config.get().save(); } catch (Exception ignored) {}
+                    try { Config.get().save(); } catch (Exception ignored) { /* 保存失败不阻断主流程 */ }
                 }
             }
         }, "cc-chat-save");

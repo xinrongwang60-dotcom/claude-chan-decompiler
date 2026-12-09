@@ -102,7 +102,7 @@ public final class AiChatStore {
         } catch (Exception e) {
             return "";
         } finally {
-            if (w != null) try { w.close(); } catch (Exception ignored) {}
+            if (w != null) try { w.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
         }
     }
 
@@ -130,7 +130,7 @@ public final class AiChatStore {
         } catch (Exception e) {
             return null;
         } finally {
-            if (r != null) try { r.close(); } catch (Exception ignored) {}
+            if (r != null) try { r.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
         }
         try {
             Object o = MiniJson.parse(sb.toString());

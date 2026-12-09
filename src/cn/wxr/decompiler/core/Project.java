@@ -680,7 +680,7 @@ public class Project {
                     }
                 } catch (IOException ignored) {
                 } finally {
-                    if (r != null) try { r.close(); } catch (IOException ignored) {}
+                    if (r != null) try { r.close(); } catch (IOException ignored) { /* 关闭失败无需处理 */ }
                 }
                 return out;
             }
@@ -716,7 +716,7 @@ public class Project {
                     }
                 } catch (IOException ignored) {
                 } finally {
-                    if (r != null) try { r.close(); } catch (IOException ignored) {}
+                    if (r != null) try { r.close(); } catch (IOException ignored) { /* 关闭失败无需处理 */ }
                 }
                 return out;
             }

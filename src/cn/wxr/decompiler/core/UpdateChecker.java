@@ -59,14 +59,14 @@ public final class UpdateChecker {
     public static void markChecked() {
         Config c = Config.get();
         c.lastUpdateCheck = System.currentTimeMillis();
-        try { c.save(); } catch (Exception ignored) { }
+        try { c.save(); } catch (Exception ignored) { /* 保存失败不阻断主流程 */ }
     }
 
     /** 标记跳过某版本（下次自动检查不再提示该版本） */
     public static void markSkipped(String version) {
         Config c = Config.get();
         c.skippedVersion = version == null ? "" : version.trim();
-        try { c.save(); } catch (Exception ignored) { }
+        try { c.save(); } catch (Exception ignored) { /* 保存失败不阻断主流程 */ }
     }
 
     /** 当前版本是否被用户标记为「跳过」 */
@@ -107,7 +107,7 @@ public final class UpdateChecker {
         } catch (Exception e) {
             return null;
         } finally {
-            if (conn != null) try { conn.disconnect(); } catch (Exception ignored) { }
+            if (conn != null) try { conn.disconnect(); } catch (Exception ignored) { /* 连接可能已断开 */ }
         }
     }
 

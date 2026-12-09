@@ -98,7 +98,7 @@ public final class HardeningDetect {
             }
         } catch (Exception ignored) {
         } finally {
-            if (zf != null) try { zf.close(); } catch (Exception ignored) {}
+            if (zf != null) try { zf.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
         }
         if (best.vendor.isEmpty()) {
             return new Report("", "", "未识别到已知加固特征。若 APK 仍无法反编译出源码，可能是 dex 加密/抽取类加固，建议运行时 dump。");

@@ -1,5 +1,36 @@
 # 更新日志
 
+## 3.18.2 门禁真正落地：CI 跑起来了，空 catch 有了交代（wxr 2026-12-10）
+
+这一版没有新功能，全部用来把「说了但没做到」的部分补齐。
+
+### CI 门禁此前是半空的（最重要）
+- **前端 ESLint / Prettier / Vitest 三项配置齐全，但 CI 从没跑过**——
+  workflow 里只做了 `typecheck + build`。等于写了测试没人执行，坏代码照样发版。
+  现在 `Frontend gate` 一条命令串起 lint → format:check → test → typecheck → build。
+- **6 个核心类测试没进 CI**：`GradleExporter / ApkInfo / ArscDecoder / AxmlDecoder /
+  MappingFile / MediaTypes` 只在本地 `selfcheck` 里跑，CI 的测试清单是手写的，
+  加测试时忘了同步。现在 CI 直接调用 `tools/run_ci_tests.py`，
+  **本地与 CI 共用同一份清单**，不会再漂。
+- `tools/run_ci_tests.py` 之前写死了 Windows 路径与 `;` 类路径分隔符，Linux 上根本跑不起来；
+  改为按脚本位置推导根目录、`JAVA_HOME` 优先 `PATH` 兜底、`os.pathsep` 拼类路径。
+
+### 48 处空 catch 全部给了交代
+- `catch (X ignored) {}` 这种写法本身不算错，但**读者无法判断是「故意忽略」还是「忘了处理」**。
+  逐个按上下文补上理由，例如：
+  - 关流失败 → `关闭失败无需处理`
+  - 可选 XML 属性 → `属性不支持时保持默认值`
+  - 图表数据解析 → `图表数据解析失败就跳过该图表，不影响其余内容`
+  - 配置落盘 → `配置落盘失败不阻断主流程`
+  - 版本保险库 → `版本保险库失败不阻断操作`
+- 现在仓库里**没有任何一处空 catch**。
+
+### 关于「System.out 收敛」的核对结果
+- 目前 `src/` 下共 92 处 `System.out`：`Cli.java` 81 处 + `Main.java` 9 处 + `Log.java` 2 处。
+- 前两者是 **CLI 的输出契约**（JSON / 文本结果），不是散落的调试打印；`Log.java` 是日志出口本身。
+- **业务类里 0 处**。`Log` 已提供 `error/warn/info/debug/probe` 五档 + 时间戳 + 异常栈，
+  在 `HistoryStore` / `Project` / `MainFrame` / `FileRoutes` 共 21 个调用点使用，`--verbose` 可开 DEBUG。
+
 ## 3.18.1 左侧文件树右键菜单（wxr 2026-12-10）
 
 补上上一版遗留的断层：包内条目已经能编辑回写了，但**想关掉它还得回到标签条上找同一个文件**。

@@ -741,7 +741,7 @@ public class FindReplaceDialog extends JDialog {
         } catch (Exception e) {
             return null;
         } finally {
-            if (in != null) try { in.close(); } catch (Exception ignored) {}
+            if (in != null) try { in.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
         }
     }
 

@@ -109,7 +109,7 @@ public final class OfficeValidator {
             else if (docx) require(zf, "word/document.xml", "Word 主文档", problems);
             else if (pptx) require(zf, "ppt/presentation.xml", "PPT 主文档", problems);
         } finally {
-            try { zf.close(); } catch (IOException ignored) { }
+            try { zf.close(); } catch (IOException ignored) { /* 关闭失败无需处理 */ }
         }
         return problems;
     }
@@ -128,9 +128,9 @@ public final class OfficeValidator {
             XMLInputFactory f = XMLInputFactory.newInstance();
             // 只校验 well-formed，不强制命名空间声明：精简夹具/部分工具生成的 OOXML
             // 会带未声明的 r: 前缀，Excel 仍可打开，不能因此误判为损坏。
-            try { f.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, Boolean.FALSE); } catch (Exception ignored) { }
-            try { f.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE); } catch (Exception ignored) { }
-            try { f.setProperty("javax.xml.stream.isSupportingExternalEntities", Boolean.FALSE); } catch (Exception ignored) { }
+            try { f.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, Boolean.FALSE); } catch (Exception ignored) { /* 属性不支持时保持默认值 */ }
+            try { f.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE); } catch (Exception ignored) { /* 属性不支持时保持默认值 */ }
+            try { f.setProperty("javax.xml.stream.isSupportingExternalEntities", Boolean.FALSE); } catch (Exception ignored) { /* 属性不支持时保持默认值 */ }
             in = zf.getInputStream(e);
             XMLStreamReader r = f.createXMLStreamReader(in, "UTF-8");
             try {
@@ -141,7 +141,7 @@ public final class OfficeValidator {
         } catch (Exception ex) {
             problems.add("XML 解析失败 " + e.getName() + ": " + safeMessage(ex));
         } finally {
-            if (in != null) try { in.close(); } catch (IOException ignored) { }
+            if (in != null) try { in.close(); } catch (IOException ignored) { /* 关闭失败无需处理 */ }
         }
     }
 

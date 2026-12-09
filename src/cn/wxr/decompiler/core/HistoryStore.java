@@ -349,7 +349,7 @@ public final class HistoryStore {
         } catch (Exception e) {
             return null;
         } finally {
-            if (r != null) try { r.close(); } catch (Exception ignored) {}
+            if (r != null) try { r.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
         }
     }
 
@@ -431,7 +431,7 @@ public final class HistoryStore {
             // 用户会误以为历史记录丢了。必须留痕。
             Log.warn("history", "读取 manifest 失败（历史列表可能不完整）: " + mf + " (" + ex + ")");
         } finally {
-            if (r != null) try { r.close(); } catch (Exception ignored) {}
+            if (r != null) try { r.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
         }
         return out;
     }
@@ -672,7 +672,7 @@ public final class HistoryStore {
                 w.newLine();
             } catch (Exception ignored) {
             } finally {
-                if (w != null) try { w.close(); } catch (Exception ignored) {}
+                if (w != null) try { w.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
             }
         }
         return dir;
@@ -688,7 +688,7 @@ public final class HistoryStore {
                 if (line.startsWith("source=")) return line.substring(7);
         } catch (Exception ignored) {
         } finally {
-            if (r != null) try { r.close(); } catch (Exception ignored) {}
+            if (r != null) try { r.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
         }
         return null;
     }
@@ -718,7 +718,7 @@ public final class HistoryStore {
             }
         } catch (Exception ignored) {
         } finally {
-            if (w != null) try { w.close(); } catch (Exception ignored) {}
+            if (w != null) try { w.close(); } catch (Exception ignored) { /* 关闭失败无需处理 */ }
         }
     }
 

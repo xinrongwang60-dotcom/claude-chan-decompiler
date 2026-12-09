@@ -20,10 +20,26 @@ import os
 import subprocess
 import sys
 
-BASE = r"D:\wxr-tools\decompiler-cn"
-JAVA_HOME = r"E:\th_studio_jdk1.8\app\jdk"
-JAVA = os.path.join(JAVA_HOME, "bin", "java.exe")
-JAVAC = os.path.join(JAVA_HOME, "bin", "javac.exe")
+# wxr 2026-12-10：路径不再写死。CI（Linux）与本地（Windows）跑的是同一个脚本，
+# 否则「本地全绿、CI 全红」这类问题只能等推上去才发现。
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _tool(name):
+    """优先用 JAVA_HOME，其次退回 PATH；Windows 补 .exe。"""
+    home = os.environ.get("JAVA_HOME")
+    if home:
+        p = os.path.join(home, "bin", name)
+        for cand in (p, p + ".exe"):
+            if os.path.isfile(cand):
+                return cand
+    return name + (".exe" if os.name == "nt" else "")
+
+
+JAVA = _tool("java")
+JAVAC = _tool("javac")
+# 类路径分隔符 Windows 是 ; 而 Linux/macOS 是 :，写死分号会让 CI 直接找不到类
+CP = os.pathsep.join(["build", "build/_test"])
 OUT = os.path.join(BASE, "_ci_tests.txt")
 
 # 与 release.yml 的 "Run core tests (gate)" 完全一致
@@ -103,7 +119,8 @@ def run(args, desc):
 
 def main():
     env = dict(os.environ)
-    env["PATH"] = os.path.join(JAVA_HOME, "bin") + os.pathsep + env.get("PATH", "")
+    if os.environ.get("JAVA_HOME"):
+        env["PATH"] = os.path.join(os.environ["JAVA_HOME"], "bin") + os.pathsep + env.get("PATH", "")
 
     # 0) wxr 2026-12-04：先重新编译后端源码。
     #    之前的版本只编译测试源码，改了 src/ 后跑的还是旧 build/ 里的 class，
@@ -133,7 +150,7 @@ def main():
         # 与 selfcheck 保持一致：固定小初始堆，避免在内存吃紧的机器上
         # 因 "Could not reserve enough space for object heap" 假失败
         cmd = [JAVA, "-Xms32m", "-Xmx768m", "-Dfile.encoding=UTF-8",
-               "-cp", "build;build/_test", cls]
+               "-cp", CP, cls]
         if arg:
             cmd.append(arg)
         p = subprocess.run(cmd, cwd=BASE, capture_output=True, env=env)
