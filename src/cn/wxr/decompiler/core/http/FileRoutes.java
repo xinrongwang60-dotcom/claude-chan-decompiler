@@ -410,6 +410,20 @@ final class FileRoutes extends Routes {
                 return ArchiveBrowser.readText(f, chain, str(in.get("entry")));
             }
         });
+        /**
+         * v3.20.0：直接反编译压缩包内的单个 .class 条目。
+         * 以前必须「作为工程打开」才能看 class，用户反馈「jar 包里没法看」。
+         */
+        server.post("/api/archive/decompile", new LocalApiServer.Handler() {
+            public Object handle(LocalApiServer.Ctx c) throws Exception {
+                Map<String, Object> in = c.json();
+                File f = archiveFile(str(in.get("path")));
+                List<String> chain = chainOf(in.get("chain"));
+                String entry = str(in.get("entry"));
+                Engine eng = session.currentEngine();
+                return decompileEntry(f, chain, entry, eng);
+            }
+        });
         server.post("/api/archive/analyze", new LocalApiServer.Handler() {
             public Object handle(LocalApiServer.Ctx c) throws Exception {
                 Map<String, Object> in = c.json();
@@ -556,6 +570,69 @@ final class FileRoutes extends Routes {
                 return LocalApiServer.map("ok", true);
             }
         });
+    }
+
+    /**
+     * v3.20.0：把包内单个 .class 条目变成 Java 源码，不要求用户先「作为工程打开」。
+     *
+     * 复用 ArchiveBrowser.extract() 的缓存路径（同一 archive+entry 命中同一临时文件），
+     * 再把这一个 class 直接喂给引擎，绕开 Project 的工程相对路径匹配。
+     * 对 jar / war / apk 里的嵌套 jar 同样有效——chain 负责逐级下钻。
+     */
+    static Map<String, Object> decompileEntry(File archive, List<String> chain, String entry, Engine engine)
+            throws Exception {
+        if (entry == null || entry.trim().isEmpty()) throw new IllegalArgumentException("缺少 entry");
+        String name = entry.replace('\\', '/');
+        name = name.substring(name.lastIndexOf('/') + 1);
+        if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".class"))
+            throw new IllegalArgumentException("只支持 .class 条目反编译: " + name);
+
+        File extracted = ArchiveBrowser.extract(archive, chain, entry);
+        if (engine == null || !engine.available())
+            throw new IllegalStateException(engine == null ? "未选择反编译引擎" : engine.unavailableReason());
+
+        /*
+         * 不能走 Project.open(extracted)：Project 会把单 class 解包到自己的 workDir，
+         * 但 ensureDecompiled() 用的是工程相对路径（com/foo/Bar.class），
+         * 这里只有裸的 Bar.class，collectGroup() 找不到 → 报「找不到 class 文件」。
+         * 直接把这一个文件喂给引擎，拿到 .java 就走，路径问题从根上不存在。
+         */
+        File tmp = java.nio.file.Files.createTempDirectory("cc-archive-decompile-").toFile();
+        File src = null;
+        try {
+            List<File> produced = engine.decompileFiles(
+                    java.util.Collections.singletonList(extracted), new File(tmp, "out"), null);
+            String want = name.substring(0, name.length() - 6) + ".java";
+            if (produced != null) {
+                for (File f : produced) {
+                    if (f != null && f.isFile() && f.getName().equals(want)) {
+                        src = f;
+                        break;
+                    }
+                }
+            }
+            if (src == null) throw new IOException("引擎未产出 " + want + "（该类可能无法反编译）");
+            byte[] got = java.nio.file.Files.readAllBytes(src.toPath());
+            return result(got, entry, name, engine);
+        } finally {
+            // 源码已经读进内存，临时目录不必留（extracted 由 ArchiveBrowser 自己缓存）
+            try {
+                cn.wxr.decompiler.core.IoUtil.deleteDir(tmp);
+            } catch (Exception ignored) {
+                /* 临时目录清不掉不影响结果，系统重启后会随临时目录一起回收 */
+            }
+        }
+    }
+
+    private static Map<String, Object> result(byte[] raw, String entry, String name, Engine engine) {
+        String source = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+        Map<String, Object> r = LocalApiServer.map("ok", true);
+        r.put("source", source);
+        r.put("entry", entry);
+        r.put("name", name);
+        r.put("engine", engine.name());
+        r.put("size", raw.length);
+        return r;
     }
 
 }

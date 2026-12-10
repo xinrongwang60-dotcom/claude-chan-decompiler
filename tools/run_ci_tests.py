@@ -66,6 +66,8 @@ TESTS = [
     ("cn.wxr.decompiler.core.GradleExporterTest", None),
     # v3.18.0：包内条目原地回写（并入既有 ArchiveBrowserTest）
     ("cn.wxr.decompiler.core.ArchiveBrowserTest", None),
+    # v3.20.0：包内单 class 直接反编译（jar / war / apk 通用）
+    ("cn.wxr.decompiler.core.http.ArchiveDecompileTest", "lib/cfr-bcv.jar"),
 ]
 
 TEST_SOURCES = [
@@ -92,6 +94,8 @@ TEST_SOURCES = [
     "_test/cn/wxr/decompiler/core/GradleExporterTest.java",
     # v3.18.0
     "_test/ArchiveBrowserTest.java",
+    # v3.20.0
+    "_test/cn/wxr/decompiler/core/http/ArchiveDecompileTest.java",
 ]
 
 lines = []

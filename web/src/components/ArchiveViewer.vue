@@ -13,6 +13,8 @@ import { toast } from '@/composables/toast'
 import { api } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 import type { ArchiveEntry } from '@/stores/app'
+import CodePreview from './CodePreview.vue'
+import { previewLang } from '@/utils/previewLang'
 
 const store = useAppStore()
 const tab = computed(() => store.activeTab)
@@ -30,30 +32,33 @@ const previewEncoding = ref('')
 const previewError = ref('')
 const loading = ref(false)
 
-// 切标签/切目录时清空预览（选中状态随 tab 的 archive 独立保存）
-watch(
-  () => store.activeTabKey,
-  () => {
-    previewText.value = ''
-    previewEncoding.value = ''
-    previewError.value = ''
-  },
-)
-watch(
-  () => arc.value?.current,
-  () => {
-    previewText.value = ''
-    previewEncoding.value = ''
-    previewError.value = ''
-  },
-)
-// v3.15.0：左侧树选中条目变化后，自动加载文本预览
-watch(selectedPath, (p) => {
+/** v3.20.0：包内 .class 直接反编译出的源码，不再要求用户先「作为工程打开」。 */
+const decompiledSource = ref('')
+const decompileEngine = ref('')
+const decompileError = ref('')
+const decompiling = ref(false)
+
+/** 切换标签 / 目录 / 选中条目时，把两种预览状态一起清掉。 */
+function clearPreview() {
   previewText.value = ''
   previewEncoding.value = ''
   previewError.value = ''
+  decompiledSource.value = ''
+  decompileEngine.value = ''
+  decompileError.value = ''
+  decompiling.value = false
+}
+
+// 切标签/切目录时清空预览（选中状态随 tab 的 archive 独立保存）
+watch(() => store.activeTabKey, clearPreview)
+watch(() => arc.value?.current, clearPreview)
+// v3.15.0：左侧树选中条目变化后，自动加载文本预览
+// v3.20.0：.class 条目改为自动反编译，不再只显示「二进制条目」
+watch(selectedPath, (p) => {
+  clearPreview()
   const e = (arc.value?.entries || []).find((x) => !x.dir && x.path === p)
   if (e?.kind === 'text') void loadText()
+  else if (e && isClassEntry(e.path)) void loadDecompiled()
 })
 
 const selected = computed<ArchiveEntry | null>(
@@ -61,6 +66,7 @@ const selected = computed<ArchiveEntry | null>(
 )
 
 const kindLabel = computed(() => {
+  if (selected.value && isClassEntry(selected.value.path)) return 'Java 类'
   const k = selected.value?.kind || ''
   const map: Record<string, string> = {
     dir: '目录',
@@ -89,6 +95,31 @@ async function loadText() {
   }
 }
 
+/** .class / .dex 在表里都可能被标成 binary，但只有 .class 能单条反编译。 */
+function isClassEntry(path: string): boolean {
+  return /\.class$/i.test(String(path || '').replace(/\\/g, '/'))
+}
+
+async function loadDecompiled() {
+  if (!tab.value?.archive || !selectedPath.value) return
+  decompiling.value = true
+  try {
+    const r = await api.archiveDecompile(tab.value.archive.path, tab.value.archive.chain, selectedPath.value)
+    decompiledSource.value = r.source || ''
+    decompileEngine.value = r.engine || ''
+  } catch (e: any) {
+    decompileError.value = e?.message || String(e)
+  } finally {
+    decompiling.value = false
+  }
+}
+
+/** 预览区用什么语言高亮：反编译源码固定 java，其余按扩展名 / 内容嗅探。 */
+const previewLanguage = computed(() => {
+  if (decompiledSource.value) return 'java'
+  return previewLang(selectedPath.value, previewText.value)
+})
+
 async function openEntry() {
   if (!tab.value || !selected.value) return
   const k = selected.value.kind
@@ -99,6 +130,8 @@ async function openEntry() {
     else if (k === 'image' || k === 'audio' || k === 'video') {
       // 媒体已在右侧预览，这里给出明确反馈而不是静默失败
       toast.success('媒体已在右侧预览')
+    } else if (isClassEntry(selected.value.path)) {
+      toast.info('源码已在下方显示', 'class 条目默认只读；要修改请点顶部「作为工程打开」')
     } else {
       toast.warning('二进制条目仅支持预览元信息，请先解压到磁盘')
     }
@@ -245,12 +278,23 @@ async function openAsProject() {
             这是一个嵌套压缩包。点击"进入压缩包"继续逐级浏览。
           </div>
           <div v-else-if="loading" class="cc-preview-card">读取中…</div>
-          <pre v-else-if="selected.kind === 'text'" class="cc-preview-text">{{ previewText }}</pre>
+          <!-- v3.20.0：配置文本与反编译源码都走只读 Monaco，按语言高亮 -->
+          <div v-else-if="selected.kind === 'text'" class="cc-preview-code">
+            <CodePreview :text="previewText" :language="previewLanguage" />
+          </div>
+          <div v-else-if="isClassEntry(selected.path)" class="cc-preview-code">
+            <div v-if="decompiling" class="cc-preview-card">正在反编译（{{ decompileEngine || '选择引擎' }}）…</div>
+            <div v-else-if="decompileError" class="cc-preview-error">{{ decompileError }}</div>
+            <CodePreview v-else-if="decompiledSource" :text="decompiledSource" language="java" />
+            <div v-else class="cc-preview-card">该条目没有可显示的源码。</div>
+          </div>
           <div v-else class="cc-preview-card">
-            二进制条目（{{ fmtSize(selected.size) }}）。可点「导出到磁盘」用外部工具修改；
-            要看反编译源码，点顶部「作为工程打开」。
+            二进制条目（{{ fmtSize(selected.size) }}）。点「导出到磁盘」用外部工具修改。
           </div>
           <div v-if="previewEncoding" class="cc-preview-foot">编码 {{ previewEncoding }}</div>
+          <div v-else-if="decompileEngine && decompiledSource" class="cc-preview-foot">
+            反编译引擎 {{ decompileEngine }} · Java 源码（只读）
+          </div>
         </template>
         <div v-else class="cc-archive-empty">← 点击左侧目录树中的文件开始预览</div>
       </div>
@@ -372,17 +416,11 @@ async function openAsProject() {
   font-size: 11px;
   word-break: break-all;
 }
-.cc-preview-text {
-  margin: 0;
-  padding: 14px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background: var(--el-fill-color-lighter);
-  font-family: var(--el-font-family-monospace, monospace);
-  font-size: 12px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  word-break: break-word;
+/* v3.20.0：只读 Monaco 预览区。父容器是 cc-archive-preview（可滚动），
+   这里给一个固定高度，Monaco 的 automaticLayout 才能正确算行高。 */
+.cc-preview-code {
+  height: calc(100vh - 210px);
+  min-height: 260px;
 }
 .cc-preview-card {
   padding: 28px;

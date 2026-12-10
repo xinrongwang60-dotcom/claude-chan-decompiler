@@ -402,6 +402,17 @@ export const api = {
       body: { path, chain, entry },
     }),
 
+  /** v3.20.0：直接反编译包内单个 .class 条目，不必先「作为工程打开」。 */
+  archiveDecompile: (path: string, chain: string[], entry: string) =>
+    request<{
+      ok: boolean
+      source: string
+      entry: string
+      name: string
+      engine: string
+      size: number
+    }>('/api/archive/decompile', { method: 'POST', body: { path, chain, entry } }),
+
   archiveAnalyze: (path: string, chain: string[], entry: string) =>
     request<import('@/stores/app').OfficeViewData & { ok: boolean; size?: number; name?: string }>(
       '/api/archive/analyze',

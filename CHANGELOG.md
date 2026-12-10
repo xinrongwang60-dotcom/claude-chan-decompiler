@@ -1,5 +1,34 @@
 # 更新日志
 
+## 3.20.0 包内文件直接看：class 单条反编译 + 配置文件语法高亮（wxr 2026-12-10）
+
+用户截图三点反馈：
+1. 「jar 包或者 war 包里没法看」——点包内 `Constants.class` 只显示
+   「二进制条目，要看反编译源码请点顶部『作为工程打开』」；
+2. 「配置文件没有高亮」——`application.yml` / `logback.xml` 一片黑字；
+3. 「反编译的 class 文件也要高亮，正常的别的 war 包和 apk 也是」。
+
+### 包内 .class 直接反编译
+- 新增 `POST /api/archive/decompile`（body: `path` / `chain` / `entry`），
+  返回 `{ok, source, engine, name, size}`。
+- 实现要点：**不走 `Project.open(裸.class)`**。Project 的 `ensureDecompiled()` 用工程相对路径
+  （`com/foo/Bar.class`）找类，而包内提取出来的是裸 `Bar.class`，必然报
+  「找不到 class 文件」。改成把这一个文件直接喂给当前引擎的 `decompileFiles()`，
+  从产出里挑同名 `.java`，读完立刻清临时目录。
+- `chain` 继续逐级下钻，所以 **jar / war / apk 里的嵌套 jar 内的 class 同样能看**。
+- 实测：把 `Config.class` 打成最小 jar 调接口 → CFR 产出 25,205 字符 Java 源码。
+
+### 包内文本高亮
+- 新增只读 `CodePreview.vue`（Monaco，不带编辑/保存链路，不碰 `store.activeTab`）。
+- ArchiveViewer 里 `<pre>` 换成 `CodePreview`；`previewLang.ts` 按扩展名定语言
+  （yml/yaml→yaml、xml/xsd/pom→xml、properties/MANIFEST.MF→ini、java→java…），
+  猜不出来再退回内容嗅探。反编译源码固定 `java`。
+- 高亮跟随主题（light / dark / aurora）。
+
+### 回归
+- 后端新增 `ArchiveDecompileTest`（8 项），已接入 `tools/run_ci_tests.py` → **21 个测试全过**；
+  前端 126 → **130 项**；vue-tsc 0 error；ESLint 0 error；Prettier 通过。
+
 ## 3.19.2 顶栏彩色文字按钮 + 菜单常用操作全部外提（wxr 2026-12-10）
 
 v3.19.1 把 4 个操作从「文件」菜单提出来了，但做成了四个灰色小圆圈——用户一句话点破：
