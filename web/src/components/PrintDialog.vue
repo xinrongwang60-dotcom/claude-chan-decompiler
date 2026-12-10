@@ -9,7 +9,13 @@ import { computed, onBeforeUnmount, ref, watch, useTemplateRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import { toast } from '@/composables/toast'
 import type { TabItem } from '@/stores/app'
-import { buildPrintPayload, DEFAULT_PRINT_CONFIG, type PrintConfig, type PrintPayload } from '@/utils/printContent'
+import {
+  buildPrintPayload,
+  plainPrintConfig,
+  DEFAULT_PRINT_CONFIG,
+  type PrintConfig,
+  type PrintPayload,
+} from '@/utils/printContent'
 
 const props = defineProps<{
   tab: TabItem | null | undefined
@@ -188,7 +194,8 @@ async function rebuildPreview() {
       if (!w.ccElectron || !w.ccElectron.printRender) throw new Error('当前环境不支持打印预览')
       const r = await w.ccElectron.printRender({
         html: p.html,
-        config: config.value,
+        // v3.19.1：必须送普通对象，reactive Proxy 过不了 IPC 结构化克隆
+        config: plainPrintConfig(config.value),
         title: p.title,
       })
       if (!r || !r.ok) throw new Error((r && r.message) || '生成打印预览失败')
@@ -272,11 +279,12 @@ async function doPrint() {
     return
   }
   busy.value = true
+  const cfg = plainPrintConfig(config.value)
   try {
     const r =
       p.mode === 'pdf'
-        ? await w.ccElectron.printUrl({ url: p.url, config: config.value, title: p.title })
-        : await w.ccElectron.printDo({ html: p.html, config: config.value, title: p.title })
+        ? await w.ccElectron.printUrl({ url: p.url, config: cfg, title: p.title })
+        : await w.ccElectron.printDo({ html: p.html, config: cfg, title: p.title })
     if (!r || !r.ok) throw new Error((r && r.message) || '打印失败')
     toast.success('已发送到打印机')
   } catch (e: any) {
@@ -293,11 +301,12 @@ async function savePdf() {
   const w = window as any
   if (!p || !w.ccElectron) return
   busy.value = true
+  const cfg = plainPrintConfig(config.value)
   try {
     const r =
       p.mode === 'pdf' && w.ccElectron.printSaveUrl
         ? await w.ccElectron.printSaveUrl({ url: p.url, title: p.title })
-        : await w.ccElectron.printSavePdf({ html: p.html, config: config.value, title: p.title })
+        : await w.ccElectron.printSavePdf({ html: p.html, config: cfg, title: p.title })
     if (!r || !r.ok) {
       if (r && r.canceled) return
       throw new Error((r && r.message) || '导出 PDF 失败')

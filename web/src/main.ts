@@ -43,6 +43,10 @@ import {
   SwitchButton,
   // wxr 2026-12-08：打印中心菜单图标
   Printer,
+  // wxr 2026-12-10：顶栏快捷操作（复制完整路径）+ 审计按钮告警图标
+  // 这两个以前只在模板里写、从没注册，Vue 找不到组件就渲染成空白圆——审计按钮一直是空心的
+  DocumentCopy,
+  Warning,
 } from '@element-plus/icons-vue'
 
 import App from './App.vue'
@@ -87,6 +91,8 @@ const ICONS = {
   MagicStick,
   SwitchButton,
   Printer,
+  DocumentCopy,
+  Warning,
 }
 for (const [name, comp] of Object.entries(ICONS)) {
   app.component(name, comp)

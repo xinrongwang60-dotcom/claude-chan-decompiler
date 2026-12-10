@@ -1,5 +1,47 @@
 # 更新日志
 
+## 3.19.1 常用操作提到顶栏 + 打印预览修复（wxr 2026-12-10）
+
+### 打印中心：一打开就红字「打印预览失败：An object could not be cloned.」
+从 v3.11.0 上线起就一直是坏的，只是没人往这个按钮上点过。
+
+- **根因**：`config` 是 `ref()` 包出来的 **reactive Proxy**，而 Electron 的
+  `ipcRenderer.invoke` 走**结构化克隆**——结构化克隆不认 Proxy，直接抛
+  `DataCloneError: An object could not be cloned.`。异常发生在渲染进程发出
+  IPC 之前，所以主进程那边的 `print.cjs` 连日志都没有，看着像「后端没反应」。
+- **修法**：新增 `plainPrintConfig()`（`utils/printContent.ts`），送 IPC 前先
+  JSON 序列化摊平成普通对象。预览、打印、导出 PDF 四条链路全部改用它。
+- 新增 `utils/printContent.test.ts` 8 条用例，其中一条直接把约束钉死：
+  `structuredClone(reactive({...}))` 必须抛错、`structuredClone(plainPrintConfig(...))` 必须通过。
+
+### 4 个常用操作从「文件」菜单提到顶栏
+用户反馈「这几个操作应该放在外面」——每打印一次都要先点「文件」再找菜单项，太绕。
+
+顶栏右侧新增快捷组（图标按钮 + 悬浮提示，无文件/无工程时自动置灰）：
+
+| 按钮 | 动作 | 快捷键 |
+|---|---|---|
+| 📋 | 复制完整路径 | — |
+| 📂 | 打开文件所在位置 | — |
+| ⬇ | 导出 Gradle 工程 | — |
+| 🖨 | 打印 / 打印预览 | `Ctrl+P` |
+
+「文件」菜单里对应的 4 项已移除（避免两处重复），快捷键与右键菜单不受影响。
+窄屏（< 1080px）自动收起快捷组，保证菜单条不换行。
+
+### 顺手修掉：审计按钮一直是个空白圆
+`App.vue` 模板里写的是 `<el-icon><warning /></el-icon>`，但 `Warning` **从没在
+`main.ts` 的 ICONS 表里注册过**。Vue 找不到组件不报错、不崩溃，只渲染成空白——
+顶栏那个圆圈看着像「按钮没做完」，实际已经上线好几个版本。
+同批还发现 `SecurityAudit.vue` 的 `<document-copy />` 也没注册。
+
+- 补注册 `Warning` 与 `DocumentCopy`。
+- 新增 `src/icons.test.ts` 4 条门禁：扫描所有 `.vue` 模板里的 `<el-icon><xxx /></el-icon>`，
+  逐个比对 `main.ts` 的注册表，**模板 ⊂ 注册表**，这类静默失效以后进不来。
+
+### 回归
+- 前端单测 114 → **126 项**（打印 8 + 图标 4）；vue-tsc 0 error；ESLint 0 error（7 个历史 warning）；Prettier 通过。
+
 ## 3.19.0 包内编辑能力打通 CLI / AI 工具 / MCP（wxr 2026-12-10）
 
 v3.18.0 把「包内条目可编辑回写」做进了图形界面，但**只有界面能用**：

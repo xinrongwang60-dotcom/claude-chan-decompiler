@@ -521,14 +521,9 @@ async function onMenu(cmd: string) {
                 <el-icon class="cc-mi"><clock /></el-icon>
                 {{ $t('app.recent') }}
               </el-dropdown-item>
-              <el-dropdown-item command="copyPath" :disabled="!store.activeTab" divided>
-                <el-icon class="cc-mi"><document /></el-icon>
-                {{ $t('app.copyFullPath') }}
-              </el-dropdown-item>
-              <el-dropdown-item command="openLocation" :disabled="!store.activeTab">
-                <el-icon class="cc-mi"><folder-opened /></el-icon>
-                {{ $t('app.openLocation') }}
-              </el-dropdown-item>
+              <!-- v3.19.1：复制完整路径 / 打开文件所在位置 / 导出 Gradle / 打印预览
+                   已提到顶栏快捷区（用户反馈「这几个操作应该放在外面」），
+                   这里不再重复；Ctrl+P 等快捷键仍然有效。 -->
               <el-dropdown-item command="save" divided>
                 <el-icon class="cc-mi"><files /></el-icon>
                 {{ $t('app.save') }}
@@ -548,15 +543,6 @@ async function onMenu(cmd: string) {
               <el-dropdown-item command="closeAll">
                 <el-icon class="cc-mi"><close /></el-icon>
                 {{ $t('app.closeAll') }}
-              </el-dropdown-item>
-              <el-dropdown-item command="export" divided>
-                <el-icon class="cc-mi"><download /></el-icon>
-                {{ $t('app.export') }}
-              </el-dropdown-item>
-              <el-dropdown-item command="print">
-                <el-icon class="cc-mi"><printer /></el-icon>
-                {{ $t('app.print') }}
-                <small>(Ctrl+P)</small>
               </el-dropdown-item>
               <el-dropdown-item command="quit" divided>
                 <el-icon class="cc-mi"><switch-button /></el-icon>
@@ -672,6 +658,49 @@ async function onMenu(cmd: string) {
         </el-dropdown>
       </nav>
       <div class="cc-topbar-right">
+        <!-- v3.19.1：常用操作从「文件」菜单提到顶栏，少一层点击（用户要求「放在外面」） -->
+        <div class="cc-quick">
+          <el-button
+            size="small"
+            circle
+            class="cc-tb-icon"
+            :title="$t('app.copyFullPath')"
+            :disabled="!store.activeTab"
+            @click="copyActivePath"
+          >
+            <el-icon><document-copy /></el-icon>
+          </el-button>
+          <el-button
+            size="small"
+            circle
+            class="cc-tb-icon"
+            :title="$t('app.openLocation')"
+            :disabled="!store.activeTab"
+            @click="revealActiveFile"
+          >
+            <el-icon><folder-opened /></el-icon>
+          </el-button>
+          <el-button
+            size="small"
+            circle
+            class="cc-tb-icon"
+            :title="$t('app.export')"
+            :disabled="!store.hasProject"
+            @click="doExport"
+          >
+            <el-icon><download /></el-icon>
+          </el-button>
+          <el-button
+            size="small"
+            circle
+            class="cc-tb-icon"
+            :title="$t('app.print') + ' (Ctrl+P)'"
+            :disabled="!store.activeTab"
+            @click="openPrint"
+          >
+            <el-icon><printer /></el-icon>
+          </el-button>
+        </div>
         <div v-if="fileStat" class="cc-file-stats" :title="statTitle">
           <span class="cc-stat-size">{{ fmtSize(fileStat.sizeBytes) }}</span>
           <span class="cc-stat-sep">·</span>
@@ -1013,6 +1042,24 @@ async function onMenu(cmd: string) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* v3.19.1：顶栏快捷操作组——原来藏在「文件」菜单里的 4 个常用动作 */
+.cc-quick {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
+  border-right: 1px solid var(--el-border-color-lighter);
+}
+.cc-quick .el-button + .el-button {
+  margin-left: 0;
+}
+/* 窄屏先收起快捷组，保证菜单条不被挤换行 */
+@media (max-width: 1080px) {
+  .cc-quick {
+    display: none;
+  }
 }
 
 /* v3.9.0：当前文件统计（右上角）。窄屏隐藏次要项，避免挤压菜单 */

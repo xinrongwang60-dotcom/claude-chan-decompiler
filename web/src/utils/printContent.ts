@@ -56,6 +56,18 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   footer: '',
 }
 
+/**
+ * v3.19.1：把打印配置摊平成普通对象。
+ *
+ * 打印中心的 config 是 `ref()` 包出来的 reactive Proxy，而 Electron 的
+ * `ipcRenderer.invoke` 走结构化克隆——**结构化克隆不认 Proxy**，会直接抛
+ * `An object could not be cloned.`，表现为打印预览一片空白 + 红字报错。
+ * 送 IPC 前必须先过这一道（JSON 序列化只读属性，不触发任何响应式副作用）。
+ */
+export function plainPrintConfig(config: PrintConfig): PrintConfig {
+  return JSON.parse(JSON.stringify(config)) as PrintConfig
+}
+
 export interface PrintPayload {
   /** pdf：直接用原 PDF 预览/打印；html：走本模块生成的打印 HTML */
   mode: 'html' | 'pdf'

@@ -364,9 +364,13 @@ async function onLangChange(code: string) {
             </ul>
           </section>
           <section>
-            <h4>7. 导出与退出</h4>
+            <h4>7. 顶栏快捷操作 / 导出与退出</h4>
             <ul>
-              <li>文件 → 导出 Gradle 工程：按包目录导出当前工程，Android 工程自动补 Gradle 结构。</li>
+              <li>
+                顶栏右侧一排图标：复制完整路径、打开文件所在位置、导出 Gradle 工程、打印 / 打印预览（Ctrl+P），
+                不用再进「文件」菜单找。
+              </li>
+              <li>导出 Gradle 工程：按包目录导出当前工程，Android 工程自动补 Gradle 结构。</li>
               <li>文件 → 最近打开：查看历史打开记录，可一键清空。</li>
               <li>关闭文件或退出前，有未保存修改都会弹确认。</li>
             </ul>
