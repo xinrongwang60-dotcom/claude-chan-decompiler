@@ -33,6 +33,22 @@ export default {
     recentClear: '清空列表',
     copyFullPath: '复制完整路径',
     openLocation: '打开文件所在位置',
+    // v3.19.2：顶栏快捷按钮上的短文案（完整说法放在悬浮提示里）
+    quickCopy: '复制路径',
+    quickLocate: '打开位置',
+    quickExport: '导出工程',
+    quickPrint: '打印预览',
+    // 顶栏空间紧张时的两字版（按钮上显示，完整说法仍在悬浮提示）
+    quickCopyShort: '复制',
+    quickLocateShort: '定位',
+    quickExportShort: '导出',
+    quickPrintShort: '打印',
+    // v3.19.2：菜单里提出来的常用操作短文案
+    quickOpen: '打开',
+    quickSave: '保存',
+    quickFind: '查找',
+    quickDecompile: '反编译',
+    quickPatch: '打补丁',
     opening: '正在打开：{name}',
     externalChangedTitle: '文件已在外部更改',
     externalChanged: '「{name}」在磁盘上已被其他程序修改，是否重新加载最新版本？未保存的修改不会自动覆盖。',

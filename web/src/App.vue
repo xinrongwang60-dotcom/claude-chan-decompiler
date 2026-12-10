@@ -29,6 +29,7 @@ import { useFileStat, fmtCount, fmtSize } from '@/composables/useFileStat'
 import { useUpdater } from '@/composables/useUpdater'
 import { useExternalChange } from '@/composables/useExternalChange'
 import { useShortcuts } from '@/composables/useShortcuts'
+import { rippleAt } from '@/composables/useRipple'
 import FileTree from '@/components/FileTree.vue'
 import ContentViewer from '@/components/ContentViewer.vue'
 import AiPanel from '@/components/AiPanel.vue'
@@ -382,6 +383,12 @@ async function patchBack() {
   }
 }
 
+/** v3.19.2：顶栏快捷按钮——先放涟漪动效，再跑真正的动作。 */
+function onQuick(e: MouseEvent, run: () => void) {
+  rippleAt(e)
+  run()
+}
+
 /** v3.11.0：打开统一打印中心；没有活动文件时给明确提示。 */
 function openPrint() {
   if (!store.activeTab) {
@@ -657,49 +664,102 @@ async function onMenu(cmd: string) {
           </template>
         </el-dropdown>
       </nav>
+
+      <!-- v3.19.2：从「文件 / 工具」菜单里提出来的常用操作，单独成组常驻顶栏 -->
+      <div class="cc-actions">
+        <button
+          type="button"
+          class="cc-qa cc-qa--open"
+          :title="$t('app.openFile')"
+          @click="onQuick($event, () => pickOpen('file'))"
+        >
+          <el-icon><folder-opened /></el-icon>
+          <span class="cc-qa-txt">{{ $t('app.quickOpen') }}</span>
+        </button>
+        <button
+          type="button"
+          class="cc-qa cc-qa--save"
+          :title="$t('app.save') + ' (Ctrl+S)'"
+          :disabled="!store.activeTab"
+          @click="onQuick($event, () => saveActive())"
+        >
+          <el-icon><files /></el-icon>
+          <span class="cc-qa-txt">{{ $t('app.quickSave') }}</span>
+        </button>
+        <button
+          type="button"
+          class="cc-qa cc-qa--find"
+          :title="$t('app.find') + ' (Ctrl+F)'"
+          @click="onQuick($event, () => openFind('find'))"
+        >
+          <el-icon><search /></el-icon>
+          <span class="cc-qa-txt">{{ $t('app.quickFind') }}</span>
+        </button>
+        <button
+          type="button"
+          class="cc-qa cc-qa--decompile"
+          :title="$t('app.decompileAll')"
+          :disabled="!store.hasProject"
+          @click="onQuick($event, () => decompileAll(false))"
+        >
+          <el-icon><magic-stick /></el-icon>
+          <span class="cc-qa-txt">{{ $t('app.quickDecompile') }}</span>
+        </button>
+        <button
+          type="button"
+          class="cc-qa cc-qa--patch"
+          :title="$t('app.menuPatch')"
+          :disabled="!store.hasProject"
+          @click="onQuick($event, patchBack)"
+        >
+          <el-icon><edit-pen /></el-icon>
+          <span class="cc-qa-txt">{{ $t('app.quickPatch') }}</span>
+        </button>
+      </div>
+
       <div class="cc-topbar-right">
-        <!-- v3.19.1：常用操作从「文件」菜单提到顶栏，少一层点击（用户要求「放在外面」） -->
+        <!-- v3.19.2：常用操作提到顶栏，做成带文字的彩色按钮 + 涟漪/悬浮动效 -->
         <div class="cc-quick">
-          <el-button
-            size="small"
-            circle
-            class="cc-tb-icon"
+          <button
+            type="button"
+            class="cc-qa cc-qa--copy"
             :title="$t('app.copyFullPath')"
             :disabled="!store.activeTab"
-            @click="copyActivePath"
+            @click="onQuick($event, copyActivePath)"
           >
             <el-icon><document-copy /></el-icon>
-          </el-button>
-          <el-button
-            size="small"
-            circle
-            class="cc-tb-icon"
+            <span class="cc-qa-txt">{{ $t('app.quickCopyShort') }}</span>
+          </button>
+          <button
+            type="button"
+            class="cc-qa cc-qa--locate"
             :title="$t('app.openLocation')"
             :disabled="!store.activeTab"
-            @click="revealActiveFile"
+            @click="onQuick($event, revealActiveFile)"
           >
             <el-icon><folder-opened /></el-icon>
-          </el-button>
-          <el-button
-            size="small"
-            circle
-            class="cc-tb-icon"
+            <span class="cc-qa-txt">{{ $t('app.quickLocateShort') }}</span>
+          </button>
+          <button
+            type="button"
+            class="cc-qa cc-qa--export"
             :title="$t('app.export')"
             :disabled="!store.hasProject"
-            @click="doExport"
+            @click="onQuick($event, doExport)"
           >
             <el-icon><download /></el-icon>
-          </el-button>
-          <el-button
-            size="small"
-            circle
-            class="cc-tb-icon"
+            <span class="cc-qa-txt">{{ $t('app.quickExportShort') }}</span>
+          </button>
+          <button
+            type="button"
+            class="cc-qa cc-qa--print"
             :title="$t('app.print') + ' (Ctrl+P)'"
             :disabled="!store.activeTab"
-            @click="openPrint"
+            @click="onQuick($event, openPrint)"
           >
             <el-icon><printer /></el-icon>
-          </el-button>
+            <span class="cc-qa-txt">{{ $t('app.quickPrintShort') }}</span>
+          </button>
         </div>
         <div v-if="fileStat" class="cc-file-stats" :title="statTitle">
           <span class="cc-stat-size">{{ fmtSize(fileStat.sizeBytes) }}</span>
@@ -972,7 +1032,7 @@ async function onMenu(cmd: string) {
 .cc-topbar {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
   height: 44px;
   padding: 0 12px;
   background: var(--el-bg-color);
@@ -984,6 +1044,9 @@ async function onMenu(cmd: string) {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* v3.19.2：顶栏按钮变多后不能被挤到换行 */
+  flex: none;
+  white-space: nowrap;
 }
 
 .cc-logo {
@@ -1009,12 +1072,20 @@ async function onMenu(cmd: string) {
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
+/* v3.19.2：顶栏按钮多，窄一点先省掉版本号（「关于」里仍可看） */
+@media (max-width: 1360px) {
+  .cc-ver {
+    display: none;
+  }
+}
 
 /* wxr 2026-12-06：顶栏改成 IDE 式纯文字菜单条（用户反馈按钮堆叠观感差） */
 .cc-menubar {
   display: flex;
   align-items: center;
   gap: 2px;
+  flex: none;
+  white-space: nowrap;
 }
 
 .cc-menubar .cc-menu-link {
@@ -1044,19 +1115,150 @@ async function onMenu(cmd: string) {
   gap: 8px;
 }
 
-/* v3.19.1：顶栏快捷操作组——原来藏在「文件」菜单里的 4 个常用动作 */
+/* v3.19.2：菜单里提出来的常用操作组（打开/保存/查找/反编译/打补丁） */
+.cc-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 10px;
+  border-left: 1px solid var(--el-border-color-lighter);
+}
+.cc-actions .cc-qa {
+  padding: 0 8px;
+}
+
+/* v3.19.2：顶栏快捷操作组——带文字的彩色按钮，替掉原来 4 个灰不溜秋的小圆圈 */
 .cc-quick {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding-right: 8px;
+  gap: 6px;
+  padding-right: 10px;
+  margin-right: 2px;
   border-right: 1px solid var(--el-border-color-lighter);
 }
-.cc-quick .el-button + .el-button {
-  margin-left: 0;
+
+.cc-qa {
+  --qa-c: var(--el-color-primary);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--qa-c) 30%, transparent);
+  background: color-mix(in srgb, var(--qa-c) 10%, transparent);
+  color: color-mix(in srgb, var(--qa-c) 76%, var(--el-text-color-primary));
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.22s ease,
+    background-color 0.22s ease,
+    border-color 0.22s ease,
+    color 0.22s ease;
 }
-/* 窄屏先收起快捷组，保证菜单条不被挤换行 */
-@media (max-width: 1080px) {
+
+.cc-qa .el-icon {
+  font-size: 16px;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 悬浮：上浮 + 彩色投影 + 图标放大微转 */
+.cc-qa:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--qa-c) 19%, transparent);
+  border-color: color-mix(in srgb, var(--qa-c) 55%, transparent);
+  color: var(--qa-c);
+  box-shadow: 0 5px 14px -5px color-mix(in srgb, var(--qa-c) 62%, transparent);
+}
+.cc-qa:hover:not(:disabled) .el-icon {
+  transform: scale(1.18) rotate(-5deg);
+}
+
+/* 按下：回弹压扁 */
+.cc-qa:active:not(:disabled) {
+  transform: translateY(0) scale(0.94);
+  box-shadow: none;
+}
+
+.cc-qa:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--qa-c) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.cc-qa:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  filter: grayscale(0.2);
+}
+
+/* 掠过式高光（纯装饰） */
+.cc-qa::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 32%, color-mix(in srgb, #fff 62%, transparent) 48%, transparent 64%);
+  transform: translateX(-130%);
+  pointer-events: none;
+}
+.cc-qa:hover:not(:disabled)::after {
+  animation: cc-qa-shine 0.72s ease-out;
+}
+@keyframes cc-qa-shine {
+  to {
+    transform: translateX(130%);
+  }
+}
+
+/* 四个按钮各自的色：蓝 / 琥珀 / 绿 / 紫 */
+.cc-qa--copy {
+  --qa-c: var(--el-color-primary);
+}
+.cc-qa--locate {
+  --qa-c: var(--el-color-warning);
+}
+.cc-qa--export {
+  --qa-c: var(--el-color-success);
+}
+.cc-qa--print {
+  --qa-c: #8b5cf6;
+}
+
+/* 菜单里提出来的五个：蓝 / 青 / 紫 / 橙 / 玫红
+   注意：必须写在 .cc-qa 基础规则之后，同优先级下后者覆盖前者 */
+.cc-qa--open {
+  --qa-c: var(--el-color-primary);
+}
+.cc-qa--save {
+  --qa-c: #0891b2;
+}
+.cc-qa--find {
+  --qa-c: #7c3aed;
+}
+.cc-qa--decompile {
+  --qa-c: var(--el-color-warning);
+}
+.cc-qa--patch {
+  --qa-c: #e11d48;
+}
+
+/* 窄屏先丢文字，只留放大的彩色图标；再窄整组收起 */
+@media (max-width: 1140px) {
+  .cc-qa-txt {
+    display: none;
+  }
+  .cc-qa {
+    padding: 0 9px;
+  }
+}
+@media (max-width: 980px) {
+  .cc-actions,
   .cc-quick {
     display: none;
   }

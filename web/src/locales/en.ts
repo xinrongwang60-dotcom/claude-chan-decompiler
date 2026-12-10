@@ -31,6 +31,22 @@ export default {
     recentClear: 'Clear List',
     copyFullPath: 'Copy Full Path',
     openLocation: 'Open Containing Folder',
+    // v3.19.2: short labels on the topbar quick-action buttons
+    quickCopy: 'Copy Path',
+    quickLocate: 'Reveal',
+    quickExport: 'Export',
+    quickPrint: 'Print',
+    // two-character-ish labels used on the crowded topbar
+    quickCopyShort: 'Copy',
+    quickLocateShort: 'Reveal',
+    quickExportShort: 'Export',
+    quickPrintShort: 'Print',
+    // v3.19.2: short labels for menu actions promoted to the topbar
+    quickOpen: 'Open',
+    quickSave: 'Save',
+    quickFind: 'Find',
+    quickDecompile: 'Decompile',
+    quickPatch: 'Patch',
     opening: 'Opening: {name}',
     externalChangedTitle: 'File changed externally',
     externalChanged:
